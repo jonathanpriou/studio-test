@@ -79,6 +79,9 @@ button{font:inherit;cursor:pointer}input,select,textarea{font:inherit}
 .x{border:1px solid #d6d9e6;background:#fff;border-radius:50%;width:30px;height:30px;font-size:18px;line-height:1;cursor:pointer;flex:none}.x:hover{background:#eef}
 .exq{margin-left:14px!important;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-4px 0 10px}.exq .chip{font-size:13px;padding:4px 10px}
 #rs:empty{display:none}#rs .cd{margin-bottom:14px}
+details.rq{margin-top:4px}details.rq summary{cursor:pointer;font-size:12px;color:#5a5f86}details.rq pre{font-size:11px;white-space:pre-wrap;background:#f4f5fb;padding:6px 8px;border-radius:6px;max-height:160px;overflow:auto}
+.pqr .ko{background:#fde4e1;color:#a32716;font-weight:700;font-size:11px;padding:2px 8px;border-radius:10px;align-self:flex-start}
+.pt p.clair{margin:2px 0 4px;font-size:13px;color:#3a3f66}
 </style><style id="pagecss">article{background:var(--bg);color:var(--ink);padding:30px 34px;font-family:Figtree,system-ui,sans-serif}
 article .pk{color:var(--hl);font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
 article h1{font:900 34px/1.08 var(--ff);margin:10px 0 8px;letter-spacing:-.02em}article .pin{font-size:15px;line-height:1.55;max-width:70ch}article .pmeta{font-size:12px;opacity:.7}
@@ -168,15 +171,24 @@ async function profile(step) {
   const ms = S.fields.filter(f => f.role === 'mesure');
   S.measure = ms.find(f => f.unit === '€' || /montant|euro|budget|cout|prix|depense|recette/i.test(f.name)) || null;
   S.measure && (S.measure.money = true);
+  ms.forEach(f => { f.additive = !!f.money || /effectif|nombre|^nb_|_nb_|filles|garcons|femmes|hommes|eleves|etudiants|total|inscrits|candidats|admis|population|habitants|_f$|_g$|_h$/i.test(f.name); });
+  // une date d'événement (ouverture, début, mise à jour…) n'est pas la période des données : elle reste disponible, mais ne sert pas de filtre
+  const EVT = /(ouverture|creation|cr[ée]ation|debut|d[ée]but|start|fin_|_fin|end|maj|mise_a_jour|update|naissance|actualis|due|rupture|inscription|depot|deces|fermeture|signature)/i;
+  S.fields.filter(f => f.role === 'periode' && EVT.test(f.name + ' ' + (f.label || ''))).forEach(f => f.role = 'date_evenement');
   S.date = S.fields.find(f => f.role === 'periode') || null;
+  // paires de colonnes comparables (…_filles / …_garcons, …_femmes / …_hommes) : permettent de calculer une part
+  S.pairs = []; const PR = [['filles', 'garcons', 'filles', 'garçons'], ['femmes', 'hommes', 'femmes', 'hommes']];
+  for (const [x, y, nx, ny] of PR) ms.filter(f => new RegExp(`_${x}(_\\d+)?$`, 'i').test(f.name)).forEach(f => { const st = f.name.replace(new RegExp(`_${x}(_\\d+)?$`, 'i'), ''); const g = ms.find(h => new RegExp(`^${st}_${y}(_\\d+)?$`, 'i').test(h.name)); if (g) S.pairs.push({ stem: st, a: f.name, b: g.name, na: nx, nb: ny, label: pairLabel(f.label, st), total: /total|ensemble|tous/i.test(st) }); });
   // modalités
   step('Valeurs les plus fréquentes des catégories');
   for (const f of S.fields.filter(f => ['categorie', 'categorie_multivaluee'].includes(f.role) && f.d <= 300)) {
     f.top = await rows({ group_by: `${bq(f.name)} as k`, select: 'count(*) as n', order_by: 'n desc', limit: 12 }).catch(() => []);
   }
+  // période en texte (ex. « rentree_scolaire » = "2025") : reconnue si toutes ses valeurs sont des années
+  if (!S.date) { const f = S.fields.find(f => f.role === 'categorie' && f.top && f.top.length >= 2 && /annee|rentree|millesime|year|exercice|session|campagne/i.test(f.name + ' ' + (f.label || '')) && f.top.every(t => t.k == null || /^(19|20)\d\d$/.test(String(t.k)))); if (f) { f.role = 'periode'; f.textYear = true; S.date = f; } }
   if (S.date) {
     step('Années couvertes');
-    const ys = await rows({ group_by: `year(${bq(S.date.name)}) as y`, select: 'count(*) as n' + (S.measure ? `, sum(${bq(S.measure.name)}) as s` : ''), limit: 100 });
+    const ys = await rows({ group_by: `${YX()} as y`, select: 'count(*) as n' + (S.measure ? `, sum(${bq(S.measure.name)}) as s` : ''), limit: 100 });
     S.years = ys.filter(r => r.y != null).sort((a, b) => a.y - b.y);
     S.nullYear = ys.find(r => r.y == null);
   }
@@ -209,7 +221,7 @@ async function guards(step) {
   }
   // 3. montants à zéro qui disparaissent
   if (S.measure && S.date && S.years.length >= 4) {
-    const z = await rows({ where: W([`${bq(S.measure.name)} = 0`]), group_by: `year(${bq(S.date.name)}) as y`, select: 'count(*) as n', limit: 100 }).catch(() => []);
+    const z = await rows({ where: W([`${bq(S.measure.name)} = 0`]), group_by: `${YX()} as y`, select: 'count(*) as n', limit: 100 }).catch(() => []);
     const zt = z.reduce((a, b) => a + (b.n || 0), 0), last = S.years.slice(-3).map(y => y.y), zl = z.filter(r => last.includes(r.y)).reduce((a, b) => a + b.n, 0);
     if (zt > 0.05 * S.n && zl === 0) {
       sig.push({ id: 'zeros', regle: 'part de zéros qui change brutalement', constat: `lignes à 0 dans les premières années, aucune sur les dernières`, donnees: { lignes_a_zero: zt }, sure: true,
@@ -225,7 +237,7 @@ async function guards(step) {
   // 5. une catégorie s'arrête quand une autre commence (réorganisation ?)
   if (S.date && S.measure) {
     for (const f of S.fields.filter(f => f.role === 'categorie' && f.d >= 5 && f.d <= 40).slice(0, 2)) {
-      let all = []; for (let off = 0; off < 600; off += 100) { const r = await rows({ where: W(), group_by: `year(${bq(S.date.name)}) as y, ${bq(f.name)} as k`, select: `sum(${bq(S.measure.name)}) as s`, limit: 100, offset: off }).catch(() => []); all = all.concat(r); if (r.length < 100) break; }
+      let all = []; for (let off = 0; off < 600; off += 100) { const r = await rows({ where: W(), group_by: `${YX()} as y, ${bq(f.name)} as k`, select: `sum(${bq(S.measure.name)}) as s`, limit: 100, offset: off }).catch(() => []); all = all.concat(r); if (r.length < 100) break; }
       const Y = S.years.map(y => y.y), byK = {}; all.forEach(r => { if (r.k == null || r.y == null) return; (byK[r.k] = byK[r.k] || {})[r.y] = r.s; });
       const tot = {}; all.forEach(r => tot[r.y] = (tot[r.y] || 0) + (r.s || 0));
       const span = k => { const ys = Object.keys(byK[k]).map(Number).filter(y => byK[k][y] > 0.005 * tot[y]); return [Math.min(...ys), Math.max(...ys)]; };
@@ -241,31 +253,84 @@ async function guards(step) {
 
 /* ---------------- Calculs ---------------- */
 const AGG = { sum: 'sum', avg: 'avg', median: 'median', min: 'min', max: 'max', count: 'count', count_distinct: 'count_distinct' };
+function pairLabel(l, st) { let t = String(l || st).replace(/^\s*\d+\s*-\s*/, '').replace(/\s*-\s*(filles|garçons|garcons|femmes|hommes).*$/i, '').replace(/_/g, ' ').trim(); if (t === t.toUpperCase()) t = t.charAt(0) + t.slice(1).toLowerCase(); return t; }
+const shareX = (a, b) => `sum(${bq(a)})*100/(sum(${bq(a)})+sum(${bq(b)}))`;
 function aggExpr(c) {
+  if (c.agg === 'share') return shareX(c.field, c.field2);
   if (c.agg === 'count' || !c.field) return 'count(*)';
   if (c.agg === 'count_distinct') return `count(distinct ${bq(c.field)})`;
   return `${c.agg}(${bq(c.field)})`;
 }
+const YX = () => S.date.textYear ? bq(S.date.name) : `year(${bq(S.date.name)})`;
+const YEQ = p => S.date.textYear ? `${bq(S.date.name)} = "${p}"` : `year(${bq(S.date.name)}) = ${p}`;
+const YLE = p => S.date.textYear ? `${bq(S.date.name)} in (${(S.years || []).filter(y => +y.y <= +p).map(y => `"${y.y}"`).join(', ') || `"${p}"`})` : `year(${bq(S.date.name)}) <= ${p}`;
 function chapWhere(ch, withYear = true) {
   const w = [];
-  if (withYear && S.date && ch.shape !== 'series' && S.period) w.push(`year(${bq(S.date.name)}) = ${S.period}`);
-  if (ch.shape === 'series' && S.period) w.push(`year(${bq(S.date.name)}) <= ${S.period}`);
+  if (withYear && S.date && ch.shape !== 'series' && S.period) w.push(YEQ(S.period));
+  if (ch.shape === 'series' && S.period) w.push(YLE(S.period));
   Object.entries(ch.filters || {}).forEach(([k, v]) => w.push(`${bq(k)} = "${String(v).replace(/"/g, '\\"')}"`));
   return W(w);
 }
+function qWhere(w) { // jetons de période de l'agent Plan -> conditions ODSQL valides pour ce jeu
+  let t = !w || w === 'null' ? '' : String(w);
+  t = t.replace(/(`[^`]+`|\b[a-z_][\w]*)\s+not\s+in\s*(\([^)]*\))/gi, 'not ($1 in $2)'); // « not in » n'existe pas en ODSQL
+  if (S.date && S.period) {
+    const LE = YLE(S.period), F = S.date.textYear ? bq(S.date.name) : `year(${bq(S.date.name)})`;
+    t = t.replace(/(year\(\s*`?[\w]+`?\s*\)|`[\w]+`|\b[a-z_][\w]*)\s*(<=|<|in)\s*(\(\s*"?\{\{jusqua_periode\}\}"?\s*\)|"?\{\{jusqua_periode\}\}"?)/gi, LE).replace(/"?\{\{jusqua_periode\}\}"?/g, LE);
+    t = t.replace(/\{\{periode\}\}/g, String(S.period));
+  }
+  return W(t ? [t] : []);
+}
+async function computeQ(ch) {
+  const q = ch.q, where = qWhere(q.where), asc = /^\s*v(\s+asc)?\s*$/i.test(q.order_by || '');
+  if (q.forme === 'colonnes') {
+    const r = await rows({ where, select: q.colonnes.map((c, i) => `${c.expression} as c${i}`).join(', '), limit: 1 });
+    ch.data = q.colonnes.map((c, i) => ({ k: c.etiquette, v: (r[0] || {})['c' + i] })).filter(d => d.v != null);
+    ch.data.sort((a, b) => asc ? a.v - b.v : b.v - a.v);
+  } else if (ch.shape === 'scalar') { const r = await rows({ where, select: q.select, limit: 1 }); ch.value = (r[0] || {}).v; ch.data = []; }
+  else {
+    // l'API trie sur un agrégat simple, pas sur un calcul entre agrégats : dans ce cas on lit tous les groupes (jusqu'à 1 000) et le Studio trie
+    const arith = /\)\s*[-+*/]|[-+*/]\s*(sum|avg|count|min|max|median)\s*\(/i.test(q.select || ''), ob = ch.shape === 'series' ? undefined : (asc ? 'v asc' : 'v desc');
+    let r = [];
+    for (let off = 0; off < (arith ? 1000 : 100); off += 100) { const x = await rows({ where, select: q.select, group_by: q.group_by, order_by: arith ? undefined : ob, limit: 100, offset: off }); r = r.concat(x); if (x.length < 100) break; }
+    if (arith && r.length >= 1000) ch.partial = 'classement établi sur les 1 000 premiers groupes lus';
+    ch.data = r.filter(d => d.k != null && !/^\s*(-|nd|n\/a|inconnu|null)?\s*$/i.test(String(d.k)) && d.v != null);
+    if (ch.shape === 'series') { ch.data.sort((a, b) => (+a.k || 0) - (+b.k || 0) || String(a.k).localeCompare(String(b.k))); const a = ch.data[0], b = ch.data[ch.data.length - 1]; ch.value = b ? b.v : null; ch.evo = a && b && a.v && ch.unit !== '%' ? (b.v / a.v - 1) * 100 : null; ch.evoPts = ch.unit === '%' && a && b ? b.v - a.v : null; }
+    else { ch.data.sort((a, b) => asc ? a.v - b.v : b.v - a.v); ch.data = ch.data.slice(0, ch.top || Math.min(+q.limit || 12, 15)); }
+  }
+  if (ch.by && isMulti(ch.by)) ch.note = `« ${lab(ch.by)} » peut avoir plusieurs valeurs par ligne : une même ligne compte dans plusieurs barres, le total dépasse donc le total réel.`;
+  // contrôles valables pour tout jeu
+  const vals = ch.shape === 'scalar' ? [ch.value] : ch.data.map(d => d.v);
+  if (ch.shape === 'scalar' && ch.value == null) throw new Error('le calcul ne renvoie aucune valeur');
+  if (ch.shape !== 'scalar' && ch.data.length < 2) throw new Error(ch.data.length ? 'une seule valeur : le graphique n’apprendrait rien' : 'aucune donnée');
+  if (ch.shape !== 'scalar' && ch.data.length >= 3 && vals.every(v => v === vals[0])) throw new Error('toutes les valeurs sont identiques : le calcul est probablement faux');
+  if (ch.unit === '%' && vals.some(v => v < -0.5 || v > 100.5)) throw new Error('une part sort de l’intervalle 0-100 %');
+  ch.summary = ch.shape === 'scalar' ? fmtVal(ch.value, ch.unit) + (ch.noun ? ' ' + ch.noun : '') : ch.shape === 'series' ? `${fmtVal(ch.data[0].v, ch.unit)} en ${ch.data[0].k}, ${fmtVal(ch.value, ch.unit)} en ${ch.data[ch.data.length - 1].k}` : `${ch.data[0].k} en tête : ${fmtVal(ch.data[0].v, ch.unit)}`;
+  return ch;
+}
 async function compute(ch) {
+  if (ch.q) return computeQ(ch);
+  if (ch.pairs) { // une barre par paire de colonnes : part de « na » dans chaque paire
+    const P = S.pairs.filter(p => !p.total), out = [];
+    for (let i = 0; i < P.length; i += 12) { const sl = P.slice(i, i + 12); const r = await rows({ where: chapWhere(ch), select: sl.map((p, j) => `${shareX(p.a, p.b)} as p${j}, sum(${bq(p.a)})+sum(${bq(p.b)}) as n${j}`).join(', '), limit: 1 }); sl.forEach((p, j) => { const v = (r[0] || {})['p' + j]; if (v != null && (r[0]['n' + j] || 0) >= 30) out.push({ k: p.label, v }); }); }
+    ch.data = out.sort((a, b) => b.v - a.v); if (ch.top && ch.top < 30) ch.data = ch.data.slice(0, ch.top); ch.unit = '%'; ch.summary = ch.data.length ? `de ${fr(ch.data[ch.data.length - 1].v)} % (${ch.data[ch.data.length - 1].k}) à ${fr(ch.data[0].v)} % (${ch.data[0].k})` : '—'; return ch;
+  }
   const ex = aggExpr(ch);
   if (ch.shape === 'scalar') { const r = await rows({ where: chapWhere(ch), select: ex + ' as v', limit: 1 }); ch.value = (r[0] || {}).v; ch.data = []; }
-  else if (ch.shape === 'series') { const r = await rows({ where: chapWhere(ch), group_by: `year(${bq(S.date.name)}) as k`, select: ex + ' as v', limit: 100 }); ch.data = r.filter(x => x.k != null).sort((a, b) => a.k - b.k); const a = ch.data[0], b = ch.data[ch.data.length - 1]; ch.value = b ? b.v : null; ch.evo = a && b && a.v ? (b.v / a.v - 1) * 100 : null; }
-  else { const r = await rows({ where: chapWhere(ch), group_by: `${bq(ch.by)} as k`, select: ex + ' as v', order_by: 'v desc', limit: ch.top || 12 }); ch.data = r.filter(x => x.k != null);
+  else if (ch.shape === 'series') { const r = await rows({ where: chapWhere(ch), group_by: `${YX()} as k`, select: ex + ' as v', limit: 100 }); ch.data = r.filter(x => x.k != null).sort((a, b) => a.k - b.k); const a = ch.data[0], b = ch.data[ch.data.length - 1]; ch.value = b ? b.v : null; ch.evo = a && b && a.v ? (b.v / a.v - 1) * 100 : null; }
+  else { const r = await rows({ where: chapWhere(ch), group_by: `${bq(ch.by)} as k`, select: ex + ' as v', order_by: 'v desc', limit: ch.agg === 'share' ? 100 : ch.top || 12 }); ch.data = r.filter(x => x.k != null); if (ch.agg === 'share') { ch.data.sort((a, b) => b.v - a.v); ch.data = ch.data.slice(0, ch.top || 12); }
     if (ch.agg === 'sum' || ch.agg === 'count') { const t = await rows({ where: chapWhere(ch), select: ex + ' as v', limit: 1 }); ch.total = (t[0] || {}).v; } }
-  ch.unit = ch.agg === 'count' || ch.agg === 'count_distinct' ? '' : (fieldOf(ch.field) || {}).unit || '';
+  ch.unit = ch.agg === 'share' ? '%' : ch.agg === 'count' || ch.agg === 'count_distinct' ? '' : (fieldOf(ch.field) || {}).unit || '';
+  if (ch.agg === 'share' && ch.shape === 'series') { const a = ch.data[0], b = ch.data[ch.data.length - 1]; ch.evo = null; ch.evoPts = a && b ? b.v - a.v : null; }
   ch.summary = summarize(ch); return ch;
 }
 const fieldOf = n => S.fields.find(f => f.name === n);
 const lab = n => (fieldOf(n) || { label: n }).label;
 function calcText(ch) {
+  if (ch.q) return ch.clair || 'calcul proposé par l’agent';
   const what = { sum: 'Somme de', avg: 'Moyenne de', median: 'Médiane de', min: 'Minimum de', max: 'Maximum de', count: 'Nombre de lignes', count_distinct: 'Nombre de' }[ch.agg];
+  if (ch.pairs) { const p = S.pairs[0]; return `Part des ${p.na} dans chaque paire de colonnes « ${p.na} / ${p.nb} » · ${S.period || ''}`; }
+  if (ch.agg === 'share') { const p = S.pairs.find(x => x.a === ch.field) || {}; let t = `Part des ${p.na} : « ${lab(ch.field)} » / (« ${lab(ch.field)} » + « ${lab(ch.field2)} »)`; if (ch.shape === 'cat') t += ` par « ${lab(ch.by)} »`; if (ch.shape === 'series') t += ` par année`; else if (S.period) t += ` · ${S.period}`; Object.entries(ch.filters || {}).forEach(([k, v]) => t += ` · ${lab(k)} = « ${v} »`); return t; }
   let t = ch.agg === 'count' ? what : ch.agg === 'count_distinct' ? `${what} « ${lab(ch.field)} » distincts` : `${what} « ${lab(ch.field)} »`;
   if (ch.shape === 'cat') t += ` par « ${lab(ch.by)} »` + (ch.top ? ` · ${ch.top} premiers` : '');
   if (ch.shape === 'series') t += ` par année · ${S.firstYear} à ${S.period}`; else if (S.period) t += ` · ${S.period}`;
@@ -274,6 +339,7 @@ function calcText(ch) {
 }
 function summarize(ch) {
   if (ch.shape === 'scalar') return fmtVal(ch.value, ch.unit);
+  if (ch.shape === 'series' && ch.agg === 'share') return ch.evoPts != null ? `${fr(ch.data[0].v)} % en ${ch.data[0].k}, ${fr(ch.data[ch.data.length - 1].v)} % en ${ch.data[ch.data.length - 1].k}` : '';
   if (ch.shape === 'series') return ch.evo != null ? `${pctS(ch.evo)} depuis ${ch.data[0].k}` + (ch.unit === '€' ? ' (€ courants)' : '') : '';
   if (!ch.data.length) return '—';
   if (ch.total && (ch.agg === 'sum' || ch.agg === 'count') && !isMulti(ch.by)) { const t4 = ch.data.slice(0, Math.min(4, ch.data.length)).reduce((a, b) => a + b.v, 0); return ch.data.length > 4 ? `${Math.min(4, ch.data.length)} premiers = ${fr(t4 / ch.total * 100)} %` : `${ch.data[0].k} = ${fr(ch.data[0].v / ch.total * 100)} %`; }
@@ -293,6 +359,15 @@ function ruleChapters() {
   cats.slice(0, 3).forEach(f => L.push(mkCh({ label: `Par « ${f.label} »`, agg: m ? 'sum' : 'count', field: m && m.name, shape: 'cat', by: f.name, top: f.d > 12 ? 10 : null, on: false })));
   const lb = S.fields.find(f => f.role === 'libelle' && f.d <= 0.25 * S.n && /nom|benef|raison|organisme|structure|etablissement|association|entreprise/i.test(f.name + ' ' + f.label)); if (lb) L.push(mkCh({ label: `Les dix premiers « ${lb.label} »`, agg: m ? 'sum' : 'count', field: m && m.name, shape: 'cat', by: lb.name, top: 10, on: false }));
   if (!m) { const nm = S.fields.find(f => f.role === 'mesure'); if (nm) L.push(mkCh({ label: `« ${nm.label} » en moyenne`, agg: 'avg', field: nm.name, shape: 'scalar', on: false })); }
+  const tp = S.pairs.find(p => p.total);
+  if (S.pairs.length) {
+    const p0 = tp || S.pairs[0], noun = p0.na;
+    L.unshift(mkCh({ label: `La part des ${noun}`, agg: 'share', field: p0.a, field2: p0.b, shape: 'scalar' }));
+    if (S.pairs.filter(p => !p.total).length >= 3) L.push(mkCh({ label: `La part des ${noun}, du plus au moins élevé`, agg: 'share', pairs: true, shape: 'cat', by: null }));
+    if (S.date && S.years.length >= 3) L.push(mkCh({ label: `L'évolution de la part des ${noun}`, agg: 'share', field: p0.a, field2: p0.b, shape: 'series' }));
+    const reg = cats.find(f => f.d >= 3 && f.d <= 40 && !/^code|_code|^cod_/i.test(f.name)); if (reg) L.push(mkCh({ label: `La part des ${noun} par « ${reg.label} »`, agg: 'share', field: p0.a, field2: p0.b, shape: 'cat', by: reg.name, top: reg.d > 12 ? 10 : null }));
+    L.forEach(c => { if (c.agg !== 'share') c.on = false; });
+  }
   if (L.filter(c => c.on).length < 2) { const c = L.find(c => !c.on && c.shape === 'cat'); if (c) c.on = true; }
   return L;
 }
@@ -304,13 +379,13 @@ const MODELS = {
   journal: { label: 'Papier journal', desc: 'Bandeau, grille en colonnes, filets, encres franches.', charts: null, bg: '#ebe4d3', ink: '#1d1a14', acc: '#8a5a1e', hl: '#b3261e', font: "'Fraunces', Georgia, serif" },
   nuit: { label: 'Nuit data', desc: 'Fond quasi noir, couleurs lumineuses, grille de cartes.', charts: ['big', 'bars', 'cols', 'lollipop', 'donut'], bg: '#0a0d2c', ink: '#f4f6fb', acc: '#ffff64', hl: '#8b9bff', font: "'Figtree', system-ui, sans-serif" }
 };
-function chartsFor(ch) { const all = ch.shape === 'scalar' ? ['big'] : ch.shape === 'series' ? ['cols', 'line', 'lollipop'] : (!isMulti(ch.by) && ['sum', 'count'].includes(ch.agg) ? ['bars', 'donut', 'treemap', 'lollipop'] : ['bars', 'treemap', 'lollipop']); const ok = MODELS[S.model].charts; return ok ? all.filter(c => ok.includes(c)) : all; }
+function chartsFor(ch) { const all = ch.shape === 'scalar' ? ['big'] : ch.q && ch.shape === 'cat' ? (ch.q.forme === 'repartition' && ch.unit !== '%' ? ['bars', 'donut', 'treemap', 'lollipop'] : ['bars', 'lollipop']) : ch.agg === 'share' && ch.shape === 'cat' ? ['bars', 'lollipop'] : ch.shape === 'series' ? ['cols', 'line', 'lollipop'] : (!isMulti(ch.by) && ['sum', 'count'].includes(ch.agg) ? ['bars', 'donut', 'treemap', 'lollipop'] : ['bars', 'treemap', 'lollipop']); const ok = MODELS[S.model].charts; return ok ? all.filter(c => ok.includes(c)) : all; }
 function fixChart(ch) { const av = chartsFor(ch); if (!ch.chart || !av.includes(ch.chart)) { const old = ch.chart; ch.chart = av[0]; if (old && old !== ch.chart) ch.swapped = `${CHARTS[old]} → ${CHARTS[ch.chart]} (${MODELS[S.model].charts && !MODELS[S.model].charts.includes(old) ? 'modèle ' + MODELS[S.model].label : 'non adapté à ce chapitre'})`; } }
 
 function svg(w, h, b) { return `<svg viewBox="0 0 ${w} ${h}" width="100%" preserveAspectRatio="xMidYMid meet" role="img">${b}</svg>`; }
 function chartSVG(ch, o = {}) {
   const T = MODELS[S.model], c1 = o.c || T.acc, ink = o.ink || T.ink, w = o.w || 520, sm = o.small;
-  const d = ch.shape === 'series' ? (ch.data || []).slice(-16) : (ch.data || []).slice(0, ch.chart === 'donut' ? 6 : 12), u = ch.unit;
+  const d = ch.shape === 'series' ? (ch.data || []).slice(-16) : (ch.data || []).slice(0, ch.chart === 'donut' ? 6 : ch.pairs ? 40 : 12), u = ch.unit;
   if (ch.chart === 'big') return `<div class="bigv" style="color:${c1}">${fmtVal(ch.value, u)}</div>`;
   if (!d.length) return '<p class="mute">Aucune donnée</p>';
   const mx = Math.max(...d.map(x => x.v || 0)) || 1;
@@ -373,7 +448,7 @@ function rawAsk(agent, payload) {
     const id = Math.random().toString(36).slice(2), via = S.bridge && S.bridge.via;
     const done = m => { clearTimeout(to); clearTimeout(ta); delete WAIT[id]; delete ACK[id]; res(m); };
     // 1) le pont doit accuser réception en 4 s, sinon il n'existe plus ; 2) l'agent répond en 1 à 3 s d'habitude : 30 s maximum
-    const to = setTimeout(() => done({ error: "délai dépassé (30 s) : l'agent n'a pas répondu. Réessayez ; si cela se répète, exportez le journal." }), 30000);
+    const to = setTimeout(() => done({ error: "délai dépassé (60 s) : l'agent n'a pas répondu. Réessayez ; si cela se répète, exportez le journal." }), 60000);
     const ta = setTimeout(() => { if (!ACK[id]) done({ error: via === 'extension' ? "L'extension n'a pas pris la demande : ouvrez chrome://extensions, rechargez « pont IA » (ou installez la dernière version), puis rechargez cette page." : "Le favori ne répond plus : l'onglet agents-admin qui a ouvert le Studio a été fermé ou rechargé. Retournez sur agents-admin et recliquez le favori « Studio IA »." }); }, 4000);
     WAIT[id] = done;
     const msg = { kind: 'studio-ask', id, agent, payload };
@@ -387,6 +462,7 @@ function cancelAsks() { Object.values(WAIT).forEach(f => f({ error: 'demande ann
 function hashKey(agent, payload) { const s = agent + JSON.stringify(payload); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return agent + ':' + (h >>> 0).toString(36); }
 async function askAgent(agent, payload, check) {
   if (S.mode === 'off') return null;
+  if (size(payload) > 9800) { log({ agent, statut: 'erreur', detail: 'message trop long : ' + size(payload) + ' caractères' }); return { error: `message trop long pour l'agent (${size(payload)} caractères, maximum 10 000)` }; }
   const key = hashKey(agent, payload);
   S.pending++; busy(true);
   try {
@@ -396,7 +472,7 @@ async function askAgent(agent, payload, check) {
       if (S.mode === 'rec') { await sleep(600); const rr = S.recorded[attempt ? hashKey(agent, p) : key]; ans = rr != null ? { status: 200, ms: rr.ms || 0, text: typeof rr === 'string' ? rr : rr.text, rec: true } : { error: "pas de réponse enregistrée pour cette demande : passez en mode « En direct »" }; }
       else { ans = await rawAsk(agent, p); }
       S._capture && (S._capture[attempt ? hashKey(agent, p) : key] = { agent, payload: p });
-      if (ans.error || ans.status !== 200) { log({ agent, statut: 'erreur', ms: ans.ms, detail: ans.error || ('HTTP ' + ans.status) }); return { error: ans.error || ('HTTP ' + ans.status) }; }
+      if (ans.error || ans.status !== 200) { log({ agent, statut: 'erreur', ms: ans.ms, detail: ans.error || ('HTTP ' + ans.status) }); return { error: ans.error || (ans.status === 422 ? 'HTTP 422 : message refusé par l’API (trop long ou mal formé)' : 'HTTP ' + ans.status) }; }
       if (S._record) S._record[attempt ? hashKey(agent, p) : key] = ans.text;
       const obj = parseJSON(ans.text);
       const errs = obj ? check(obj) : ['réponse qui n’est pas un JSON valide'];
@@ -410,21 +486,90 @@ async function askAgent(agent, payload, check) {
 }
 function parseJSON(t) { if (!t) return null; t = t.replace(/^```(json)?/m, '').replace(/```\s*$/m, ''); const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; } }
 
+
+/* ---------- Taille des messages : l'API refuse au-delà de 10 000 caractères (HTTP 422) ---------- */
+const MAXMSG = 9000;
+const normW = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function relevance(name, label) { // proximité avec l'intention et le rôle du champ
+  const f = fieldOf(name), words = normW(S.intent).split(/[^a-z]+/).filter(w => w.length >= 4).map(w => w.slice(0, 5));
+  const stem = n => normW(n).replace(/_?(filles|garcons|femmes|hommes|total|f|g|h)$/, '');
+  const hit = n => { const t = normW(n); return words.filter(w => t.includes(w)).length; };
+  // un champ « …_garcons » hérite du score de son pendant « …_filles » : on garde les paires comparables
+  const sib = f && f.role === 'mesure' ? Math.max(0, ...S.fields.filter(g => g !== f && g.role === 'mesure' && stem(g.name) === stem(name)).map(g => hit(g.name))) : 0;
+  let sc = Math.max(hit(name + ' ' + (label || '')), sib) * 10;
+  sc += { periode: 30, mesure: 5, categorie: 25, categorie_multivaluee: 4, libelle: 3, identifiant: 1, texte_libre: 0, geo: 0 }[f && f.role] || 0;
+  return sc;
+}
+const size = o => JSON.stringify(o).length;
+function fitChamps(pl) { // P_INTENT : garder les champs les plus utiles, raccourcir le reste
+  if (size(pl) <= MAXMSG) return pl;
+  const sq = t => normW(t).replace(/[^a-z0-9]/g, '');
+  let ch = pl.champs.map(c => ({ ...c, ...(c.libelle && sq(c.libelle) === sq(c.nom) ? { libelle: undefined } : {}), ...(c.role === 'mesure' ? { modalites: undefined } : {}), ...(c.exemples ? { exemples: c.exemples.slice(0, 3).map(x => x.slice(0, 40)) } : {}) }));
+  ch.sort((a, b) => relevance(b.nom, b.libelle) - relevance(a.nom, a.libelle));
+  const out = { ...pl, champs: [] }; let omis = 0;
+  for (const c of ch) { out.champs.push(c); if (size(out) > MAXMSG - 120) { out.champs.pop(); const c2 = { nom: c.nom, type: c.type, role: c.role }; out.champs.push(c2); if (size(out) > MAXMSG - 120) { out.champs.pop(); omis++; } } }
+  if (omis) out.champs_omis = `${omis} champ(s) jugés moins utiles pour l'intention ne sont pas listés`;
+  return out;
+}
+function fitCatalogue(cat, page) { // retouche : le contrôle garde le catalogue complet, seul le message est réduit
+  const pl = { cat: JSON.parse(JSON.stringify(cat)), page }; if (size(pl) <= MAXMSG) return cat;
+  const used = new Set((page.blocs || []).flatMap(b => [b.champ_groupe, b.indicateur, ...Object.keys(b.filtres || {})]).filter(Boolean));
+  const c = pl.cat;
+  Object.keys(c.modalites).forEach(k => c.modalites[k] = c.modalites[k].slice(0, 8).map(x => x.slice(0, 40)));
+  const rk = n => (used.has(n) ? 1000 : 0) + relevance(n.replace(/^(somme|moyenne|mediane|maximum|nombre_distinct)_/, ''), '');
+  c.indicateurs = c.indicateurs.filter(i => i === 'nombre_lignes' || used.has(i) || /^(somme|nombre_distinct)_/.test(i) || !c.indicateurs.includes('somme_' + i.replace(/^[a-z]+_/, '')));
+  c.indicateurs.sort((a, b) => rk(b) - rk(a)); c.champs.sort((a, b) => rk(b) - rk(a));
+  while (size(pl) > MAXMSG && c.indicateurs.length > 5) c.indicateurs.pop();
+  while (size(pl) > MAXMSG && c.champs.length > 3) { const k = c.champs.pop(); delete c.modalites[k]; }
+  return c;
+}
+
+/* ---------- Agent Plan : l'agent propose des chapitres sous forme de requêtes ; le Studio les contrôle et les exécute ---------- */
+const GRAPHS = () => { const ok = MODELS[S.model].charts, f = l => ok ? l.filter(x => ok.includes(x)) : l;
+  return { chiffre: ['big'], evolution: f(['line', 'cols', 'lollipop']), repartition: f(['bars', 'donut', 'treemap', 'lollipop']), classement: f(['bars', 'lollipop']), colonnes: f(['bars', 'lollipop']) }; };
+const P_PLAN = () => { const b = fitChamps({ intention: S.intent || "Montrer l'essentiel de ce jeu", jeu: S.title, champs: champsPayload() });
+  return { ...b, lignes: S.n, periode: S.date ? { champ: S.date.name, type: S.date.textYear ? 'texte' : S.date.type, valeurs: (S.years || []).map(y => y.y), periode_retenue: S.period } : null,
+    dates_evenement: S.fields.filter(f => f.role === 'date_evenement').map(f => f.name), signaux: S.signals.filter(x => x.sure).map(x => x.fix), graphiques_autorises: GRAPHS() }; };
+const FORMES = { chiffre: 'scalar', evolution: 'series', repartition: 'cat', classement: 'cat', colonnes: 'cat' };
+const FORBID = /\b(case|when|then|if|select\s|over\s*\(|partition\s+by)\b/i;
+function planFields(c) { const t = JSON.stringify([c.requete, c.colonnes]); return [...t.matchAll(/`([^`]+)`/g)].map(m => m[1]); }
+function planErrors(c) {
+  const e = [], q = c.requete || {};
+  if (!FORMES[c.forme]) return [`forme inconnue « ${c.forme} »`];
+  planFields(c).forEach(n => { if (!fieldOf(n)) e.push(`champ inconnu « ${n} »`); });
+  if (FORBID.test(JSON.stringify([q.select, q.where, q.group_by, (c.colonnes || []).map(x => x.expression)]))) e.push('instruction interdite (CASE, IF, sous-requête…)');
+  if (c.forme === 'colonnes') { if (!Array.isArray(c.colonnes) || c.colonnes.length < 2 || c.colonnes.length > 15) e.push('forme colonnes : entre 2 et 15 colonnes'); }
+  else { if (!/\bas\s+v\b/i.test(q.select || '')) e.push('le select doit avoir l’alias v'); if (c.forme !== 'chiffre' && !/\bas\s+k\b/i.test(q.group_by || '')) e.push('un group_by avec l’alias k est obligatoire'); }
+  if (!S.date && /\{\{(periode|jusqua_periode)\}\}/.test(JSON.stringify(q))) e.push('jeton de période alors que le jeu n’a pas de période');
+  if (/\d{3,}|\d+[,.]\d|\d\s*%/.test((c.question || '').replace(/\b(19|20)\d\d\b/g, ''))) e.push('chiffre écrit dans la question'); // « les 10 premiers » reste permis
+  return e;
+}
+function checkPlan(o) {
+  if (!Array.isArray(o.chapitres) || !o.chapitres.length) return ['champ « chapitres » absent ou vide'];
+  o.ecartes = []; o.chapitres = o.chapitres.filter(c => { const e = planErrors(c); if (e.length) o.ecartes.push({ question: c.question || '?', raison: e.join(' ; ') }); return !e.length; });
+  // relance seulement si plus de la moitié des chapitres est invalide
+  return o.chapitres.length >= Math.max(2, o.ecartes.length) ? [] : o.ecartes.map(x => `« ${x.question} » : ${x.raison}`);
+}
+function planChapter(c) {
+  const g = (c.requete || {}).group_by || '', m = g.match(/`([^`]+)`/), by = m ? m[1] : null;
+  const unit = c.unite === '%' || c.unite === '€' ? c.unite : '';
+  return mkCh({ src: 'ia', q: { ...(c.requete || {}), colonnes: c.colonnes || null, forme: c.forme }, label: c.question, why: c.pourquoi, clair: c.calcul_en_clair, unit, noun: unit ? '' : (c.unite || ''), shape: FORMES[c.forme], by: c.forme === 'evolution' ? null : by, chart: c.graphique, on: true });
+}
 /* ---------------- Messages aux agents ---------------- */
 function champsPayload() {
   return S.fields.filter(f => f.role !== 'geo').map(f => ({ nom: f.name, libelle: f.label, type: f.type, role: f.role, modalites: f.d, ...(f.unit ? { unite: f.unit } : {}), ...(f.top ? { exemples: f.top.filter(t => t.k != null).slice(0, 5).map(t => String(t.k)) } : {}) }));
 }
-const P_INTENT = () => ({ intention: S.intent, jeu: S.title, champs: champsPayload() });
+const P_INTENT = () => fitChamps({ intention: S.intent, jeu: S.title, champs: champsPayload() });
 const P_ANOM = () => ({ jeu: S.title, producteur: S.publisher, signaux: S.signals.map(s => ({ id: s.id, regle: s.regle, constat: s.constat, donnees: s.donnees })) });
 function pageDesc() {
   return { style: S.model, blocs: S.chapters.filter(c => c.on).map((c, i) => ({ id: c.id, numero: i + 1, type: { scalar: 'chiffre_choc', series: 'evolution', cat: 'repartition' }[c.shape], indicateur: indName(c), champ_groupe: c.shape === 'series' ? S.date.name : c.by || null, filtres: c.filters, variante: c.chart, titre: c.label })) };
 }
-const indName = c => c.agg === 'count' ? 'nombre_lignes' : c.agg === 'count_distinct' ? 'nombre_distinct_' + c.field : ({ sum: 'somme_', avg: 'moyenne_', median: 'mediane_', min: 'minimum_', max: 'maximum_' }[c.agg]) + c.field;
+const indName = c => c.q ? 'calcul_propose_par_l_agent' : c.agg === 'share' ? 'part_' + c.field : c.agg === 'count' ? 'nombre_lignes' : c.agg === 'count_distinct' ? 'nombre_distinct_' + c.field : ({ sum: 'somme_', avg: 'moyenne_', median: 'mediane_', min: 'minimum_', max: 'maximum_' }[c.agg]) + c.field;
 function parseInd(s) { if (s === 'nombre_lignes') return { agg: 'count' }; const m = String(s || '').match(/^(nombre_distinct|somme|moyenne|mediane|minimum|maximum)_(.+)$/); if (!m || !fieldOf(m[2])) return null; return { agg: { nombre_distinct: 'count_distinct', somme: 'sum', moyenne: 'avg', mediane: 'median', minimum: 'min', maximum: 'max' }[m[1]], field: m[2] }; }
 function catalogue() {
   const cats = S.fields.filter(f => ['categorie', 'categorie_multivaluee', 'libelle'].includes(f.role) && !S.dropped?.includes(f.name));
   const inds = ['nombre_lignes'];
-  S.fields.filter(f => f.role === 'mesure').forEach(f => inds.push(...(f.money ? ['somme_', 'moyenne_', 'mediane_'] : ['moyenne_', 'mediane_', 'maximum_']).map(p => p + f.name)));
+  S.fields.filter(f => f.role === 'mesure').forEach(f => inds.push(...(f.money || f.additive ? ['somme_', 'moyenne_', 'mediane_'] : ['moyenne_', 'mediane_', 'maximum_']).map(p => p + f.name)));
   S.fields.filter(f => f.role === 'identifiant' && f.type === 'text').forEach(f => inds.push('nombre_distinct_' + f.name));
   return { types_de_blocs: ['chiffre_choc', 'evolution', 'repartition'], variantes: { chiffre_choc: ['big'], evolution: chartsFor({ shape: 'series' }), repartition: chartsFor({ shape: 'cat', agg: 'sum', data: [] }) },
     styles: Object.keys(MODELS), champs: [...(S.date ? [S.date.name] : []), ...cats.map(f => f.name)], modalites: Object.fromEntries(cats.filter(f => f.top).map(f => [f.name, f.top.filter(t => t.k != null).map(t => String(t.k))])), indicateurs: inds };
@@ -510,7 +655,7 @@ function bridgeUI() {
 }
 function bookmarklet() {
   const O = location.origin, U = location.href.split('#')[0];
-  const code = `(()=>{const O='${O}',U='${U}';if(window.__studioBridge!==2){window.__studioBridge=2;addEventListener('message',async e=>{const m=e.data;if(e.origin!==O||!m)return;const tn=location.pathname.split('/')[1];if(m.kind==='studio-ping'){e.source.postMessage({kind:'studio-pong',tenant:tn},O);return}if(m.kind!=='studio-ask'||!/^studio-[a-z]+$/.test(m.agent))return;const S2=e.source,A=o=>S2.postMessage(Object.assign({kind:'studio-answer',id:m.id},o),O);S2.postMessage({kind:'studio-ack',id:m.id},O);const k=Object.keys(sessionStorage).find(x=>x.startsWith('oidc.user:'));if(!k){A({error:'agents-admin non connecté : connectez-vous dans son onglet'});return}const u=JSON.parse(sessionStorage.getItem(k));if(u.expires_at&&u.expires_at*1000<Date.now()+5000){A({error:'session agents-admin expirée : rechargez son onglet, puis recliquez le favori'});return}const t0=performance.now(),ac=new AbortController(),tm=setTimeout(()=>ac.abort(),28000);try{const r=await fetch('https://agents-chat-api.huwise.com/api/'+tn+'/chat/stream?agent_name='+m.agent,{method:'POST',signal:ac.signal,headers:{Authorization:'Bearer '+u.access_token,'Content-Type':'application/json'},body:JSON.stringify({message:JSON.stringify(m.payload)})});const raw=await r.text();clearTimeout(tm);const f=raw.split('\\n').map(l=>{try{return JSON.parse(l)}catch(x){return{}}}).find(x=>x.type==='content_complete');A({status:r.status,ms:Math.round(performance.now()-t0),text:f?f.text:''})}catch(x){A({error:x.name==='AbortError'?'agent sans réponse après 28 s':String(x)})}})}window.open(U,'studio')})()`;
+  const code = `(()=>{const O='${O}',U='${U}';if(window.__studioBridge!==3){window.__studioBridge=3;addEventListener('message',async e=>{const m=e.data;if(e.origin!==O||!m)return;const tn=location.pathname.split('/')[1];if(m.kind==='studio-ping'){e.source.postMessage({kind:'studio-pong',tenant:tn},O);return}if(m.kind!=='studio-ask'||!/^studio-[a-z]+$/.test(m.agent))return;const S2=e.source,A=o=>S2.postMessage(Object.assign({kind:'studio-answer',id:m.id},o),O);S2.postMessage({kind:'studio-ack',id:m.id},O);const k=Object.keys(sessionStorage).find(x=>x.startsWith('oidc.user:'));if(!k){A({error:'agents-admin non connecté : connectez-vous dans son onglet'});return}const u=JSON.parse(sessionStorage.getItem(k));if(u.expires_at&&u.expires_at*1000<Date.now()+5000){A({error:'session agents-admin expirée : rechargez son onglet, puis recliquez le favori'});return}const t0=performance.now(),ac=new AbortController(),tm=setTimeout(()=>ac.abort(),55000);try{const r=await fetch('https://agents-chat-api.huwise.com/api/'+tn+'/chat/stream?agent_name='+m.agent,{method:'POST',signal:ac.signal,headers:{Authorization:'Bearer '+u.access_token,'Content-Type':'application/json'},body:JSON.stringify({message:JSON.stringify(m.payload)})});const raw=await r.text();clearTimeout(tm);const f=raw.split('\\n').map(l=>{try{return JSON.parse(l)}catch(x){return{}}}).find(x=>x.type==='content_complete');A({status:r.status,ms:Math.round(performance.now()-t0),text:f?f.text:''})}catch(x){A({error:x.name==='AbortError'?'agent sans réponse après 55 s':String(x)})}})}window.open(U,'studio')})()`;
   return 'javascript:' + code;
 }
 function cxBody() {
@@ -560,15 +705,31 @@ function modelScreen() {
 }
 /* ---------- 4. Plan ---------- */
 async function buildPlan() {
-  const box = $('#planbody'); box.innerHTML = '<div class="pg"><i></i>Le Studio compose le plan' + (S.mode !== 'off' ? ' et consulte les agents' : '') + '…</div>';
-  S.chapters = ruleChapters();
-  const [ri, ra] = await Promise.all([S.intent ? askAgent('studio-intention', P_INTENT(), checkIntent) : null, S.signals.length ? askAgent('studio-anomalies', P_ANOM(), checkAnom) : null]);
-  S.iaErr = [ri, ra].filter(r => r && r.error).map(r => r.error);
+  const box = $('#planbody'), t0 = Date.now();
+  box.innerHTML = S.mode !== 'off' ? '<div class="pg"><i></i>L\'agent lit votre jeu et propose un plan, puis le Studio vérifie chaque calcul… <b id="plt">0 s</b><small class="mute"> (15 à 30 s en général)</small></div>' : '<div class="pg"><i></i>Le Studio compose le plan…</div>';
+  const tk = setInterval(() => { const e = $('#plt'); if (e) e.textContent = Math.round((Date.now() - t0) / 1000) + ' s'; else clearInterval(tk); }, 1000);
+  S.chapters = ruleChapters(); S.planWarn = []; S.planDropped = [];
+  const live = S.mode !== 'off';
+  const [rp, ra] = await Promise.all([live ? askAgent('studio-plan', P_PLAN(), checkPlan) : null, S.signals.length ? askAgent('studio-anomalies', P_ANOM(), checkAnom) : null]);
+  let ri = null;
+  if (rp && rp.obj) { // l'agent Plan propose ; les règles restent en réserve (décochées, dans « Ajouter »)
+    S.planWarn = rp.obj.mises_en_garde || []; S.planDropped = rp.obj.ecartes || [];
+    S.chapters.forEach(c => c.on = false); S.chapters = [...rp.obj.chapitres.map(planChapter), ...S.chapters]; S.planBy = 'agent';
+  } else if (live && S.intent) { ri = await askAgent('studio-intention', P_INTENT(), checkIntent); S.planBy = 'regles'; }
+  S.iaErr = [rp, ra, ri].filter(r => r && r.error).map(r => r.error);
   if (ra && ra.obj) ra.obj.hypotheses.forEach(h => { const s = S.signals.find(x => x.id === h.id); if (s) { s.hyp = h.hypothese; if (!s.sure && h.question_utilisateur) s.q = h.question_utilisateur; } });
   if (ri && ri.obj) {
     ri.obj.angles.forEach(a => {
       const c = { label: a.question, src: 'ia', why: a.pourquoi, filters: {} };
       const fg = fieldOf(a.champ_groupe);
+      if (['part', 'ratio'].includes(a.calcul) && S.pairs.length) { // part entre deux colonnes (ex. filles / garçons)
+        const p = S.pairs.find(x => x.a === a.champ_mesure || x.b === a.champ_mesure) || S.pairs.find(x => x.total) || S.pairs[0];
+        const spec = S.pairs.some(x => x.a === a.champ_mesure || x.b === a.champ_mesure) && !p.total;
+        const ch = !fg && !spec && !p.total ? null : fg ? { shape: fg.role === 'periode' ? 'series' : 'cat', by: fg.role === 'periode' ? null : fg.name } : { shape: 'scalar' };
+        Object.assign(c, { agg: 'share', field: p.a, field2: p.b, ...(ch || { shape: 'cat', pairs: true, by: null }) }); if (c.shape === 'cat' && fg && fg.d > 12) c.top = 10;
+        const same = S.chapters.find(x => x.agg === 'share' && x.shape === c.shape && !!x.pairs === !!c.pairs && (x.by || null) === (c.by || null) && (x.pairs || x.field === c.field));
+        if (same) { same.on = true; same.src = 'ia'; same.why = c.why; } else S.chapters.push(mkCh(c)); return;
+      }
       if (['ratio', 'ecart'].includes(a.calcul)) { log({ etape: 'plan', detail: 'angle non pris en charge : ' + a.question }); return; }
       c.agg = a.calcul === 'part' ? (S.measure ? 'sum' : 'count') : a.calcul; c.field = a.calcul === 'count' ? null : (a.champ_mesure || (a.calcul === 'part' && S.measure ? S.measure.name : null));
       if (c.agg === 'part') c.agg = 'sum';
@@ -579,11 +740,15 @@ async function buildPlan() {
     });
   }
   // ordre : chiffre, puis suggestions, puis évolution, puis le reste
-  const rank = c => (c.shape === 'scalar' && c.on ? 0 : c.on && c.src === 'ia' ? 1 : c.shape === 'series' && c.on ? 2 : c.on ? 3 : 4);
+  const rank = c => (c.q ? 0 : c.shape === 'scalar' && c.on ? 1 : c.on && c.src === 'ia' ? 2 : c.shape === 'series' && c.on ? 3 : c.on ? 4 : 5);
   S.chapters.sort((a, b) => rank(a) - rank(b));
   await Promise.all(S.chapters.map(c => compute(c).catch(e => { c.err = e.message; })));
-  S.chapters = S.chapters.filter(c => (!c.err || c.on) && !(c.shape === 'cat' && c.data && c.data.length < 2));
-  S.chapters.forEach(c => { if (c.shape === 'scalar' && /\?\s*$/.test(c.label || '')) c.label = calcText(c).split(' · ')[0]; });
+  // un chapitre de l'agent qui échoue aux contrôles est écarté, avec sa raison, visible dans le plan
+  S.chapters.filter(c => c.q && c.err).forEach(c => S.planDropped.push({ question: c.label, raison: c.err, requete: c.q }));
+  S.chapters = S.chapters.filter(c => !(c.q && c.err)).filter(c => (!c.err || c.on) && !(c.shape === 'cat' && c.data && c.data.length < 2));
+  if (S.planBy === 'agent' && !S.chapters.some(c => c.on)) S.chapters.slice(0, 3).forEach(c => c.on = true);
+  log({ etape: 'plan', detail: `plan ${S.planBy === 'agent' ? 'proposé par l’agent' : 'par règles'} : ${S.chapters.filter(c => c.on).length} chapitres, ${S.planDropped.length} écarté(s) par le contrôle` });
+  S.chapters.forEach(c => { if (!c.q && c.shape === 'scalar' && /\?\s*$/.test(c.label || '')) c.label = calcText(c).split(' · ')[0]; });
   S.chapters.forEach(fixChart); S.planBuilt = true;
 }
 function planScreen() {
@@ -598,9 +763,10 @@ function drawPlan() {
   $('#planbody').innerHTML = `${S.iaErr && S.iaErr.length ? `<p class="warn">Agents indisponibles : ${esc(S.iaErr[0])}. Le plan est proposé par les seules règles du Studio.</p>` : ''}
   ${sig.length ? `<div class="pq"><div class="pqh">${S.mode !== 'off' ? SUG : ''} Avant de commencer</div>${sig.map(s => s.sure ? `<div class="pqr"><span class="ok">Corrigé</span><p>${esc(s.fix)}${s.id === 'partiel' ? ` <select id="chp">${S.years.map(r => `<option ${r.y === S.period ? 'selected' : ''}>${r.y}</option>`).join('')}</select>` : ''}</p></div>` :
     `<div class="pqr"><span class="qq">Question</span><p>${esc(s.q)}${s.hyp ? `<small>${SUG} ${esc(s.hyp)}</small>` : ''}</p><div class="acts">${S.answers[s.id] ? `<b class="ans">${esc(S.answers[s.id])}</b>` : (s.ans || ['Oui', 'Je ne sais pas']).map(a => `<button class="b2 sm" data-q="${s.id}" data-a="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}
+  ${S.planBy === 'agent' && (S.planWarn.length || S.planDropped.length) ? `<div class="pq"><div class="pqh">${SUG} Ce que l'agent signale</div>${S.planWarn.map(w => `<div class="pqr"><span class="qq">À savoir</span><p>${esc(w)}</p></div>`).join('')}${S.planDropped.map(d => `<div class="pqr"><span class="ko">Écarté</span><p>${esc(d.question)}<small>${esc(d.raison)}</small></p></div>`).join('')}</div>` : ''}
   <div class="plh"><h3>Ce que la page va montrer</h3><span>Cochez, décochez, changez l'ordre avec ↑ ↓. Chaque ligne dit ce qui est calculé, et avec quel graphique du modèle.</span></div>
   <div class="prs">${S.chapters.map((c, i) => `<div class="pr ${c.on ? '' : 'off'}"><span class="mv"><button data-up="${i}">↑</button><button data-dn="${i}">↓</button></span><button class="cbx ${c.on ? 'on' : ''}" data-tog="${i}">${c.on ? '✓' : ''}</button>
-   <div class="pt"><b>${esc(c.label)}</b><code>${esc(calcText(c))}</code>${c.src === 'ia' ? `<span class="tg ia">✦ d'après votre intention</span>${c.why ? `<em>${esc(c.why)}</em>` : ''}` : '<span class="tg st">proposé par le Studio</span>'}${c.err ? `<em class="err">${esc(c.err)}</em>` : ''}</div>
+   <div class="pt"><b>${esc(c.label)}</b>${c.q ? `<p class="clair">${esc(calcText(c))}</p>` : `<code>${esc(calcText(c))}</code>`}${c.q ? `<span class="tg ia">✦ proposé par l'agent · contrôlé</span>${c.why ? `<em>${esc(c.why)}</em>` : ''}<details class="rq"><summary>voir la requête</summary><pre>${esc(JSON.stringify({ select: c.q.select, colonnes: c.q.colonnes, where: c.q.where, group_by: c.q.group_by }, null, 1))}</pre></details>` : c.src === 'ia' ? `<span class="tg ia">✦ d'après votre intention</span>${c.why ? `<em>${esc(c.why)}</em>` : ''}` : `<span class="tg st">${S.planBy === 'agent' ? 'règle du Studio (en réserve)' : 'proposé par le Studio'}</span>`}${c.note ? `<em class="err">⚠ ${esc(c.note)}</em>` : ''}${c.partial ? `<em class="err">⚠ ${esc(c.partial)}</em>` : ''}${c.err ? `<em class="err">${esc(c.err)}</em>` : ''}</div>
    <div class="pv">${c.err ? '' : chartSVG(c, { small: true, w: 150, ink: '#141836', c: '#2b39f0', hl: '#8b3dff' })}</div><div class="pval"><b>${esc(c.summary || '')}</b><select data-ch="${i}">${chartsFor(c).map(k => `<option value="${k}" ${k === c.chart ? 'selected' : ''}>${CHARTS[k]}</option>`).join('')}</select></div></div>`).join('')}</div>
   ${swaps.length ? `<p class="note">Graphiques remplacés pour le modèle ${MODELS[S.model].label} : ${swaps.map(c => esc(c.swapped)).join(' · ')}</p>` : ''}
   <div class="row"><button class="b2" id="add">+ Ajouter un indicateur</button><span class="sp"></span><button class="go" id="val">Valider le plan (${on} chapitres) →</button></div><div id="addf"></div>`;
@@ -754,7 +920,7 @@ async function retouche(consigne) {
   const t0 = Date.now();
   RS = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification… <b id="el">0 s</b></div><p class="mute small">« ${esc(consigne)} »</p><button class="b2 sm" data-cancel>Annuler</button></div>`; drawRS();
   const tick = setInterval(() => { const e = $('#el'); if (e) e.textContent = Math.round((Date.now() - t0) / 1000) + ' s'; }, 1000);
-  let r; try { r = await askAgent('studio-retouche', { consigne, page: pageDesc(), catalogue: catalogue() }, checkRetouche); } finally { clearInterval(tick); }
+  let r; try { r = await askAgent('studio-retouche', (() => { const page = pageDesc(); return { consigne, page, catalogue: fitCatalogue(catalogue(), page) }; })(), checkRetouche); } finally { clearInterval(tick); }
   if (!r || r.error) { RS = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-close>×</button></div><p class="mute small">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA désactivée')}</p>${cxButtons()}</div>`; drawRS(); return; }
   const o = r.obj;
   if (!o.operations.length) { RS = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-close>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p></div>`; log({ etape: 'retouche', detail: 'refusée par l’agent : ' + consigne }); drawRS(); return; }
@@ -779,6 +945,14 @@ async function applyOps(ops) {
       if (c.shape === 'cat' && (!c.data || c.data.length < 2)) { out.push(`Non ajouté : « ${esc(c.label)} » n'a qu'une seule valeur sur la période, le graphique n'apprendrait rien.`); continue; }
       fixChart(c); const m = String(op.position || '').match(/^(avant|apres):(\w+)$/); const j = m ? S.chapters.findIndex(x => x.id === m[2]) : -1; S.chapters.splice(j < 0 ? S.chapters.length : j + (m[1] === 'apres' ? 1 : 0), 0, c);
       out.push('Ajouté : ' + esc(c.label) + ' · ' + esc(CHARTS[c.chart]) + askedChart(p, c)); continue;
+    }
+    if (op.op === 'modifier' && c && c.q) { // chapitre proposé par l'agent Plan : filtres, graphique et titre seulement
+      const did = [], no = [];
+      if (p.filtres) { const fl = Object.entries(p.filtres).filter(([k]) => k !== 'annee' && k !== 'periode' && fieldOf(k)); if (fl.length) { c.q = { ...c.q, where: [c.q.where && c.q.where !== 'null' ? '(' + c.q.where + ')' : '', ...fl.map(([k, v]) => `${bq(k)} = "${String(v).replace(/"/g, '\\"')}"`)].filter(Boolean).join(' and ') }; did.push('filtre ' + fl.map(([k, v]) => `${esc(lab(k))} = « ${esc(v)} »`).join(', ')); try { await compute(c); c.err = null; } catch (e) { c.err = e.message; } } }
+      if (p.variante) { if (chartsFor(c).includes(p.variante)) { c.chart = p.variante; did.push('graphique ' + esc(CHARTS[p.variante])); } else did.push(askedChart(p, c).trim()); }
+      if (p.titre) { c.label = p.titre; did.push('titre'); }
+      if (p.indicateur || p.type || p.champ_groupe) no.push('changer le calcul d’un chapitre proposé par l’agent (demandez plutôt d’ajouter un chapitre)');
+      out.push(`${esc(c.label)} : ${did.join(' · ') || 'aucun changement'}${no.length ? ` <small class="warn">Non fait : ${no.join(' ; ')}</small>` : ''}${c.err ? ` <small class="warn">${esc(c.err)}</small>` : ''}`); continue;
     }
     if (op.op === 'modifier' && c) {
       const before = c.summary; let recalc = false; const did = [];
