@@ -676,10 +676,11 @@ const EXAMPLES = [
   { l: 'Subventions aux associations (Paris)', d: 'opendata.paris.fr', ds: 'subventions-associations-votees-', i: "Je veux montrer où va l'argent des subventions et qui en profite le plus" },
   { l: 'Arbres de Paris', d: 'opendata.paris.fr', ds: 'les-arbres', i: 'Quels arbres trouve-t-on à Paris et où ?' }];
 function home() {
-  $('#main').innerHTML = `<section class="home"><h1>Vos données<br><em>[ en data story ]</em></h1>
+  $('#main').innerHTML = `${S.mode !== 'live' ? `<div class="warn" style="max-width:900px;margin:0 auto 14px"><b>L'IA n'est pas reliée.</b> Ce Studio a été ouvert directement : il rejoue seulement des réponses enregistrées. Pour l'IA en direct : ouvrez <a href="${ADMIN}/jpriou/agents" target="_blank">agents-admin</a>, connectez-vous, puis cliquez le favori « Studio IA » (ou installez l'extension). <button class="b2 sm" data-opencx>Voir comment</button></div>` : ''}<section class="home"><h1>Vos données<br><em>[ en data story ]</em></h1>
   <div class="hf"><label>PORTAIL HUWISE<input id="dom" value="${esc(S.domain || 'opendata.paris.fr')}"></label><label>JEU DE DONNÉES (identifiant)<input id="ds" value="${esc(S.ds || 'subventions-associations-votees-')}"></label>
   <label class="w">VOTRE INTENTION <small>facultatif</small><textarea id="int" rows="2">${esc(S.intent || EXAMPLES[0].i)}</textarea></label><button class="go" id="read">Lire le jeu →</button></div>
   <p class="ex">Exemples : ${EXAMPLES.map((e, i) => `<button class="lk" data-ex="${i}">${e.l}</button>`).join(' · ')}</p><div id="prog"></div></section>`;
+  wireCx();
   $$('[data-ex]').forEach(b => b.onclick = () => { const e = EXAMPLES[+b.dataset.ex]; $('#dom').value = e.d; $('#ds').value = e.ds; $('#int').value = e.i; });
   $('#read').onclick = async () => {
     S.domain = $('#dom').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); S.ds = $('#ds').value.trim(); S.intent = $('#int').value.trim();
@@ -1003,7 +1004,7 @@ function init() {
   $('#cxo').onclick = () => { cxBody(); $('#cx').classList.add('on'); };
   $('#jb').onclick = showJournal;
   $('#cx').onclick = e => { if (e.target.id === 'cx' || e.target.dataset.close !== undefined) $('#cx').classList.remove('on'); };
-  detectBridge(); setTimeout(() => { if (S.mode === 'live' && !(S.bridge && S.bridge.ready)) { if (!S.bridge) S.mode = 'rec'; } bridgeUI(); }, 700);
+  detectBridge(); setTimeout(() => { if (S.bridge && S.bridge.ready && !q.get('mode')) { if (S.mode !== 'live') { S.mode = 'live'; if (CUR === 0) home(); } } else if (S.mode === 'live' && !S.bridge) S.mode = 'rec'; bridgeUI(); }, 900);
   renderJournalBadge(); bridgeUI(); go(0);
 }
 document.addEventListener('DOMContentLoaded', init);
