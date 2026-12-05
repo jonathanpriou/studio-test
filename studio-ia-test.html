@@ -75,6 +75,10 @@ button{font:inherit;cursor:pointer}input,select,textarea{font:inherit}
 .edt{border:1px solid #cfd3e6;border-radius:8px;padding:7px 10px;min-height:36px;font-size:14px;line-height:1.6;background:#fff;outline:0}.edt:focus{border-color:#2b39f0;box-shadow:0 0 0 3px #2b39f022}.edt.big{min-height:60px}
 .edt:empty:before{content:attr(data-ph);color:#9aa0be}.edt .fact{background:#eef1ff;border-bottom:2px solid #2b39f0;border-radius:3px;padding:0 3px;font-weight:700;white-space:nowrap}
 .ins{background:#f6f7fb;border-radius:10px;padding:8px 10px;margin-top:8px}.fchip small{color:#6b6f8a}.chl{display:block;width:100%;border:1px solid #cfd3e6;border-radius:8px;padding:6px 10px}
+.cdh{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}.cdh h4{margin:0}
+.x{border:1px solid #d6d9e6;background:#fff;border-radius:50%;width:30px;height:30px;font-size:18px;line-height:1;cursor:pointer;flex:none}.x:hover{background:#eef}
+.exq{margin-left:14px!important;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-4px 0 10px}.exq .chip{font-size:13px;padding:4px 10px}
+#rs:empty{display:none}#rs .cd{margin-bottom:14px}
 </style><style id="pagecss">article{background:var(--bg);color:var(--ink);padding:30px 34px;font-family:Figtree,system-ui,sans-serif}
 article .pk{color:var(--hl);font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
 article h1{font:900 34px/1.08 var(--ff);margin:10px 0 8px;letter-spacing:-.02em}article .pin{font-size:15px;line-height:1.55;max-width:70ch}article .pmeta{font-size:12px;opacity:.7}
@@ -298,7 +302,7 @@ const CHARTS = { big: 'Grand chiffre', bars: 'Barres', lollipop: 'Sucettes', tre
 const MODELS = {
   story: { label: 'Data story', desc: 'Récit en chapitres : une thèse en titre, chapitres numérotés, chiffre en exergue.', charts: null, bg: '#fbfaf7', ink: '#14161f', acc: '#1e6b52', hl: '#e8553d', font: "'Fraunces', Georgia, serif" },
   journal: { label: 'Papier journal', desc: 'Bandeau, grille en colonnes, filets, encres franches.', charts: null, bg: '#ebe4d3', ink: '#1d1a14', acc: '#8a5a1e', hl: '#b3261e', font: "'Fraunces', Georgia, serif" },
-  nuit: { label: 'Nuit data', desc: 'Fond quasi noir, couleurs lumineuses, grille de cartes.', charts: ['big', 'bars', 'cols', 'lollipop'], bg: '#0a0d2c', ink: '#f4f6fb', acc: '#ffff64', hl: '#8b9bff', font: "'Figtree', system-ui, sans-serif" }
+  nuit: { label: 'Nuit data', desc: 'Fond quasi noir, couleurs lumineuses, grille de cartes.', charts: ['big', 'bars', 'cols', 'lollipop', 'donut'], bg: '#0a0d2c', ink: '#f4f6fb', acc: '#ffff64', hl: '#8b9bff', font: "'Figtree', system-ui, sans-serif" }
 };
 function chartsFor(ch) { const all = ch.shape === 'scalar' ? ['big'] : ch.shape === 'series' ? ['cols', 'line', 'lollipop'] : (!isMulti(ch.by) && ['sum', 'count'].includes(ch.agg) ? ['bars', 'donut', 'treemap', 'lollipop'] : ['bars', 'treemap', 'lollipop']); const ok = MODELS[S.model].charts; return ok ? all.filter(c => ok.includes(c)) : all; }
 function fixChart(ch) { const av = chartsFor(ch); if (!ch.chart || !av.includes(ch.chart)) { const old = ch.chart; ch.chart = av[0]; if (old && old !== ch.chart) ch.swapped = `${CHARTS[old]} → ${CHARTS[ch.chart]} (${MODELS[S.model].charts && !MODELS[S.model].charts.includes(old) ? 'modèle ' + MODELS[S.model].label : 'non adapté à ce chapitre'})`; } }
@@ -356,22 +360,29 @@ window.addEventListener('message', ev => {
   const m = ev.data; if (!m || typeof m !== 'object') return;
   if (m.kind === 'studio-bridge-ready' && ev.source === window) { S.bridge = { via: 'extension', ready: !!m.ready, tenant: m.tenant, why: m.why }; bridgeUI(); }
   if (m.kind === 'studio-pong' && ev.origin === ADMIN) { S.bridge = { via: 'favori', ready: true, tenant: m.tenant }; bridgeUI(); }
-  if (m.kind === 'studio-answer' && WAIT[m.id] && (ev.source === window || ev.origin === ADMIN)) { WAIT[m.id](m); delete WAIT[m.id]; }
+  if (m.kind === 'studio-ack' && (ev.source === window || ev.origin === ADMIN)) ACK[m.id] = 1;
+  if (m.kind === 'studio-answer' && WAIT[m.id] && (ev.source === window || ev.origin === ADMIN)) WAIT[m.id](m);
 });
 function detectBridge() {
   window.postMessage({ kind: 'studio-hello' }, (location.protocol === 'file:' ? '*' : location.origin));
   try { if (window.opener) window.opener.postMessage({ kind: 'studio-ping' }, ADMIN); } catch (e) { }
 }
+const ACK = {};
 function rawAsk(agent, payload) {
   return new Promise(res => {
-    const id = Math.random().toString(36).slice(2); const to = setTimeout(() => { delete WAIT[id]; res({ error: 'délai dépassé (45 s)' }); }, 45000);
-    WAIT[id] = m => { clearTimeout(to); res(m); };
+    const id = Math.random().toString(36).slice(2), via = S.bridge && S.bridge.via;
+    const done = m => { clearTimeout(to); clearTimeout(ta); delete WAIT[id]; delete ACK[id]; res(m); };
+    // 1) le pont doit accuser réception en 4 s, sinon il n'existe plus ; 2) l'agent répond en 1 à 3 s d'habitude : 30 s maximum
+    const to = setTimeout(() => done({ error: "délai dépassé (30 s) : l'agent n'a pas répondu. Réessayez ; si cela se répète, exportez le journal." }), 30000);
+    const ta = setTimeout(() => { if (!ACK[id]) done({ error: via === 'extension' ? "L'extension n'a pas pris la demande : ouvrez chrome://extensions, rechargez « pont IA » (ou installez la dernière version), puis rechargez cette page." : "Le favori ne répond plus : l'onglet agents-admin qui a ouvert le Studio a été fermé ou rechargé. Retournez sur agents-admin et recliquez le favori « Studio IA »." }); }, 4000);
+    WAIT[id] = done;
     const msg = { kind: 'studio-ask', id, agent, payload };
-    if (S.bridge && S.bridge.via === 'extension') window.postMessage(msg, (location.protocol === 'file:' ? '*' : location.origin));
-    else if (S.bridge && S.bridge.via === 'favori' && window.opener) window.opener.postMessage(msg, ADMIN);
-    else { clearTimeout(to); delete WAIT[id]; res({ error: NO_BRIDGE }); }
+    if (via === 'extension') window.postMessage(msg, (location.protocol === 'file:' ? '*' : location.origin));
+    else if (via === 'favori' && window.opener && !window.opener.closed) window.opener.postMessage(msg, ADMIN);
+    else done({ error: via === 'favori' ? "L'onglet agents-admin qui a ouvert le Studio est fermé. Rouvrez agents-admin et recliquez le favori « Studio IA »." : NO_BRIDGE });
   });
 }
+function cancelAsks() { Object.values(WAIT).forEach(f => f({ error: 'demande annulée' })); }
 // clé d'enregistrement : agent + empreinte du message
 function hashKey(agent, payload) { const s = agent + JSON.stringify(payload); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return agent + ':' + (h >>> 0).toString(36); }
 async function askAgent(agent, payload, check) {
@@ -406,7 +417,7 @@ function champsPayload() {
 const P_INTENT = () => ({ intention: S.intent, jeu: S.title, champs: champsPayload() });
 const P_ANOM = () => ({ jeu: S.title, producteur: S.publisher, signaux: S.signals.map(s => ({ id: s.id, regle: s.regle, constat: s.constat, donnees: s.donnees })) });
 function pageDesc() {
-  return { style: S.model, blocs: S.chapters.filter(c => c.on).map(c => ({ id: c.id, type: { scalar: 'chiffre_choc', series: 'evolution', cat: 'repartition' }[c.shape], indicateur: indName(c), champ_groupe: c.shape === 'series' ? S.date.name : c.by || null, filtres: c.filters, variante: c.chart, titre: c.label })) };
+  return { style: S.model, blocs: S.chapters.filter(c => c.on).map((c, i) => ({ id: c.id, numero: i + 1, type: { scalar: 'chiffre_choc', series: 'evolution', cat: 'repartition' }[c.shape], indicateur: indName(c), champ_groupe: c.shape === 'series' ? S.date.name : c.by || null, filtres: c.filters, variante: c.chart, titre: c.label })) };
 }
 const indName = c => c.agg === 'count' ? 'nombre_lignes' : c.agg === 'count_distinct' ? 'nombre_distinct_' + c.field : ({ sum: 'somme_', avg: 'moyenne_', median: 'mediane_', min: 'minimum_', max: 'maximum_' }[c.agg]) + c.field;
 function parseInd(s) { if (s === 'nombre_lignes') return { agg: 'count' }; const m = String(s || '').match(/^(nombre_distinct|somme|moyenne|mediane|minimum|maximum)_(.+)$/); if (!m || !fieldOf(m[2])) return null; return { agg: { nombre_distinct: 'count_distinct', somme: 'sum', moyenne: 'avg', mediane: 'median', minimum: 'min', maximum: 'max' }[m[1]], field: m[2] }; }
@@ -415,7 +426,7 @@ function catalogue() {
   const inds = ['nombre_lignes'];
   S.fields.filter(f => f.role === 'mesure').forEach(f => inds.push(...(f.money ? ['somme_', 'moyenne_', 'mediane_'] : ['moyenne_', 'mediane_', 'maximum_']).map(p => p + f.name)));
   S.fields.filter(f => f.role === 'identifiant' && f.type === 'text').forEach(f => inds.push('nombre_distinct_' + f.name));
-  return { types_de_blocs: ['chiffre_choc', 'evolution', 'repartition'], variantes: { chiffre_choc: ['big'], evolution: chartsFor({ shape: 'series' }), repartition: chartsFor({ shape: 'cat', data: [] }) },
+  return { types_de_blocs: ['chiffre_choc', 'evolution', 'repartition'], variantes: { chiffre_choc: ['big'], evolution: chartsFor({ shape: 'series' }), repartition: chartsFor({ shape: 'cat', agg: 'sum', data: [] }) },
     styles: Object.keys(MODELS), champs: [...(S.date ? [S.date.name] : []), ...cats.map(f => f.name)], modalites: Object.fromEntries(cats.filter(f => f.top).map(f => [f.name, f.top.filter(t => t.k != null).map(t => String(t.k))])), indicateurs: inds };
 }
 function buildFacts() {
@@ -459,6 +470,8 @@ function checkRedac(o) {
 function checkRetouche(o) {
   const e = [], cat = catalogue(), ids = new Set(S.chapters.filter(c => c.on).map(c => c.id));
   if (!Array.isArray(o.operations)) return ['champ « operations » absent'];
+  o.operations = o.operations.filter(op => op && op.op !== 'refus');
+  const L = S.chapters.filter(c => c.on); o.operations.forEach(op => { const n = String(op.bloc || '').match(/^(?:bloc|chapitre)?\s*(\d+)$/i); if (n && !ids.has(op.bloc) && L[+n[1] - 1]) op.bloc = L[+n[1] - 1].id; });
   o.operations.forEach((op, i) => {
     const p = op.proprietes || {};
     if (!['modifier', 'ajouter', 'supprimer', 'deplacer', 'style'].includes(op.op)) e.push(`opération ${i + 1} inconnue`);
@@ -468,6 +481,7 @@ function checkRetouche(o) {
     if (p.titre && /\d/.test(p.titre)) e.push('titre avec un chiffre écrit à la main');
     if (p.indicateur && !parseInd(p.indicateur)) e.push(`indicateur inconnu « ${p.indicateur} »`);
     if (p.champ_groupe && !cat.champs.includes(p.champ_groupe)) e.push(`champ inconnu « ${p.champ_groupe} »`);
+    if (p.type && !['chiffre_choc', 'evolution', 'repartition'].includes(p.type)) e.push(`type inconnu « ${p.type} »`);
     if (op.op === 'style' && p.style && !MODELS[p.style]) e.push(`style inconnu « ${p.style} »`);
   });
   return e;
@@ -496,7 +510,7 @@ function bridgeUI() {
 }
 function bookmarklet() {
   const O = location.origin, U = location.href.split('#')[0];
-  const code = `(()=>{const O='${O}',U='${U}';if(!window.__studioBridge){window.__studioBridge=1;addEventListener('message',async e=>{const m=e.data;if(e.origin!==O||!m)return;const tn=location.pathname.split('/')[1];if(m.kind==='studio-ping'){e.source.postMessage({kind:'studio-pong',tenant:tn},O);return}if(m.kind!=='studio-ask'||!/^studio-[a-z]+$/.test(m.agent))return;const k=Object.keys(sessionStorage).find(x=>x.startsWith('oidc.user:'));if(!k){e.source.postMessage({kind:'studio-answer',id:m.id,error:'agents-admin non connecté'},O);return}const t=JSON.parse(sessionStorage.getItem(k)).access_token,t0=performance.now();try{const r=await fetch('https://agents-chat-api.huwise.com/api/'+tn+'/chat/stream?agent_name='+m.agent,{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({message:JSON.stringify(m.payload)})});const raw=await r.text();const f=raw.split('\\n').map(l=>{try{return JSON.parse(l)}catch(x){return{}}}).find(x=>x.type==='content_complete');e.source.postMessage({kind:'studio-answer',id:m.id,status:r.status,ms:Math.round(performance.now()-t0),text:f?f.text:''},O)}catch(x){e.source.postMessage({kind:'studio-answer',id:m.id,error:String(x)},O)}})}window.open(U,'studio')})()`;
+  const code = `(()=>{const O='${O}',U='${U}';if(window.__studioBridge!==2){window.__studioBridge=2;addEventListener('message',async e=>{const m=e.data;if(e.origin!==O||!m)return;const tn=location.pathname.split('/')[1];if(m.kind==='studio-ping'){e.source.postMessage({kind:'studio-pong',tenant:tn},O);return}if(m.kind!=='studio-ask'||!/^studio-[a-z]+$/.test(m.agent))return;const S2=e.source,A=o=>S2.postMessage(Object.assign({kind:'studio-answer',id:m.id},o),O);S2.postMessage({kind:'studio-ack',id:m.id},O);const k=Object.keys(sessionStorage).find(x=>x.startsWith('oidc.user:'));if(!k){A({error:'agents-admin non connecté : connectez-vous dans son onglet'});return}const u=JSON.parse(sessionStorage.getItem(k));if(u.expires_at&&u.expires_at*1000<Date.now()+5000){A({error:'session agents-admin expirée : rechargez son onglet, puis recliquez le favori'});return}const t0=performance.now(),ac=new AbortController(),tm=setTimeout(()=>ac.abort(),28000);try{const r=await fetch('https://agents-chat-api.huwise.com/api/'+tn+'/chat/stream?agent_name='+m.agent,{method:'POST',signal:ac.signal,headers:{Authorization:'Bearer '+u.access_token,'Content-Type':'application/json'},body:JSON.stringify({message:JSON.stringify(m.payload)})});const raw=await r.text();clearTimeout(tm);const f=raw.split('\\n').map(l=>{try{return JSON.parse(l)}catch(x){return{}}}).find(x=>x.type==='content_complete');A({status:r.status,ms:Math.round(performance.now()-t0),text:f?f.text:''})}catch(x){A({error:x.name==='AbortError'?'agent sans réponse après 28 s':String(x)})}})}window.open(U,'studio')})()`;
   return 'javascript:' + code;
 }
 function cxBody() {
@@ -568,7 +582,8 @@ async function buildPlan() {
   const rank = c => (c.shape === 'scalar' && c.on ? 0 : c.on && c.src === 'ia' ? 1 : c.shape === 'series' && c.on ? 2 : c.on ? 3 : 4);
   S.chapters.sort((a, b) => rank(a) - rank(b));
   await Promise.all(S.chapters.map(c => compute(c).catch(e => { c.err = e.message; })));
-  S.chapters = S.chapters.filter(c => (!c.err || c.on) && !(c.shape === 'cat' && c.src === 'studio' && c.data && c.data.length < 2));
+  S.chapters = S.chapters.filter(c => (!c.err || c.on) && !(c.shape === 'cat' && c.data && c.data.length < 2));
+  S.chapters.forEach(c => { if (c.shape === 'scalar' && /\?\s*$/.test(c.label || '')) c.label = calcText(c).split(' · ')[0]; });
   S.chapters.forEach(fixChart); S.planBuilt = true;
 }
 function planScreen() {
@@ -652,81 +667,103 @@ function digitWarn() {
 }
 
 /* ---------- 5. Ajuster ---------- */
-let TAB = 0, SELC = null, PREV = null;
+// TAB : 0 = graphique (clic sur un chapitre), 2 = texte, 3 = ajouter. La barre ✦ est commune : son résultat (RS) s'affiche en tête du panneau, quel que soit l'onglet.
+let TAB = 0, SELC = null, PREV = null, RS = null;
+const EXQ = ['Remplace le graphique d\'évolution par une courbe', 'Mets la culture en avant', 'Passe le chapitre 2 en chiffre clé', 'Passe la page en style journal'];
 function adjustScreen() {
-  buildFacts();
-  $('#main').innerHTML = `<section class="adj"><div class="adjbar"><b>${esc(S.title)}</b><span class="pill">${MODELS[S.model].label} · ${S.chapters.filter(c => c.on).length} chapitres · ${S.period || ''}</span><span class="sp"></span><button class="b2 sm" id="back">← Retour au plan</button><button class="go" id="gen">Générer la page →</button></div>
-  <div class="ask"><span>✦</span><input id="cmd" placeholder="Demandez une modification… ex. « mets la culture en avant »" ${S.mode === 'off' ? 'disabled' : ''}><button class="go sm" id="cmdgo" ${S.mode === 'off' ? 'disabled' : ''}>Envoyer</button></div>
-  <div class="tabs">${['Changer un graphique', 'Demander une modification', 'Réécrire un texte', 'Ajouter un chapitre'].map((t, i) => `<button class="${i === TAB ? 'on' : ''}" data-tab="${i}">${t}</button>`).join('')}</div>
-  <div class="adjb"><div class="prev" id="prev"></div><div class="side" id="side"></div></div></section>`;
-  $('#back').onclick = () => go(3); $('#gen').onclick = () => { if (PREV) return toast('Gardez ou annulez la modification en cours'); log({ etape: 'génération' }); go(5); };
-  $$('[data-tab]').forEach(b => b.onclick = () => { TAB = +b.dataset.tab; adjustScreen(); });
-  $('#cmdgo').onclick = () => { TAB = 1; const v = $('#cmd').value.trim(); if (v) retouche(v); };
+  buildFacts(); if (TAB === 1) TAB = 0;
+  $('#main').innerHTML = `<section class="adj"><div class="adjbar"><b>${esc(S.title)}</b><span class="pill" id="pill"></span><span class="sp"></span><button class="b2 sm" id="back">← Retour au plan</button><button class="go" id="gen">Générer la page →</button></div>
+  <div class="ask"><span>✦</span><input id="cmd" placeholder="Demandez une modification, comme à un collègue… ex. « passe le chapitre 3 en donut »" ${S.mode === 'off' ? 'disabled' : ''}><button class="go sm" id="cmdgo" ${S.mode === 'off' ? 'disabled' : ''}>Envoyer</button></div>
+  <div class="exq"><span class="mute small">Exemples :</span>${EXQ.map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+  <div class="tabs">${[[0, 'Graphiques'], [2, 'Textes'], [3, 'Ajouter un chapitre']].map(([i, t]) => `<button class="${i === TAB ? 'on' : ''}" data-tab="${i}">${t}</button>`).join('')}</div>
+  <div class="adjb"><div class="prev" id="prev"></div><div class="side"><div id="rs"></div><div id="side"></div></div></div></section>`;
+  $('#back').onclick = () => { if (PREV) return toast('Gardez ou annulez d\'abord la modification proposée (en haut à droite)'); go(3); };
+  $('#gen').onclick = () => { if (PREV) return toast('Gardez ou annulez d\'abord la modification proposée (en haut à droite)'); log({ etape: 'génération' }); go(5); };
+  $$('[data-tab]').forEach(b => b.onclick = () => { TAB = +b.dataset.tab; $$('[data-tab]').forEach(x => x.classList.toggle('on', x === b)); drawAdjust(); });
+  $('#cmdgo').onclick = () => { const v = $('#cmd').value.trim(); if (v) retouche(v); };
   $('#cmd').onkeydown = e => { if (e.key === 'Enter') $('#cmdgo').click(); };
+  $$('[data-ex]').forEach(b => b.onclick = () => { if (S.mode === 'off') return toast('IA désactivée : activez-la dans « Connexion IA »'); $('#cmd').value = b.dataset.ex; retouche(b.dataset.ex); });
+  document.onkeydown = e => { if (e.key === 'Escape' && CUR === 4 && SELC) { SELC = null; drawAdjust(); } };
   drawAdjust();
 }
-function drawAdjust() {
+function drawPrev() {
+  $('#pill').textContent = `${MODELS[S.model].label} · ${S.chapters.filter(c => c.on).length} chapitres · ${S.period || ''}`;
   $('#prev').innerHTML = pageHTML({ sel: TAB === 0 ? SELC : null, selT: TAB === 2, edit: true });
-  $$('#prev .pch').forEach(s => s.onclick = () => { SELC = s.dataset.cid; TAB = 0; $$('.tabs button').forEach((b, i) => b.classList.toggle('on', i === 0)); drawAdjust(); });
+  $$('#prev .pch').forEach(s => s.onclick = () => { SELC = SELC === s.dataset.cid ? null : s.dataset.cid; if (TAB !== 0) { TAB = 0; $$('[data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === '0')); } drawAdjust(); });
+}
+function drawRS() {
+  const box = $('#rs'); if (!box) return;
+  if (PREV) { box.innerHTML = PREV.html; $$('[data-keep]').forEach(b => b.onclick = () => { log({ etape: 'retouche', detail: 'gardée : ' + PREV.consigne }); PREV = null; RS = null; buildFacts(); drawAdjust(); }); $$('[data-undo]').forEach(b => b.onclick = () => { S.chapters = PREV.chapters; S.model = PREV.model; log({ etape: 'retouche', detail: 'annulée : ' + PREV.consigne }); PREV = null; RS = null; buildFacts(); drawAdjust(); }); return; }
+  box.innerHTML = RS || '';
+  $$('#rs [data-cancel]').forEach(b => b.onclick = () => cancelAsks());
+  $$('#rs [data-close]').forEach(b => b.onclick = () => { RS = null; drawRS(); });
+  wireCx();
+}
+function drawAdjust() {
+  drawPrev(); drawRS();
   const side = $('#side');
   if (TAB === 0) {
-    const c = S.chapters.find(x => x.id === SELC) || S.chapters.find(x => x.on); SELC = c.id;
-    side.innerHTML = `<div class="cd"><h4>${esc(c.label)}</h4><p class="mute">Cliquez un chapitre dans la page pour le choisir. Les chiffres ne changent pas.</p><div class="vr">${chartsFor(c).map(k => `<button class="vc ${k === c.chart ? 'on' : ''}" data-v="${k}"><div>${chartSVG({ ...c, chart: k }, { small: true, w: 150 })}</div><span>${CHARTS[k]}</span></button>`).join('')}</div>
-    ${c.shape === 'cat' ? `<div class="chips">${[5, 10, 0].map(n => `<button class="chip ${(c.top || 0) === n ? 'on' : ''}" data-top="${n}">${n ? n + ' premiers' : 'tous'}</button>`).join('')}</div>` : ''}
+    const c = S.chapters.find(x => x.id === SELC && x.on); if (!c) SELC = null;
+    if (!c) { side.innerHTML = `<div class="cd"><h4>Graphiques</h4><p class="mute">Cliquez un chapitre dans la page pour changer son graphique, son nombre de lignes ou sa place. Recliquez-le (ou Échap) pour le désélectionner.</p></div>`; return; }
+    side.innerHTML = `<div class="cd"><div class="cdh"><h4>${esc(c.label)}</h4><button class="x" id="desel" title="Désélectionner">×</button></div><p class="mute">Les chiffres ne changent pas.</p>${c.swapped ? `<p class="warn small">${esc(c.swapped)}</p>` : ''}<div class="vr">${chartsFor(c).map(k => `<button class="vc ${k === c.chart ? 'on' : ''}" data-v="${k}"><div>${chartSVG({ ...c, chart: k }, { small: true, w: 150 })}</div><span>${CHARTS[k]}</span></button>`).join('')}</div>
+    ${c.shape === 'cat' ? `<div class="chips">${[5, 10, 0].map(n => `<button class="chip ${(c.top || 0) === n || (!n && c.top === 30) ? 'on' : ''}" data-top="${n}">${n ? n + ' premiers' : 'tous'}</button>`).join('')}</div>` : ''}
     <div class="chips"><button class="chip" data-mv="-1">↑ Monter</button><button class="chip" data-mv="1">↓ Descendre</button><button class="chip" data-off>Retirer ce chapitre</button></div></div>`;
-    $$('[data-v]').forEach(b => b.onclick = () => { c.chart = b.dataset.v; log({ etape: 'ajuster', detail: `graphique « ${c.label} » → ${CHARTS[c.chart]}` }); drawAdjust(); });
-    $$('[data-top]').forEach(b => b.onclick = async () => { c.top = +b.dataset.top || 30; await compute(c); drawAdjust(); });
-    $$('[data-mv]').forEach(b => b.onclick = () => { const i = S.chapters.indexOf(c), j = i + +b.dataset.mv; if (j >= 0 && j < S.chapters.length) { [S.chapters[i], S.chapters[j]] = [S.chapters[j], S.chapters[i]]; drawAdjust(); } });
-    $('[data-off]').onclick = () => { c.on = false; SELC = null; log({ etape: 'ajuster', detail: 'retiré : ' + c.label }); drawAdjust(); };
+    $('#desel').onclick = () => { SELC = null; drawAdjust(); };
+    $$('[data-v]').forEach(b => b.onclick = () => { c.chart = b.dataset.v; c.swapped = null; log({ etape: 'ajuster', detail: `graphique « ${c.label} » → ${CHARTS[c.chart]}` }); drawAdjust(); });
+    $$('[data-top]').forEach(b => b.onclick = async () => { c.top = +b.dataset.top || 30; await compute(c); buildFacts(); drawAdjust(); });
+    $$('[data-mv]').forEach(b => b.onclick = () => { const L = S.chapters.filter(x => x.on), i = L.indexOf(c), j = i + +b.dataset.mv; if (j >= 0 && j < L.length) { const a = S.chapters.indexOf(c), z = S.chapters.indexOf(L[j]); [S.chapters[a], S.chapters[z]] = [S.chapters[z], S.chapters[a]]; drawAdjust(); } });
+    $('[data-off]').onclick = () => { c.on = false; SELC = null; log({ etape: 'ajuster', detail: 'retiré : ' + c.label }); buildFacts(); drawAdjust(); };
   }
-  if (TAB === 1) side.innerHTML = PREV ? PREV.html : `<div class="cd"><h4>Demander une modification</h4><p class="mute">Écrivez dans la barre ✦ ce que vous voulez, comme à un collègue. Vous verrez le résultat avant de le garder.</p><div class="chips">${['Mets la culture en avant', 'Remplace le graphique d\'évolution par une courbe', 'Passe la page en style journal', 'Ajoute la répartition par secteur d\'activité'].map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>${S.mode === 'off' ? '<p class="warn">IA désactivée : activez-la dans « Connexion IA ».</p>' : ''}</div>`;
-  if (TAB === 1) { $$('[data-ex]').forEach(b => b.onclick = () => { $('#cmd').value = b.dataset.ex; }); $$('[data-keep]').forEach(b => b.onclick = () => { log({ etape: 'retouche', detail: 'gardée : ' + PREV.consigne }); PREV = null; buildFacts(); drawAdjust(); }); $$('[data-undo]').forEach(b => b.onclick = () => { S.chapters = PREV.chapters; S.model = PREV.model; log({ etape: 'retouche', detail: 'annulée : ' + PREV.consigne }); PREV = null; drawAdjust(); }); }
   if (TAB === 2) {
     const pal = Object.entries(S.page.facts || S.facts).map(([id, f]) => `<button class="chip fchip" data-ins="${id}" title="${esc(f.libelle)}">${factChip(id).replace(/<[^>]+>/g, '')} <small>${esc(f.libelle.slice(0, 38))}</small></button>`).join('');
     const on = S.chapters.filter(c => c.on);
-    side.innerHTML = `<div class="cd"><h4>Titre et introduction</h4>
-    <div class="chips"><span class="mute">Proposition du Studio pour</span>${['élus et direction', 'grand public', 'presse'].map(p => `<button class="chip ${S.pub === p ? 'on' : ''}" data-pub="${p}">${p}</button>`).join('')}</div>
-    ${S.prop ? `<div class="prop">${SUG}<h3>${fill(S.prop.titre)}</h3><p>${fill(S.prop.chapeau)}</p></div><div class="acts"><button class="go sm" id="use">Utiliser ce texte</button><button class="b2 sm" id="noprop">Garder le mien</button></div>` : ''}
-    <h5>Ou écrivez vous-même</h5>
+    side.innerHTML = `<div class="cd"><h4>Titre et introduction</h4><p class="mute small">Ce que vous écrivez s'affiche aussitôt dans la page.</p>
     <label class="lbl">Titre</label><div class="edt" contenteditable="true" data-k="title" data-ph="${esc(S.intent || S.title)}">${toEditable(S.page.title)}</div>
     <label class="lbl">Introduction</label><div class="edt big" contenteditable="true" data-k="intro" data-ph="Une ou deux phrases (facultatif)">${toEditable(S.page.intro)}</div>
     <label class="lbl">À retenir <small>une idée par ligne</small></label><div class="edt big" contenteditable="true" data-k="retenir" data-ph="Facultatif">${(S.page.retenir || []).map(toEditable).join('<br>')}</div>
     <div class="ins"><b>Insérer un chiffre calculé</b> <small class="mute">placez le curseur, puis cliquez : le chiffre suivra les données</small><div class="chips">${pal}</div></div>
     <p id="digw" class="warn small" style="display:none"></p>
-    <div class="acts"><button class="go sm" id="savetxt">Appliquer à la page</button><button class="b2 sm" id="resettxt">Revenir à l'intention</button></div></div>
-    <div class="cd"><h4>Titres des chapitres</h4>${on.map(c => `<label class="lbl">${String(S.chapters.filter(x => x.on).indexOf(c) + 1).padStart(2, '0')}</label><input class="chl" data-cl="${c.id}" value="${esc(c.label)}">`).join('')}<div class="acts" style="margin-top:8px"><button class="go sm" id="savech">Appliquer</button></div></div>`;
+    <div class="acts"><button class="b2 sm" id="resettxt">Effacer mon texte</button></div>
+    <h5>Ou demandez une proposition au Studio</h5><div class="chips">${['élus et direction', 'grand public', 'presse'].map(p => `<button class="chip ${S.pub === p ? 'on' : ''}" data-pub="${p}">${p}</button>`).join('')}</div>
+    ${S.prop ? `<div class="prop">${SUG}<h3>${fill(S.prop.titre)}</h3><p>${fill(S.prop.chapeau)}</p></div><div class="acts"><button class="go sm" id="use">Utiliser ce texte</button><button class="b2 sm" id="noprop">Garder le mien</button></div>` : ''}</div>
+    <div class="cd"><h4>Titres des chapitres</h4><p class="mute small">Modifiés en direct dans la page.</p>${on.map((c, i) => `<label class="lbl">${String(i + 1).padStart(2, '0')}</label><input class="chl" data-cl="${c.id}" value="${esc(c.label)}">`).join('')}</div>`;
     $$('[data-pub]').forEach(b => b.onclick = () => { S.pub = b.dataset.pub; redacteur(); });
     if ($('#use')) $('#use').onclick = () => { S.page.title = S.prop.titre; S.page.intro = S.prop.chapeau; S.page.retenir = S.prop.notes || []; S.page.facts = JSON.parse(JSON.stringify(S.facts)); log({ etape: 'texte', detail: 'texte proposé utilisé' }); S.prop = null; drawAdjust(); };
     if ($('#noprop')) $('#noprop').onclick = () => { log({ etape: 'texte', detail: 'texte proposé écarté' }); S.prop = null; drawAdjust(); };
-    $$('[data-ins]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => insertFact(b.dataset.ins); });
-    $$('.edt').forEach(el => el.addEventListener('input', () => digitWarn()));
-    $('#savetxt').onclick = () => {
-      const g = k => fromEditable($(`.edt[data-k="${k}"]`));
-      S.page.title = g('title').trim(); S.page.intro = g('intro').trim(); S.page.retenir = g('retenir').split('\n').map(x => x.trim()).filter(Boolean);
-      log({ etape: 'texte', detail: 'texte modifié à la main' + (digitWarn() ? ' (avec chiffre écrit à la main)' : '') }); drawAdjust(); toast('Texte appliqué à la page');
-    };
+    $$('[data-ins]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => { insertFact(b.dataset.ins); saveText(); }; });
+    $$('.edt').forEach(el => { el.addEventListener('input', () => { digitWarn(); saveText(); }); el.addEventListener('blur', () => log({ etape: 'texte', detail: 'texte modifié à la main' + (digitWarn() ? ' (avec chiffre écrit à la main)' : '') })); });
+    $$('.chl').forEach(i => { i.addEventListener('input', () => { const c = S.chapters.find(x => x.id === i.dataset.cl); if (c && i.value.trim()) { c.label = i.value.trim(); drawPrev(); } }); i.addEventListener('change', () => log({ etape: 'texte', detail: 'titre de chapitre modifié : ' + i.value.trim() })); });
     $('#resettxt').onclick = () => { S.page.title = ''; S.page.intro = ''; S.page.retenir = []; S.page.facts = null; drawAdjust(); };
-    $('#savech').onclick = () => { $$('.chl').forEach(i => { const c = S.chapters.find(x => x.id === i.dataset.cl); if (c && i.value.trim()) c.label = i.value.trim(); }); log({ etape: 'texte', detail: 'titres de chapitres modifiés' }); drawAdjust(); };
+    digitWarn();
   }
   if (TAB === 3) {
     const off = S.chapters.filter(c => !c.on);
-    side.innerHTML = `<div class="cd"><h4>Ajouter un chapitre</h4><p class="mute">Les chapitres décochés dans le plan restent prêts : un clic les ajoute.</p><div class="rbs">${off.map(c => `<button class="rb" data-add="${c.id}"><div>${chartSVG(c, { small: true, w: 150 })}</div><b>${esc(c.label)}</b><small>${esc(c.summary || '')}</small></button>`).join('') || '<p class="mute">Tous les chapitres sont déjà dans la page.</p>'}</div></div>`;
+    side.innerHTML = `<div class="cd"><h4>Ajouter un chapitre</h4><p class="mute">Les chapitres décochés dans le plan restent prêts : un clic les ajoute. Pour un autre chapitre, demandez-le dans la barre ✦.</p><div class="rbs">${off.map(c => `<button class="rb" data-add="${c.id}"><div>${chartSVG(c, { small: true, w: 150 })}</div><b>${esc(c.label)}</b><small>${esc(c.summary || '')}</small></button>`).join('') || '<p class="mute">Tous les chapitres sont déjà dans la page.</p>'}</div></div>`;
     $$('[data-add]').forEach(b => b.onclick = () => { const c = S.chapters.find(x => x.id === b.dataset.add); c.on = true; log({ etape: 'ajuster', detail: 'ajouté : ' + c.label }); buildFacts(); drawAdjust(); });
   }
 }
+function saveText() {
+  const g = k => { const el = $(`.edt[data-k="${k}"]`); return el ? fromEditable(el) : ''; };
+  S.page.title = g('title').trim(); S.page.intro = g('intro').trim(); S.page.retenir = g('retenir').split('\n').map(x => x.trim()).filter(Boolean);
+  if ((S.page.title || S.page.intro) && !S.page.facts) S.page.facts = JSON.parse(JSON.stringify(S.facts));
+  drawPrev();
+}
 async function retouche(consigne) {
-  if (PREV) return toast('Gardez ou annulez d\'abord la modification en cours');
-  TAB = 1; $$('.tabs button').forEach((b, i) => b.classList.toggle('on', i === 1));
-  $('#side').innerHTML = '<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div></div>';
-  const r = await askAgent('studio-retouche', { consigne, page: pageDesc(), catalogue: catalogue() }, checkRetouche);
-  if (!r || r.error) { $('#side').innerHTML = `<div class="cd"><p class="warn">${esc(r ? r.error : 'IA désactivée')}</p>${cxButtons()}</div>`; wireCx(); return; }
+  if (PREV) return toast('Gardez ou annulez d\'abord la modification proposée (en haut à droite)');
+  if (S.pending) return toast('Une demande est déjà en cours');
+  const t0 = Date.now();
+  RS = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification… <b id="el">0 s</b></div><p class="mute small">« ${esc(consigne)} »</p><button class="b2 sm" data-cancel>Annuler</button></div>`; drawRS();
+  const tick = setInterval(() => { const e = $('#el'); if (e) e.textContent = Math.round((Date.now() - t0) / 1000) + ' s'; }, 1000);
+  let r; try { r = await askAgent('studio-retouche', { consigne, page: pageDesc(), catalogue: catalogue() }, checkRetouche); } finally { clearInterval(tick); }
+  if (!r || r.error) { RS = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-close>×</button></div><p class="mute small">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA désactivée')}</p>${cxButtons()}</div>`; drawRS(); return; }
   const o = r.obj;
-  if (!o.operations.length) { $('#side').innerHTML = `<div class="cd"><h4>Ce que le Studio ne peut pas faire</h4><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p></div>`; log({ etape: 'retouche', detail: 'refusée par l’agent : ' + consigne }); return; }
+  if (!o.operations.length) { RS = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-close>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p></div>`; log({ etape: 'retouche', detail: 'refusée par l’agent : ' + consigne }); drawRS(); return; }
   const snap = { chapters: JSON.parse(JSON.stringify(S.chapters)), model: S.model };
   const lines = await applyOps(o.operations);
-  PREV = { ...snap, consigne, html: `<div class="cd hl">${SUG}<h4>Voici la page modifiée</h4><p><i>« ${esc(o.resume || consigne)} »</i></p><ul class="ops">${lines.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}<p class="mute small">Les chiffres ont été recalculés sur le jeu.</p><div class="acts"><button class="go sm" data-keep>Garder</button><button class="b2 sm" data-undo>Revenir</button></div></div>` };
-  buildFacts(); drawAdjust();
+  PREV = { ...snap, consigne, html: `<div class="cd hl">${SUG}<h4>Modification proposée</h4><p class="mute small">« ${esc(consigne)} » · ${fr(r.ms / 1000, 1)} s</p><ul class="ops">${lines.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}<p class="mute small">Les chiffres ont été recalculés sur le jeu. La page à gauche montre le résultat.</p><div class="acts"><button class="go sm" data-keep>Garder</button><button class="b2 sm" data-undo>Revenir</button></div></div>` };
+  RS = null; buildFacts(); drawAdjust();
 }
+const askedChart = (p, c) => p.variante && c.chart !== p.variante ? ` <small class="warn">${esc(CHARTS[p.variante] || p.variante)} impossible ici : ${esc(CHARTS[c.chart])} à la place${MODELS[S.model].charts && !MODELS[S.model].charts.includes(p.variante) ? ' (modèle ' + MODELS[S.model].label + ')' : ''}</small>` : '';
 async function applyOps(ops) {
   const out = [];
   for (const op of ops) {
@@ -734,18 +771,28 @@ async function applyOps(ops) {
     if (op.op === 'style' && p.style) { S.model = p.style; S.chapters.forEach(fixChart); out.push('Modèle : ' + MODELS[p.style].label); continue; }
     if (op.op === 'supprimer' && c) { c.on = false; out.push('Retiré : ' + esc(c.label)); continue; }
     if (op.op === 'deplacer' && c) { const m = String(op.position || '').match(/^(avant|apres):(\w+)$/); if (m) { S.chapters.splice(S.chapters.indexOf(c), 1); const j = S.chapters.findIndex(x => x.id === m[2]); S.chapters.splice(j < 0 ? 0 : j + (m[1] === 'apres' ? 1 : 0), 0, c); out.push('Déplacé : ' + esc(c.label)); } continue; }
-    if (op.op === 'ajouter') { const ind = parseInd(p.indicateur) || { agg: S.measure ? 'sum' : 'count', field: S.measure && S.measure.name }; const f = fieldOf(p.champ_groupe);
-      c = mkCh({ ...ind, shape: !f ? 'scalar' : f.role === 'periode' ? 'series' : 'cat', by: f && f.role !== 'periode' ? f.name : null, src: 'ia', chart: p.variante }); if (c.shape === 'cat' && f.d > 12) c.top = 10; c.label = p.titre && !/\d/.test(p.titre) ? p.titre : calcText(c).split(' · ')[0];
-      await compute(c); fixChart(c); const m = String(op.position || '').match(/^(avant|apres):(\w+)$/); const j = m ? S.chapters.findIndex(x => x.id === m[2]) : -1; S.chapters.splice(j < 0 ? S.chapters.length : j + (m[1] === 'apres' ? 1 : 0), 0, c); out.push('Ajouté : ' + esc(c.label)); continue; }
+    if (op.op === 'ajouter') {
+      const ind = parseInd(p.indicateur) || { agg: S.measure ? 'sum' : 'count', field: S.measure && S.measure.name }; const f = p.type === 'chiffre_choc' ? null : fieldOf(p.champ_groupe);
+      c = mkCh({ ...ind, shape: !f ? 'scalar' : f.role === 'periode' ? 'series' : 'cat', by: f && f.role !== 'periode' ? f.name : null, src: 'ia', chart: p.variante });
+      if (c.shape === 'cat' && f.d > 12) c.top = 10; c.label = p.titre && !/\d/.test(p.titre) ? p.titre : calcText(c).split(' · ')[0];
+      await compute(c);
+      if (c.shape === 'cat' && (!c.data || c.data.length < 2)) { out.push(`Non ajouté : « ${esc(c.label)} » n'a qu'une seule valeur sur la période, le graphique n'apprendrait rien.`); continue; }
+      fixChart(c); const m = String(op.position || '').match(/^(avant|apres):(\w+)$/); const j = m ? S.chapters.findIndex(x => x.id === m[2]) : -1; S.chapters.splice(j < 0 ? S.chapters.length : j + (m[1] === 'apres' ? 1 : 0), 0, c);
+      out.push('Ajouté : ' + esc(c.label) + ' · ' + esc(CHARTS[c.chart]) + askedChart(p, c)); continue;
+    }
     if (op.op === 'modifier' && c) {
-      const before = c.summary; let recalc = false;
-      if (p.filtres) Object.entries(p.filtres).forEach(([k, v]) => { if (k === 'annee' || k === 'periode') return; c.filters[k] = v; recalc = true; });
-      if (p.indicateur) { const ind = parseInd(p.indicateur); if (ind) { Object.assign(c, ind); recalc = true; } }
-      if (p.champ_groupe && fieldOf(p.champ_groupe) && fieldOf(p.champ_groupe).role !== 'periode') { c.by = p.champ_groupe; c.shape = 'cat'; recalc = true; }
-      if (p.titre) c.label = p.titre;
-      if (p.variante && chartsFor(c).includes(p.variante)) c.chart = p.variante;
+      const before = c.summary; let recalc = false; const did = [];
+      if (p.type === 'chiffre_choc' && c.shape !== 'scalar') { c.shape = 'scalar'; c.by = null; c.chart = 'big'; recalc = true; did.push('passé en chiffre clé'); }
+      if (p.type === 'evolution' && c.shape !== 'series' && S.date) { c.shape = 'series'; c.by = null; c.chart = null; recalc = true; did.push('passé en évolution'); }
+      if (p.type === 'repartition' && p.champ_groupe && fieldOf(p.champ_groupe) && fieldOf(p.champ_groupe).role !== 'periode') { c.shape = 'cat'; c.by = p.champ_groupe; c.chart = null; recalc = true; did.push('passé en répartition par ' + esc(lab(p.champ_groupe))); }
+      if (p.filtres) { const fl = Object.entries(p.filtres).filter(([k]) => k !== 'annee' && k !== 'periode'); fl.forEach(([k, v]) => { c.filters[k] = v; recalc = true; }); if (fl.length) did.push('filtre ' + fl.map(([k, v]) => `${esc(lab(k))} = « ${esc(v)} »`).join(', ')); }
+      if (p.indicateur) { const ind = parseInd(p.indicateur); if (ind) { Object.assign(c, ind); recalc = true; did.push('indicateur'); } }
+      if (p.champ_groupe && !p.type && fieldOf(p.champ_groupe) && fieldOf(p.champ_groupe).role !== 'periode') { c.by = p.champ_groupe; c.shape = 'cat'; recalc = true; did.push('découpage par ' + esc(lab(p.champ_groupe))); }
       if (recalc) { await compute(c); fixChart(c); }
-      out.push(`${esc(c.label)} : ${Object.keys(p).map(k => ({ filtres: 'filtre ' + Object.entries(p.filtres).filter(([k]) => k !== 'annee').map(([k, v]) => `${esc(lab(k))} = « ${esc(v)} »`).join(', '), titre: 'titre', variante: 'graphique ' + (CHARTS[p.variante] || p.variante), indicateur: 'indicateur', champ_groupe: 'découpage par ' + esc(lab(p.champ_groupe)) }[k] || k)).join(' · ')}${recalc ? ` <small>(${esc(before)} → <b>${esc(c.summary)}</b>)</small>` : ''}`);
+      if (p.variante) { if (chartsFor(c).includes(p.variante)) { c.chart = p.variante; c.swapped = null; did.push('graphique ' + esc(CHARTS[p.variante])); } else did.push(askedChart(p, c).trim()); }
+      if (p.titre) { c.label = p.titre; did.push('titre'); }
+      else if (p.type && recalc) c.label = calcText(c).split(' · ')[0];
+      out.push(`${esc(c.label)} : ${did.join(' · ') || 'aucun changement'}${recalc ? ` <small>(${esc(before)} → <b>${esc(c.summary)}</b>)</small>` : ''}`);
     }
   }
   return out;
