@@ -70,6 +70,11 @@ button{font:inherit;cursor:pointer}input,select,textarea{font:inherit}
 .jt{width:100%;border-collapse:collapse;font-size:12.5px}.jt td,.jt th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top}
 
 .stale{background:#fff4e5;border:1px solid #ffc979;color:#7a4b00;padding:8px 12px;font-size:13px;position:sticky;top:0;z-index:2}
+
+.cd h5{margin:12px 0 4px;font-size:14px}.lbl{display:block;font-size:12px;font-weight:700;color:#5d6380;margin:8px 0 3px}.lbl small{font-weight:400}
+.edt{border:1px solid #cfd3e6;border-radius:8px;padding:7px 10px;min-height:36px;font-size:14px;line-height:1.6;background:#fff;outline:0}.edt:focus{border-color:#2b39f0;box-shadow:0 0 0 3px #2b39f022}.edt.big{min-height:60px}
+.edt:empty:before{content:attr(data-ph);color:#9aa0be}.edt .fact{background:#eef1ff;border-bottom:2px solid #2b39f0;border-radius:3px;padding:0 3px;font-weight:700;white-space:nowrap}
+.ins{background:#f6f7fb;border-radius:10px;padding:8px 10px;margin-top:8px}.fchip small{color:#6b6f8a}.chl{display:block;width:100%;border:1px solid #cfd3e6;border-radius:8px;padding:6px 10px}
 </style><style id="pagecss">article{background:var(--bg);color:var(--ink);padding:30px 34px;font-family:Figtree,system-ui,sans-serif}
 article .pk{color:var(--hl);font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
 article h1{font:900 34px/1.08 var(--ff);margin:10px 0 8px;letter-spacing:-.02em}article .pin{font-size:15px;line-height:1.55;max-width:70ch}article .pmeta{font-size:12px;opacity:.7}
@@ -295,8 +300,8 @@ const MODELS = {
   journal: { label: 'Papier journal', desc: 'Bandeau, grille en colonnes, filets, encres franches.', charts: null, bg: '#ebe4d3', ink: '#1d1a14', acc: '#8a5a1e', hl: '#b3261e', font: "'Fraunces', Georgia, serif" },
   nuit: { label: 'Nuit data', desc: 'Fond quasi noir, couleurs lumineuses, grille de cartes.', charts: ['big', 'bars', 'cols', 'lollipop'], bg: '#0a0d2c', ink: '#f4f6fb', acc: '#ffff64', hl: '#8b9bff', font: "'Figtree', system-ui, sans-serif" }
 };
-function chartsFor(ch) { const all = ch.shape === 'scalar' ? ['big'] : ch.shape === 'series' ? ['cols', 'line', 'lollipop'] : (ch.data && ch.data.length <= 6 && !isMulti(ch.by) ? ['bars', 'donut', 'treemap', 'lollipop'] : ['bars', 'treemap', 'lollipop']); const ok = MODELS[S.model].charts; return ok ? all.filter(c => ok.includes(c)) : all; }
-function fixChart(ch) { const av = chartsFor(ch); if (!ch.chart || !av.includes(ch.chart)) { const old = ch.chart; ch.chart = av[0]; if (old && old !== ch.chart) ch.swapped = `${CHARTS[old]} → ${CHARTS[ch.chart]} (modèle ${MODELS[S.model].label})`; } }
+function chartsFor(ch) { const all = ch.shape === 'scalar' ? ['big'] : ch.shape === 'series' ? ['cols', 'line', 'lollipop'] : (!isMulti(ch.by) && ['sum', 'count'].includes(ch.agg) ? ['bars', 'donut', 'treemap', 'lollipop'] : ['bars', 'treemap', 'lollipop']); const ok = MODELS[S.model].charts; return ok ? all.filter(c => ok.includes(c)) : all; }
+function fixChart(ch) { const av = chartsFor(ch); if (!ch.chart || !av.includes(ch.chart)) { const old = ch.chart; ch.chart = av[0]; if (old && old !== ch.chart) ch.swapped = `${CHARTS[old]} → ${CHARTS[ch.chart]} (${MODELS[S.model].charts && !MODELS[S.model].charts.includes(old) ? 'modèle ' + MODELS[S.model].label : 'non adapté à ce chapitre'})`; } }
 
 function svg(w, h, b) { return `<svg viewBox="0 0 ${w} ${h}" width="100%" preserveAspectRatio="xMidYMid meet" role="img">${b}</svg>`; }
 function chartSVG(ch, o = {}) {
@@ -322,7 +327,8 @@ function chartSVG(ch, o = {}) {
     return svg(w, h, b);
   }
   if (ch.chart === 'donut') {
-    const s = sm ? 80 : 200, r = s / 2 - (sm ? 8 : 20), C = 2 * Math.PI * r, tot = ch.total || d.reduce((a, b) => a + b.v, 0); let off = 0, b = '';
+    const tot = ch.total || d.reduce((a, b) => a + b.v, 0); let dd = ch.data || []; if (dd.length > 6) { const h = dd.slice(0, 5), rest = tot - h.reduce((a, b) => a + b.v, 0); dd = rest > 0 ? h.concat({ k: 'Autres', v: rest }) : h; } d.length = 0; d.push(...dd);
+    const s = sm ? 80 : 200, r = s / 2 - (sm ? 8 : 20), C = 2 * Math.PI * r; let off = 0, b = '';
     const pal = [c1, o.hl || T.hl, '#8b9bb4', '#c9b48a', '#6aa0a0', '#b3a0c8'];
     d.forEach((x, i) => { const f = x.v / tot; b += `<circle cx="${s / 2}" cy="${s / 2}" r="${r}" fill="none" stroke="${pal[i % 6]}" stroke-width="${sm ? 12 : 30}" stroke-dasharray="${C * f} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 ${s / 2} ${s / 2})"/>`; off += C * f; });
     const leg = sm ? '' : d.map((x, i) => `<div><i style="background:${pal[i % 6]}"></i>${esc(x.k)} · ${fr(x.v / tot * 100)} %</div>`).join('');
@@ -345,6 +351,7 @@ function squarify(vals, x, y, w, h) {
 /* ---------------- Pont vers les agents (extension ou favori) ---------------- */
 const ADMIN = 'https://agents-admin.huwise.com';
 const WAIT = {};
+const NO_BRIDGE = "Le Studio n'est relié à aucun agent : ni l'extension ni le favori n'ont été détectés. Ouvrez « Connexion IA » pour le relier, ou passez en mode « Enregistré » pour rejouer des réponses déjà obtenues.";
 window.addEventListener('message', ev => {
   const m = ev.data; if (!m || typeof m !== 'object') return;
   if (m.kind === 'studio-bridge-ready' && ev.source === window) { S.bridge = { via: 'extension', ready: !!m.ready, tenant: m.tenant, why: m.why }; bridgeUI(); }
@@ -362,7 +369,7 @@ function rawAsk(agent, payload) {
     const msg = { kind: 'studio-ask', id, agent, payload };
     if (S.bridge && S.bridge.via === 'extension') window.postMessage(msg, (location.protocol === 'file:' ? '*' : location.origin));
     else if (S.bridge && S.bridge.via === 'favori' && window.opener) window.opener.postMessage(msg, ADMIN);
-    else { clearTimeout(to); delete WAIT[id]; res({ error: 'aucun pont actif' }); }
+    else { clearTimeout(to); delete WAIT[id]; res({ error: NO_BRIDGE }); }
   });
 }
 // clé d'enregistrement : agent + empreinte du message
@@ -620,6 +627,30 @@ function pageHTML(o = {}) {
   <footer class="pft">Source : « ${esc(S.title)} », ${esc(S.publisher)}, ${esc(S.domain)}${S.license ? ', ' + esc(S.license) : ''}. ${S.signals.filter(s => s.sure).map(s => esc(s.fix)).join(' ')}</footer></article>`;
 }
 
+function cxButtons() { return `<div class="acts"><button class="b2 sm" data-opencx>Ouvrir « Connexion IA »</button>${S.mode !== 'rec' ? '<button class="b2 sm" data-torec>Passer en mode Enregistré</button>' : ''}</div>`; }
+function wireCx() { $$('[data-opencx]').forEach(b => b.onclick = () => { cxBody(); $('#cx').classList.add('on'); }); $$('[data-torec]').forEach(b => b.onclick = () => { S.mode = 'rec'; bridgeUI(); toast('Mode Enregistré : réponses déjà obtenues sur le jeu des subventions'); }); }
+/* ---------- Édition du texte : les chiffres calculés sont des pastilles non modifiables ---------- */
+function toEditable(t) { return esc(t || '').replace(/\{\{(\w+)\}\}/g, (_, id) => `<span class="fact" contenteditable="false" data-f="${id}">${factChip(id).replace(/<[^>]+>/g, '')}</span>`); }
+function fromEditable(el) {
+  let out = ''; const walk = n => n.childNodes.forEach(c => {
+    if (c.nodeType === 3) out += c.textContent;
+    else if (c.dataset && c.dataset.f) out += '{{' + c.dataset.f + '}}';
+    else if (c.nodeName === 'BR') out += '\n';
+    else { if (c.nodeName === 'DIV' && out && !out.endsWith('\n')) out += '\n'; walk(c); }
+  }); walk(el); return out.replace(/ /g, ' ');
+}
+function insertFact(id) {
+  const sel = getSelection(); if (!sel.rangeCount || !sel.anchorNode || !sel.anchorNode.parentElement || !sel.anchorNode.parentElement.closest('.edt') && !(sel.anchorNode.classList && sel.anchorNode.classList.contains('edt'))) return toast('Placez d\'abord le curseur dans le titre, l\'introduction ou « À retenir »');
+  if (S.page.facts && !S.page.facts[id]) S.page.facts[id] = S.facts[id];
+  const sp = document.createElement('span'); sp.className = 'fact'; sp.contentEditable = 'false'; sp.dataset.f = id; sp.textContent = factChip(id).replace(/<[^>]+>/g, '');
+  const r = sel.getRangeAt(0); r.deleteContents(); const sp2 = document.createTextNode('\u00a0'); r.insertNode(sp2); r.insertNode(sp); const r2 = document.createRange(); r2.setStartAfter(sp2); r2.collapse(true); sel.removeAllRanges(); sel.addRange(r2); digitWarn();
+}
+function digitWarn() {
+  const d = $$('.edt').some(el => /\d/.test(fromEditable(el).replace(/\{\{\w+\}\}/g, ''))), w = $('#digw');
+  if (w) { w.style.display = d ? 'block' : 'none'; w.textContent = 'Un chiffre est écrit à la main : il ne se mettra pas à jour avec les données. Pour un chiffre qui suit les données, utilisez « Insérer un chiffre calculé ».'; }
+  return d;
+}
+
 /* ---------- 5. Ajuster ---------- */
 let TAB = 0, SELC = null, PREV = null;
 function adjustScreen() {
@@ -651,13 +682,31 @@ function drawAdjust() {
   if (TAB === 1) side.innerHTML = PREV ? PREV.html : `<div class="cd"><h4>Demander une modification</h4><p class="mute">Écrivez dans la barre ✦ ce que vous voulez, comme à un collègue. Vous verrez le résultat avant de le garder.</p><div class="chips">${['Mets la culture en avant', 'Remplace le graphique d\'évolution par une courbe', 'Passe la page en style journal', 'Ajoute la répartition par secteur d\'activité'].map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>${S.mode === 'off' ? '<p class="warn">IA désactivée : activez-la dans « Connexion IA ».</p>' : ''}</div>`;
   if (TAB === 1) { $$('[data-ex]').forEach(b => b.onclick = () => { $('#cmd').value = b.dataset.ex; }); $$('[data-keep]').forEach(b => b.onclick = () => { log({ etape: 'retouche', detail: 'gardée : ' + PREV.consigne }); PREV = null; buildFacts(); drawAdjust(); }); $$('[data-undo]').forEach(b => b.onclick = () => { S.chapters = PREV.chapters; S.model = PREV.model; log({ etape: 'retouche', detail: 'annulée : ' + PREV.consigne }); PREV = null; drawAdjust(); }); }
   if (TAB === 2) {
-    side.innerHTML = `<div class="cd"><h4>Titre et introduction</h4><div class="chips"><span class="mute">Pour qui ?</span>${['élus et direction', 'grand public', 'presse'].map(p => `<button class="chip ${S.pub === p ? 'on' : ''}" data-pub="${p}">${p}</button>`).join('')}</div>
-    ${S.prop ? `<div class="prop">${SUG}<h3>${fill(S.prop.titre)}</h3><p>${fill(S.prop.chapeau)}</p></div><p class="mute small">Les chiffres soulignés viennent des données : survolez-les pour voir leur source.</p><div class="acts"><button class="go sm" id="use">Utiliser ce texte</button><button class="b2 sm" id="noprop">Garder le mien</button></div>` : S.mode === 'off' ? '<p class="warn">IA désactivée : le titre reste votre intention. Modifiez-le ici :</p>' : '<p class="mute">Choisissez un public : le Studio propose un titre et une introduction.</p>'}
-    <label class="small mute">Titre (sans chiffre écrit à la main)<input id="ttl" value="${esc(S.page.title && !/\{\{/.test(S.page.title) ? S.page.title : '')}" placeholder="${esc(S.intent || S.title)}"></label></div>`;
+    const pal = Object.entries(S.page.facts || S.facts).map(([id, f]) => `<button class="chip fchip" data-ins="${id}" title="${esc(f.libelle)}">${factChip(id).replace(/<[^>]+>/g, '')} <small>${esc(f.libelle.slice(0, 38))}</small></button>`).join('');
+    const on = S.chapters.filter(c => c.on);
+    side.innerHTML = `<div class="cd"><h4>Titre et introduction</h4>
+    <div class="chips"><span class="mute">Proposition du Studio pour</span>${['élus et direction', 'grand public', 'presse'].map(p => `<button class="chip ${S.pub === p ? 'on' : ''}" data-pub="${p}">${p}</button>`).join('')}</div>
+    ${S.prop ? `<div class="prop">${SUG}<h3>${fill(S.prop.titre)}</h3><p>${fill(S.prop.chapeau)}</p></div><div class="acts"><button class="go sm" id="use">Utiliser ce texte</button><button class="b2 sm" id="noprop">Garder le mien</button></div>` : ''}
+    <h5>Ou écrivez vous-même</h5>
+    <label class="lbl">Titre</label><div class="edt" contenteditable="true" data-k="title" data-ph="${esc(S.intent || S.title)}">${toEditable(S.page.title)}</div>
+    <label class="lbl">Introduction</label><div class="edt big" contenteditable="true" data-k="intro" data-ph="Une ou deux phrases (facultatif)">${toEditable(S.page.intro)}</div>
+    <label class="lbl">À retenir <small>une idée par ligne</small></label><div class="edt big" contenteditable="true" data-k="retenir" data-ph="Facultatif">${(S.page.retenir || []).map(toEditable).join('<br>')}</div>
+    <div class="ins"><b>Insérer un chiffre calculé</b> <small class="mute">placez le curseur, puis cliquez : le chiffre suivra les données</small><div class="chips">${pal}</div></div>
+    <p id="digw" class="warn small" style="display:none"></p>
+    <div class="acts"><button class="go sm" id="savetxt">Appliquer à la page</button><button class="b2 sm" id="resettxt">Revenir à l'intention</button></div></div>
+    <div class="cd"><h4>Titres des chapitres</h4>${on.map(c => `<label class="lbl">${String(S.chapters.filter(x => x.on).indexOf(c) + 1).padStart(2, '0')}</label><input class="chl" data-cl="${c.id}" value="${esc(c.label)}">`).join('')}<div class="acts" style="margin-top:8px"><button class="go sm" id="savech">Appliquer</button></div></div>`;
     $$('[data-pub]').forEach(b => b.onclick = () => { S.pub = b.dataset.pub; redacteur(); });
     if ($('#use')) $('#use').onclick = () => { S.page.title = S.prop.titre; S.page.intro = S.prop.chapeau; S.page.retenir = S.prop.notes || []; S.page.facts = JSON.parse(JSON.stringify(S.facts)); log({ etape: 'texte', detail: 'texte proposé utilisé' }); S.prop = null; drawAdjust(); };
     if ($('#noprop')) $('#noprop').onclick = () => { log({ etape: 'texte', detail: 'texte proposé écarté' }); S.prop = null; drawAdjust(); };
-    $('#ttl').onchange = e => { const v = e.target.value.trim(); if (/\d/.test(v)) { toast('Pas de chiffre écrit à la main : il ne suivrait pas les données'); e.target.value = ''; return; } S.page.title = v; S.page.intro = ''; S.page.retenir = []; S.page.facts = null; drawAdjust(); };
+    $$('[data-ins]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => insertFact(b.dataset.ins); });
+    $$('.edt').forEach(el => el.addEventListener('input', () => digitWarn()));
+    $('#savetxt').onclick = () => {
+      const g = k => fromEditable($(`.edt[data-k="${k}"]`));
+      S.page.title = g('title').trim(); S.page.intro = g('intro').trim(); S.page.retenir = g('retenir').split('\n').map(x => x.trim()).filter(Boolean);
+      log({ etape: 'texte', detail: 'texte modifié à la main' + (digitWarn() ? ' (avec chiffre écrit à la main)' : '') }); drawAdjust(); toast('Texte appliqué à la page');
+    };
+    $('#resettxt').onclick = () => { S.page.title = ''; S.page.intro = ''; S.page.retenir = []; S.page.facts = null; drawAdjust(); };
+    $('#savech').onclick = () => { $$('.chl').forEach(i => { const c = S.chapters.find(x => x.id === i.dataset.cl); if (c && i.value.trim()) c.label = i.value.trim(); }); log({ etape: 'texte', detail: 'titres de chapitres modifiés' }); drawAdjust(); };
   }
   if (TAB === 3) {
     const off = S.chapters.filter(c => !c.on);
@@ -670,7 +719,7 @@ async function retouche(consigne) {
   TAB = 1; $$('.tabs button').forEach((b, i) => b.classList.toggle('on', i === 1));
   $('#side').innerHTML = '<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div></div>';
   const r = await askAgent('studio-retouche', { consigne, page: pageDesc(), catalogue: catalogue() }, checkRetouche);
-  if (!r || r.error) { $('#side').innerHTML = `<div class="cd"><p class="warn">${esc(r ? r.error : 'IA désactivée')}</p></div>`; return; }
+  if (!r || r.error) { $('#side').innerHTML = `<div class="cd"><p class="warn">${esc(r ? r.error : 'IA désactivée')}</p>${cxButtons()}</div>`; wireCx(); return; }
   const o = r.obj;
   if (!o.operations.length) { $('#side').innerHTML = `<div class="cd"><h4>Ce que le Studio ne peut pas faire</h4><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p></div>`; log({ etape: 'retouche', detail: 'refusée par l’agent : ' + consigne }); return; }
   const snap = { chapters: JSON.parse(JSON.stringify(S.chapters)), model: S.model };
@@ -705,7 +754,7 @@ async function redacteur() {
   buildFacts(); $('#side').querySelector('.cd').insertAdjacentHTML('beforeend', '<div class="pg" id="rp"><i></i>Le Studio écrit une proposition…</div>');
   const angle = S.chapters.filter(c => c.on).map(c => c.label).join(' ; ');
   const r = await askAgent('studio-redacteur', { public: S.pub, ton: S.pub === 'grand public' ? 'vivant, accrocheur' : 'sobre mais percutant', angle: S.intent || angle, faits: S.facts }, checkRedac);
-  if (!r || r.error) { $('#rp') && ($('#rp').outerHTML = `<p class="warn">${esc(r ? r.error : 'IA désactivée')}</p>`); return; }
+  if (!r || r.error) { $('#rp') && ($('#rp').outerHTML = `<p class="warn">${esc(r ? r.error : 'IA désactivée')}</p>${cxButtons()}`); wireCx(); return; }
   S.prop = r.obj; drawAdjust();
 }
 
