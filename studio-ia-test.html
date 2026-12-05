@@ -77,7 +77,7 @@ button{font:inherit;cursor:pointer}input,select,textarea{font:inherit}
 .ins{background:#f6f7fb;border-radius:10px;padding:8px 10px;margin-top:8px}.fchip small{color:#6b6f8a}.chl{display:block;width:100%;border:1px solid #cfd3e6;border-radius:8px;padding:6px 10px}
 .cdh{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}.cdh h4{margin:0}
 .x{border:1px solid #d6d9e6;background:#fff;border-radius:50%;width:30px;height:30px;font-size:18px;line-height:1;cursor:pointer;flex:none}.x:hover{background:#eef}
-.exq{margin-left:14px!important;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-4px 0 10px}.exq .chip{font-size:13px;padding:4px 10px}
+.exq{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 14px 4px}.exq .chip{font-size:13px;padding:4px 10px}
 #rs:empty{display:none}#rs .cd{margin-bottom:14px}
 details.rq{margin-top:4px}details.rq summary{cursor:pointer;font-size:12px;color:#5a5f86}details.rq pre{font-size:11px;white-space:pre-wrap;background:#f4f5fb;padding:6px 8px;border-radius:6px;max-height:160px;overflow:auto}
 .pqr .ko{background:#fde4e1;color:#a32716;font-weight:700;font-size:11px;padding:2px 8px;border-radius:10px;align-self:flex-start}
@@ -109,11 +109,11 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const NB = ' ';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fr = (v, d = 0) => (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/ /g, NB);
-function fmtVal(v, unit) {
-  if (v == null || isNaN(v)) return '—';
-  if (unit === '€') { const a = Math.abs(v); if (a >= 1e9) return fr(v / 1e9, 2) + NB + 'Md€'; if (a >= 1e6) return fr(v / 1e6, 1) + NB + 'M€'; if (a >= 1e4) return fr(v / 1e3, 0) + NB + 'k€'; return fr(v, 0) + NB + '€'; }
-  if (unit === '%') return fr(v, 0) + NB + '%';
-  const d = Math.abs(v) < 10 && v % 1 ? 1 : 0;
+function fmtVal(v, unit, dec) { // dec : nombre de décimales choisi par l'utilisateur (sinon automatique)
+  if (v == null || isNaN(v)) return '—'; const D = x => dec != null ? dec : x;
+  if (unit === '€') { const a = Math.abs(v); if (a >= 1e9) return fr(v / 1e9, D(2)) + NB + 'Md€'; if (a >= 1e6) return fr(v / 1e6, D(1)) + NB + 'M€'; if (a >= 1e4) return fr(v / 1e3, D(0)) + NB + 'k€'; return fr(v, D(0)) + NB + '€'; }
+  if (unit === '%') return fr(v, D(0)) + NB + '%';
+  const d = D(Math.abs(v) < 10 && v % 1 ? 1 : 0);
   return fr(v, d) + (unit ? NB + unit : '');
 }
 const pctS = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fr(Math.abs(v), 0) + NB + '%';
@@ -305,7 +305,7 @@ async function computeQ(ch) {
   if (ch.shape !== 'scalar' && ch.data.length < 2) throw new Error(ch.data.length ? 'une seule valeur : le graphique n’apprendrait rien' : 'aucune donnée');
   if (ch.shape !== 'scalar' && ch.data.length >= 3 && vals.every(v => v === vals[0])) throw new Error('toutes les valeurs sont identiques : le calcul est probablement faux');
   if (ch.unit === '%' && vals.some(v => v < -0.5 || v > 100.5)) throw new Error('une part sort de l’intervalle 0-100 %');
-  ch.summary = ch.shape === 'scalar' ? fmtVal(ch.value, ch.unit) + (ch.noun ? ' ' + ch.noun : '') : ch.shape === 'series' ? `${fmtVal(ch.data[0].v, ch.unit)} en ${ch.data[0].k}, ${fmtVal(ch.value, ch.unit)} en ${ch.data[ch.data.length - 1].k}` : `${ch.data[0].k} en tête : ${fmtVal(ch.data[0].v, ch.unit)}`;
+  ch.summary = ch.shape === 'scalar' ? fmtVal(ch.value, ch.unit, ch.dec) + (ch.noun ? ' ' + ch.noun : '') : ch.shape === 'series' ? `${fmtVal(ch.data[0].v, ch.unit, ch.dec)} en ${ch.data[0].k}, ${fmtVal(ch.value, ch.unit, ch.dec)} en ${ch.data[ch.data.length - 1].k}` : `${ch.data[0].k} en tête : ${fmtVal(ch.data[0].v, ch.unit, ch.dec)}`;
   return ch;
 }
 async function compute(ch) {
@@ -338,12 +338,12 @@ function calcText(ch) {
   return t;
 }
 function summarize(ch) {
-  if (ch.shape === 'scalar') return fmtVal(ch.value, ch.unit);
+  if (ch.shape === 'scalar') return fmtVal(ch.value, ch.unit, ch.dec);
   if (ch.shape === 'series' && ch.agg === 'share') return ch.evoPts != null ? `${fr(ch.data[0].v)} % en ${ch.data[0].k}, ${fr(ch.data[ch.data.length - 1].v)} % en ${ch.data[ch.data.length - 1].k}` : '';
   if (ch.shape === 'series') return ch.evo != null ? `${pctS(ch.evo)} depuis ${ch.data[0].k}` + (ch.unit === '€' ? ' (€ courants)' : '') : '';
   if (!ch.data.length) return '—';
   if (ch.total && (ch.agg === 'sum' || ch.agg === 'count') && !isMulti(ch.by)) { const t4 = ch.data.slice(0, Math.min(4, ch.data.length)).reduce((a, b) => a + b.v, 0); return ch.data.length > 4 ? `${Math.min(4, ch.data.length)} premiers = ${fr(t4 / ch.total * 100)} %` : `${ch.data[0].k} = ${fr(ch.data[0].v / ch.total * 100)} %`; }
-  return `${ch.data[0].k} en tête : ${fmtVal(ch.data[0].v, ch.unit)}`;
+  return `${ch.data[0].k} en tête : ${fmtVal(ch.data[0].v, ch.unit, ch.dec)}`;
 }
 const isMulti = n => (fieldOf(n) || {}).role === 'categorie_multivaluee';
 
@@ -386,7 +386,7 @@ function svg(w, h, b) { return `<svg viewBox="0 0 ${w} ${h}" width="100%" preser
 function chartSVG(ch, o = {}) {
   const T = MODELS[S.model], c1 = o.c || T.acc, ink = o.ink || T.ink, w = o.w || 520, sm = o.small;
   const d = ch.shape === 'series' ? (ch.data || []).slice(-16) : (ch.data || []).slice(0, ch.chart === 'donut' ? 6 : ch.pairs ? 40 : 12), u = ch.unit;
-  if (ch.chart === 'big') return `<div class="bigv" style="color:${c1}">${fmtVal(ch.value, u)}</div>`;
+  if (ch.chart === 'big') return `<div class="bigv" style="color:${c1}">${fmtVal(ch.value, u, ch.dec)}</div>`;
   if (!d.length) return '<p class="mute">Aucune donnée</p>';
   const mx = Math.max(...d.map(x => x.v || 0)) || 1;
   if (ch.chart === 'bars' || ch.chart === 'lollipop') {
@@ -394,7 +394,7 @@ function chartSVG(ch, o = {}) {
     d.forEach((x, i) => { const bw = (w - lw - (sm ? 8 : 80)) * (x.v || 0) / mx, y = i * rh; const k = String(x.k); const kk = k.length > (sm ? 12 : 30) ? k.slice(0, sm ? 11 : 29) + '…' : k;
       b += `<text x="${lw - 6}" y="${y + rh * .68}" text-anchor="end" font-size="${sm ? 8 : 12}" fill="${ink}">${esc(kk)}</text>`;
       b += ch.chart === 'bars' ? `<rect x="${lw}" y="${y + 3}" width="${Math.max(bw, 1)}" height="${rh - 6}" rx="2" fill="${i === 0 ? (o.hl || T.hl) : c1}"/>` : `<line x1="${lw}" x2="${lw + bw}" y1="${y + rh / 2}" y2="${y + rh / 2}" stroke="${c1}" stroke-width="2"/><circle cx="${lw + bw}" cy="${y + rh / 2}" r="${sm ? 3 : 5}" fill="${i === 0 ? (o.hl || T.hl) : c1}"/>`;
-      if (!sm) b += `<text x="${lw + bw + 6}" y="${y + rh * .68}" font-size="11" fill="${ink}" opacity=".75">${fmtVal(x.v, u)}</text>`; });
+      if (!sm) b += `<text x="${lw + bw + 6}" y="${y + rh * .68}" font-size="11" fill="${ink}" opacity=".75">${fmtVal(x.v, u, ch.dec)}</text>`; });
     return svg(w, h, b);
   }
   if (ch.chart === 'cols' || ch.chart === 'line') {
@@ -402,7 +402,7 @@ function chartSVG(ch, o = {}) {
     if (ch.chart === 'cols') d.forEach((x, i) => { const bh = (h - pb - 14) * (x.v || 0) / mx; b += `<rect x="${i * bw + bw * .15}" y="${h - pb - bh}" width="${bw * .7}" height="${bh}" fill="${i === d.length - 1 ? (o.hl || T.hl) : c1}" opacity="${i === d.length - 1 ? 1 : .85}"/>`; });
     else { const p = d.map((x, i) => `${i * bw + bw / 2},${h - pb - (h - pb - 14) * (x.v || 0) / mx}`).join(' '); b += `<polyline points="${p}" fill="none" stroke="${c1}" stroke-width="${sm ? 2 : 3}"/>`; d.forEach((x, i) => { if (i === d.length - 1) b += `<circle cx="${i * bw + bw / 2}" cy="${h - pb - (h - pb - 14) * (x.v || 0) / mx}" r="${sm ? 3 : 5}" fill="${o.hl || T.hl}"/>`; }); }
     if (!sm) d.forEach((x, i) => { if (i === 0 || i === d.length - 1 || i % Math.ceil(d.length / 5) === 0) b += `<text x="${i * bw + bw / 2}" y="${h - 6}" font-size="11" text-anchor="middle" fill="${ink}" opacity=".7">${x.k}</text>`; });
-    if (!sm) { const l = d[d.length - 1]; b += `<text x="${w - 4}" y="12" font-size="12" text-anchor="end" font-weight="700" fill="${ink}">${l.k} : ${fmtVal(l.v, u)}</text>`; }
+    if (!sm) { const l = d[d.length - 1]; b += `<text x="${w - 4}" y="12" font-size="12" text-anchor="end" font-weight="700" fill="${ink}">${l.k} : ${fmtVal(l.v, u, ch.dec)}</text>`; }
     return svg(w, h, b);
   }
   if (ch.chart === 'donut') {
@@ -415,7 +415,7 @@ function chartSVG(ch, o = {}) {
   }
   if (ch.chart === 'treemap') {
     const hh = sm ? 70 : 260, ww = w, vals = d.map(x => x.v), rects = squarify(vals, 0, 0, ww, hh); const pal = [c1, o.hl || T.hl, '#8b9bb4', '#c9b48a'];
-    return svg(ww, hh, rects.map(([x, y, rw, rh], i) => `<rect x="${x + 1}" y="${y + 1}" width="${Math.max(rw - 2, 0)}" height="${Math.max(rh - 2, 0)}" fill="${i < 4 ? pal[i] : '#d7d4cc'}"/>` + (!sm && rw > 60 && rh > 30 ? `<text x="${x + 7}" y="${y + 18}" font-size="12" font-weight="700" fill="${i < 4 ? '#fff' : '#333'}">${esc(String(d[i].k).slice(0, Math.floor(rw / 8)))}</text><text x="${x + 7}" y="${y + 33}" font-size="11" fill="${i < 4 ? '#fff' : '#333'}">${fmtVal(d[i].v, u)}</text>` : '')).join(''));
+    return svg(ww, hh, rects.map(([x, y, rw, rh], i) => `<rect x="${x + 1}" y="${y + 1}" width="${Math.max(rw - 2, 0)}" height="${Math.max(rh - 2, 0)}" fill="${i < 4 ? pal[i] : '#d7d4cc'}"/>` + (!sm && rw > 60 && rh > 30 ? `<text x="${x + 7}" y="${y + 18}" font-size="12" font-weight="700" fill="${i < 4 ? '#fff' : '#333'}">${esc(String(d[i].k).slice(0, Math.floor(rw / 8)))}</text><text x="${x + 7}" y="${y + 33}" font-size="11" fill="${i < 4 ? '#fff' : '#333'}">${fmtVal(d[i].v, u, ch.dec)}</text>` : '')).join(''));
   }
   return '';
 }
@@ -572,7 +572,7 @@ function catalogue() {
   S.fields.filter(f => f.role === 'mesure').forEach(f => inds.push(...(f.money || f.additive ? ['somme_', 'moyenne_', 'mediane_'] : ['moyenne_', 'mediane_', 'maximum_']).map(p => p + f.name)));
   S.fields.filter(f => f.role === 'identifiant' && f.type === 'text').forEach(f => inds.push('nombre_distinct_' + f.name));
   return { types_de_blocs: ['chiffre_choc', 'evolution', 'repartition'], variantes: { chiffre_choc: ['big'], evolution: chartsFor({ shape: 'series' }), repartition: chartsFor({ shape: 'cat', agg: 'sum', data: [] }) },
-    styles: Object.keys(MODELS), champs: [...(S.date ? [S.date.name] : []), ...cats.map(f => f.name)], modalites: Object.fromEntries(cats.filter(f => f.top).map(f => [f.name, f.top.filter(t => t.k != null).map(t => String(t.k))])), indicateurs: inds };
+    proprietes_affichage: { decimales: 'nombre de décimales affichées, de 0 à 3' }, styles: Object.keys(MODELS), champs: [...(S.date ? [S.date.name] : []), ...cats.map(f => f.name)], modalites: Object.fromEntries(cats.filter(f => f.top).map(f => [f.name, f.top.filter(t => t.k != null).map(t => String(t.k))])), indicateurs: inds };
 }
 function buildFacts() {
   const F = {}, on = S.chapters.filter(c => c.on && (c.value != null || (c.data && c.data.length)));
@@ -626,6 +626,7 @@ function checkRetouche(o) {
     if (p.titre && /\d/.test(p.titre)) e.push('titre avec un chiffre écrit à la main');
     if (p.indicateur && !parseInd(p.indicateur)) e.push(`indicateur inconnu « ${p.indicateur} »`);
     if (p.champ_groupe && !cat.champs.includes(p.champ_groupe)) e.push(`champ inconnu « ${p.champ_groupe} »`);
+    if (p.decimales != null && !(Number.isInteger(+p.decimales) && +p.decimales >= 0 && +p.decimales <= 3)) e.push('décimales : un entier de 0 à 3');
     if (p.type && !['chiffre_choc', 'evolution', 'repartition'].includes(p.type)) e.push(`type inconnu « ${p.type} »`);
     if (op.op === 'style' && p.style && !MODELS[p.style]) e.push(`style inconnu « ${p.style} »`);
   });
@@ -837,12 +838,20 @@ function digitWarn() {
 /* ---------- 5. Ajuster ---------- */
 // TAB : 0 = graphique (clic sur un chapitre), 2 = texte, 3 = ajouter. La barre ✦ est commune : son résultat (RS) s'affiche en tête du panneau, quel que soit l'onglet.
 let TAB = 0, SELC = null, PREV = null, RS = null;
-const EXQ = ['Remplace le graphique d\'évolution par une courbe', 'Mets la culture en avant', 'Passe le chapitre 2 en chiffre clé', 'Passe la page en style journal'];
+function EXQF() { // exemples tirés de la page en cours, pour qu'ils aient un sens sur ce jeu
+  const L = S.chapters.filter(c => c.on), n = c => L.indexOf(c) + 1, out = [];
+  const se = L.find(c => c.shape === 'series'); if (se) out.push(`Passe le chapitre ${n(se)} en ${se.chart === 'line' ? 'colonnes' : 'courbe'}`);
+  const ca = L.find(c => c.shape === 'cat' && c.data && c.data[0] && c.by && !c.q); if (ca) out.push(`Mets « ${String(ca.data[0].k).slice(0, 30)} » en avant`);
+  const ca2 = L.find(c => c.shape === 'cat'); if (ca2) out.push(`Passe le chapitre ${n(ca2)} en sucettes`);
+  const sc = L.find(c => c.shape === 'scalar'); if (sc) out.push(`Affiche le chapitre ${n(sc)} avec une décimale`);
+  out.push(S.model === 'journal' ? 'Passe la page en style data story' : 'Passe la page en style journal');
+  return out.slice(0, 4);
+}
 function adjustScreen() {
   buildFacts(); if (TAB === 1) TAB = 0;
   $('#main').innerHTML = `<section class="adj"><div class="adjbar"><b>${esc(S.title)}</b><span class="pill" id="pill"></span><span class="sp"></span><button class="b2 sm" id="back">← Retour au plan</button><button class="go" id="gen">Générer la page →</button></div>
   <div class="ask"><span>✦</span><input id="cmd" placeholder="Demandez une modification, comme à un collègue… ex. « passe le chapitre 3 en donut »" ${S.mode === 'off' ? 'disabled' : ''}><button class="go sm" id="cmdgo" ${S.mode === 'off' ? 'disabled' : ''}>Envoyer</button></div>
-  <div class="exq"><span class="mute small">Exemples :</span>${EXQ.map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+  <div class="exq"><span class="mute small">Exemples :</span>${EXQF().map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>
   <div class="tabs">${[[0, 'Graphiques'], [2, 'Textes'], [3, 'Ajouter un chapitre']].map(([i, t]) => `<button class="${i === TAB ? 'on' : ''}" data-tab="${i}">${t}</button>`).join('')}</div>
   <div class="adjb"><div class="prev" id="prev"></div><div class="side"><div id="rs"></div><div id="side"></div></div></div></section>`;
   $('#back').onclick = () => { if (PREV) return toast('Gardez ou annulez d\'abord la modification proposée (en haut à droite)'); go(3); };
@@ -875,9 +884,11 @@ function drawAdjust() {
     if (!c) { side.innerHTML = `<div class="cd"><h4>Graphiques</h4><p class="mute">Cliquez un chapitre dans la page pour changer son graphique, son nombre de lignes ou sa place. Recliquez-le (ou Échap) pour le désélectionner.</p></div>`; return; }
     side.innerHTML = `<div class="cd"><div class="cdh"><h4>${esc(c.label)}</h4><button class="x" id="desel" title="Désélectionner">×</button></div><p class="mute">Les chiffres ne changent pas.</p>${c.swapped ? `<p class="warn small">${esc(c.swapped)}</p>` : ''}<div class="vr">${chartsFor(c).map(k => `<button class="vc ${k === c.chart ? 'on' : ''}" data-v="${k}"><div>${chartSVG({ ...c, chart: k }, { small: true, w: 150 })}</div><span>${CHARTS[k]}</span></button>`).join('')}</div>
     ${c.shape === 'cat' ? `<div class="chips">${[5, 10, 0].map(n => `<button class="chip ${(c.top || 0) === n || (!n && c.top === 30) ? 'on' : ''}" data-top="${n}">${n ? n + ' premiers' : 'tous'}</button>`).join('')}</div>` : ''}
+    <div class="chips"><span class="mute small">Décimales</span>${[null, 0, 1, 2].map(n => `<button class="chip ${(c.dec ?? null) === n ? 'on' : ''}" data-dec="${n ?? ''}">${n == null ? 'auto' : n}</button>`).join('')}</div>
     <div class="chips"><button class="chip" data-mv="-1">↑ Monter</button><button class="chip" data-mv="1">↓ Descendre</button><button class="chip" data-off>Retirer ce chapitre</button></div></div>`;
     $('#desel').onclick = () => { SELC = null; drawAdjust(); };
     $$('[data-v]').forEach(b => b.onclick = () => { c.chart = b.dataset.v; c.swapped = null; log({ etape: 'ajuster', detail: `graphique « ${c.label} » → ${CHARTS[c.chart]}` }); drawAdjust(); });
+    $$('[data-dec]').forEach(b => b.onclick = async () => { c.dec = b.dataset.dec === '' ? null : +b.dataset.dec; await compute(c).catch(() => { }); buildFacts(); log({ etape: 'ajuster', detail: `décimales « ${c.label} » → ${b.dataset.dec || 'auto'}` }); drawAdjust(); });
     $$('[data-top]').forEach(b => b.onclick = async () => { c.top = +b.dataset.top || 30; await compute(c); buildFacts(); drawAdjust(); });
     $$('[data-mv]').forEach(b => b.onclick = () => { const L = S.chapters.filter(x => x.on), i = L.indexOf(c), j = i + +b.dataset.mv; if (j >= 0 && j < L.length) { const a = S.chapters.indexOf(c), z = S.chapters.indexOf(L[j]); [S.chapters[a], S.chapters[z]] = [S.chapters[z], S.chapters[a]]; drawAdjust(); } });
     $('[data-off]').onclick = () => { c.on = false; SELC = null; log({ etape: 'ajuster', detail: 'retiré : ' + c.label }); buildFacts(); drawAdjust(); };
@@ -953,6 +964,7 @@ async function applyOps(ops) {
       if (p.filtres) { const fl = Object.entries(p.filtres).filter(([k]) => k !== 'annee' && k !== 'periode' && fieldOf(k)); if (fl.length) { c.q = { ...c.q, where: [c.q.where && c.q.where !== 'null' ? '(' + c.q.where + ')' : '', ...fl.map(([k, v]) => `${bq(k)} = "${String(v).replace(/"/g, '\\"')}"`)].filter(Boolean).join(' and ') }; did.push('filtre ' + fl.map(([k, v]) => `${esc(lab(k))} = « ${esc(v)} »`).join(', ')); try { await compute(c); c.err = null; } catch (e) { c.err = e.message; } } }
       if (p.variante) { if (chartsFor(c).includes(p.variante)) { c.chart = p.variante; did.push('graphique ' + esc(CHARTS[p.variante])); } else did.push(askedChart(p, c).trim()); }
       if (p.titre) { c.label = p.titre; did.push('titre'); }
+      if (p.decimales != null) { c.dec = +p.decimales; c.summary = c.summary && null; try { await compute(c); } catch (e) { } did.push(c.dec + ' décimale' + (c.dec > 1 ? 's' : '')); }
       if (p.indicateur || p.type || p.champ_groupe) no.push('changer le calcul d’un chapitre proposé par l’agent (demandez plutôt d’ajouter un chapitre)');
       out.push(`${esc(c.label)} : ${did.join(' · ') || 'aucun changement'}${no.length ? ` <small class="warn">Non fait : ${no.join(' ; ')}</small>` : ''}${c.err ? ` <small class="warn">${esc(c.err)}</small>` : ''}`); continue;
     }
@@ -966,6 +978,7 @@ async function applyOps(ops) {
       if (p.champ_groupe && !p.type && fieldOf(p.champ_groupe) && fieldOf(p.champ_groupe).role !== 'periode') { c.by = p.champ_groupe; c.shape = 'cat'; recalc = true; did.push('découpage par ' + esc(lab(p.champ_groupe))); }
       if (recalc) { await compute(c); fixChart(c); }
       if (p.variante) { if (chartsFor(c).includes(p.variante)) { c.chart = p.variante; c.swapped = null; did.push('graphique ' + esc(CHARTS[p.variante])); } else did.push(askedChart(p, c).trim()); }
+      if (p.decimales != null) { c.dec = +p.decimales; if (!recalc) { await compute(c); } did.push(c.dec + ' décimale' + (c.dec > 1 ? 's' : '')); }
       if (p.titre) { c.label = p.titre; did.push('titre'); }
       else if (p.type && recalc) c.label = calcText(c).split(' · ')[0];
       out.push(`${esc(c.label)} : ${did.join(' · ') || 'aucun changement'}${recalc ? ` <small>(${esc(before)} → <b>${esc(c.summary)}</b>)</small>` : ''}`);
