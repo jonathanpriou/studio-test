@@ -12764,7 +12764,27 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     Object.assign(PA, { etape: 1, max: 1, type: 'story', dir: null, obs: 'A', compose: false, genere: false, sel: null, tab: 0, prev: null, rs: null, intent: (($('#intent') || {}).value || '').trim() });
   }, true);
   // Après la lecture du jeu, le Studio ouvre d'habitude « Ce que le Studio a compris » : en mode IA, c'est l'agent qui interprète l'intention
-  function brancher() {
+  function brancherCarte() { const MG = window.mxGeoShapes; if (typeof MG !== 'function' || MG._iap) return; const f = function (base) { const S = MG.apply(this, arguments); if (!S || !base || !Array.isArray(base.only)) return S; const t = base.tf || { ox: 0, oy: 0, s: 1 }, T = (x, y) => [((x - t.ox) * t.s).toFixed(1), ((y - t.oy) * t.s).toFixed(1)];
+      return { ...S, shapes: S.shapes.filter((z, i) => base.only.includes(i)).map(z => ({ ...z, d: String(z.d).replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (m, x, y) => T(+x, +y).join(',')), cx: z.cx != null ? +T(z.cx, z.cy)[0] : z.cx, cy: z.cy != null ? +T(z.cx, z.cy)[1] : z.cy })) }; }; f._iap = 1; window.mxGeoShapes = f; }
+  function recadrer(b, on) { // la carte de lieux ne garde que les zones qui contiennent des données, et zoome dessus
+    const sn = b.mx && b.mx.snap; if (!sn || !sn.frame || !sn.frame.proj) return 'pas de fond de carte';
+    const F = sn.frame, base0 = F.base0 || F.base, vb0 = F.vb0 || F.vb;
+    if (!on) { b.mx.snap = { ...sn, frame: { ...F, vb: vb0, base: base0, proj: F.proj0 || F.proj, label: F.label0 || F.label, vb0: undefined, base0: undefined, proj0: undefined, label0: undefined } }; if (b._mxv && b._mxv.frame) b._mxv = { ...b._mxv, frame: b.mx.snap.frame }; return null; }
+    const S = g('mxGeoShapes')(base0), pts = ((b._mxv || sn).pts || []).filter(p => p.v > 0); if (!S || !S.shapes || !pts.length) return 'fond de carte ou lieux non chargés';
+    const pr = F.proj0 || F.proj, X = p => 10 + (p.lon * pr.kx - pr.x0) * pr.k, Y = p => 10 + (-p.lat - pr.y0) * pr.k, ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', vb0); svg.style.cssText = 'position:absolute;left:-9999px;top:0;width:800px;height:800px'; document.body.appendChild(svg);
+    const tot = pts.reduce((a, p) => a + p.v, 0), keep = [];
+    S.shapes.forEach((z, i) => { const el = document.createElementNS(ns, 'path'); el.setAttribute('d', z.d); svg.appendChild(el); let v = 0; pts.forEach(p => { try { if (el.isPointInFill(new DOMPoint(X(p), Y(p)))) v += p.v; } catch (e) { } }); if (v > 0.02 * tot) keep.push([i, el]); });
+    if (!keep.length || keep.length === S.shapes.length) { svg.remove(); return keep.length ? 'les données couvrent déjà tout le fond' : 'aucune zone ne contient les lieux'; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; keep.forEach(([, el]) => { const r = el.getBBox(); x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.width); y1 = Math.max(y1, r.y + r.height); }); svg.remove();
+    // translation et agrandissement : le fond retenu occupe la même largeur que le fond complet (bulles de même taille relative)
+    const m = Math.max(x1 - x0, y1 - y0) * .06, ox = x0 - m, oy = y0 - m, w = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m, W0 = +String(vb0).split(' ')[2] || w, sc = W0 / w;
+    const k2 = pr.k * sc, proj = { ...pr, k: k2, x0: (10 - (10 - pr.x0 * pr.k - ox) * sc) / k2, y0: (10 - (10 - pr.y0 * pr.k - oy) * sc) / k2 };
+    b.mx.snap = { ...sn, frame: { ...F, label: String(F.label0 || F.label || '').replace(/\s*\(\d+ zones?\)/, '') + ` (${keep.length} zone${keep.length > 1 ? 's' : ''} avec des données)`, label0: F.label0 || F.label, vb: `0 0 ${(w * sc).toFixed(1)} ${(h * sc).toFixed(1)}`, vb0, proj, proj0: pr, base: { ...base0, only: keep.map(x => x[0]), tf: { ox, oy, s: sc } }, base0 } }; if (b._mxv && b._mxv.frame) b._mxv = { ...b._mxv, frame: b.mx.snap.frame };
+    return null;
+  }
+  const estCarte = b => !!(b && b.kind === 'mx' && b.mx && b.mx.c === 'gpt');
+  function brancher() { brancherCarte();
     const AP = window.afterProfile; if (typeof AP !== 'function' || AP._iap) return !!AP;
     const f = async function () { if (!PA.actif) return AP.apply(this, arguments); return demarrer(); }; f._iap = 1; window.afterProfile = f; return true;
   }
@@ -12810,7 +12830,7 @@ body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inheri
 #iap .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
 #iap .mo{position:relative;background:#fff;border-radius:20px;border:2px solid transparent;overflow:hidden;text-align:left;padding:0;transition:.2s;box-shadow:0 1px 0 #e3e6f3;color:inherit}
 #iap .mo:hover{transform:translateY(-3px);box-shadow:0 16px 36px rgba(11,11,18,.12)}#iap .mo.on{border-color:#3355ff;box-shadow:0 0 0 5px rgba(51,85,255,.15)}
-#iap .mo .th{height:170px;overflow:hidden;display:flex;align-items:flex-start;justify-content:center;background:#f6f7fc;pointer-events:none}#iap .mo .th>*{width:100%}
+#iap .gal{align-items:stretch}#iap .mo{display:flex;flex-direction:column;height:100%}#iap .mo .th{height:180px;overflow:hidden;display:flex;align-items:flex-start;justify-content:center;background:#f6f7fc;pointer-events:none;flex:none}#iap .mo .th>*{width:100%}#iap .mo .mini{width:100%!important;box-shadow:none;border-radius:0!important;background:none}#iap .mo .mini .mv{height:180px;border:0}#iap .mo .mini .ml{display:none}#iap .mo .obs-th{border-radius:0;margin:0}#iap .mo .bd{flex:1;display:flex;flex-direction:column}#iap .mo .bd .chip0{margin-top:auto;align-self:flex-start}
 #iap .mo .bd{padding:12px 16px 16px}#iap .mo .bd b{font-size:16px}#iap .mo .bd p{color:#5b6080;font-size:13px;margin:2px 0 8px}
 #iap .chip0{display:inline-block;font:700 12px 'Figtree';background:#f4f5fd;color:#1d2bd8;border-radius:99px;padding:3px 10px}
 #iap .mo .ok{position:absolute;top:12px;right:12px;width:28px;height:28px;border-radius:50%;background:#3355ff;color:#fff;display:none;place-items:center;font-weight:900;z-index:2}#iap .mo.on .ok{display:grid}
@@ -12864,11 +12884,11 @@ body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inheri
 #iap .tabs .lnk{margin-left:auto;border:0;background:none;color:#3355ff;font-weight:700;font-size:13px}
 #iap .adjb{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;padding:12px 0 16px}
 #iap #iap-prev{min-height:200px}
-#iap .sidep{overflow:auto;padding-right:4px}
+#iap .sidep{overflow-y:auto;overflow-x:hidden;padding-right:4px;min-width:0}#iap .adjb>*{min-width:0}
 #iap .cd{background:#fff;border:1px solid #dfe2ef;border-radius:14px;padding:14px 16px;margin-bottom:12px}#iap .cd.hl{border:2px solid #8b3dff}#iap .cd h4{margin:2px 0 6px;font-size:16px}#iap .cd .mute{color:#5b6080;font-size:13.5px}
 #iap .cdh{display:flex;align-items:center;gap:8px}#iap .cdh h4{flex:1}#iap .x{border:0;background:none;font-size:20px;color:#5b6080}
-#iap .vr{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}#iap .vc{border:1.5px solid #dfe2ef;border-radius:10px;padding:6px;background:#fff;text-align:center}#iap .vc.on{border-color:#3355ff;box-shadow:0 0 0 3px rgba(51,85,255,.15)}
-#iap .vc .vt{height:92px;overflow:hidden;position:relative;pointer-events:none}#iap .vc .vt>div{transform:scale(.36);transform-origin:top left;width:278%;font-size:15px}#iap .vc span{font-size:12.5px;font-weight:700;display:block;margin-top:4px}
+#iap .vr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}#iap .vc{border:1.5px solid #dfe2ef;border-radius:10px;padding:6px;background:#fff;text-align:center;min-width:0;overflow:hidden}#iap .vc.on{border-color:#3355ff;box-shadow:0 0 0 3px rgba(51,85,255,.15)}
+#iap .vc .vt{height:96px;overflow:hidden;position:relative;pointer-events:none}#iap .vc .vt>div{position:absolute;left:0;top:0;transform:scale(.34);transform-origin:top left;width:294%;font-size:15px}#iap .vc span{font-size:12.5px;font-weight:700;display:block;margin-top:4px}
 #iap .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
 #iap .lbl{display:block;font-size:12px;font-weight:700;color:#5d6380;margin:10px 0 3px}#iap .cd input,#iap .cd textarea{display:block;width:100%;border:1px solid #cfd3e6;border-radius:8px;padding:7px 10px;font:14px/1.4 'Figtree',sans-serif}
 #iap .warn{color:#8a5200;font-size:12.5px}#iap .prop{background:#faf9ff;border:1px solid #c9c2ff;border-radius:12px;padding:10px 12px;margin-top:8px}#iap .prop h3{font-size:17px;margin:0 0 6px}
@@ -12908,6 +12928,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     else if (PA.etape === 2) d.innerHTML = entete() + `<main>${bandeau()}${ecran2()}</main>` + barre2();
     else if (PA.etape === 3) { d.innerHTML = entete() + `<main>${ecran3()}</main>`; placer(); }
     if (PA.etape === 3) cotes();
+    if (PA.etape === 1) { $$('#iap .mo .mv-in').forEach(e => { const w = e.closest('.th').clientWidth; if (w) e.style.zoom = (w / 1100).toFixed(4); }); try { g('obsThumbsFill')($('#iap')); } catch (e) { } $$('#iap .mo .obs-th').forEach(e => { const w = e.closest('.th').clientWidth; if (w) { e.style.setProperty('--w', w + 'px'); e.style.setProperty('--k', (w / 1440).toFixed(4)); } }); }
   }
 
   /* ---------------- 2. Votre page : type + modèle ---------------- */
@@ -12917,14 +12938,25 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (k === 'obs') return (g('OBS_MODELS') || []).map(([m, t, d]) => ({ k: m, t: ((g('OPL_VAR') || {})[m]) || t, d: ((g('OPL_DESC') || {})[m]) || d, obs: 1 }));
     const T = (g('TMOD') || {})[k] || ['story', []]; return [T[0], ...T[1]].filter(x => DIRS[x]).map(x => ({ k: x, t: DIRS[x].label, d: DIRS[x].desc, pref: DIRS[x].pref }));
   }
-  function vignette(m) { // vignette aux couleurs et polices du modèle, avec le titre et un chiffre du jeu
+  function vignette(m) { // l'aperçu réel du modèle (le même que dans le Studio), avec les textes du jeu
     try {
-      if (m.obs) { const f = g('oplMini'); return f ? `<div style="padding:14px;width:100%">${f(m.k)}</div>` : ''; }
-      const d = (g('DIRS') || {})[m.k] || {}, tv = g('themeVars'), v = tv ? tv({ ...C0(), dir: m.k, ...(d.pal ? { brand: d.pal[0], accent: d.pal[1], third: d.pal[2] } : {}) }) : (d.v || {});
-      const bg = v['--c-bg'] || '#fff', ink = v['--c-ink'] || '#111', br = v['--c-brand'] || '#3355ff', ac = v['--c-accent'] || '#ffd23f', ff = d.disp || "'Figtree',sans-serif", P = P0();
-      const big = (() => { const c = (ST().prop || { chap: [] }).chap.find(x => x.ch && x.ch.vals == null && x.ch.big); return c ? String(c.ch.big) : P.N ? Number(P.N).toLocaleString('fr-FR') : ''; })();
-      const H = [64, 54, 44, 34, 20, 12];
-      return `<div style="width:100%;height:170px;background:${bg};color:${ink};padding:16px 18px;position:relative;font-family:${ff}"><div style="font:800 9.5px 'Figtree';letter-spacing:.14em;text-transform:uppercase;color:${ac};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(P.title || '')}</div><div style="font-size:21px;font-weight:800;line-height:1.08;margin:6px 0 8px;max-width:62%">${esc(m.t)}</div><div style="font-size:28px;font-weight:800;color:${br}">${esc(big)}</div><div style="position:absolute;right:16px;bottom:16px;display:flex;align-items:flex-end;gap:5px;height:66px">${H.map((h, i) => `<i style="display:block;width:11px;height:${h}px;border-radius:2px;background:${i ? br : ac};opacity:${i ? (1 - i * .1).toFixed(2) : 1}"></i>`).join('')}</div></div>`;
+      if (m.obs) { const f = g('obsThumb'); return f ? f(m.k, 300) : ''; }
+      const f = g('miniHTML'); if (!f) return ''; const P = P0(), C = (ST().prop || { chap: [] }).chap;
+      let h = f(m.k, { ...C0(), dir: m.k }).replace(/<button[^>]*class="mini[^"]*"[^>]*>/, '<div class="mini">').replace(/<\/button>\s*$/, '</div>');
+      const big = C.find(x => x.ch && x.ch.vals == null && x.ch.big), cat = C.find(x => x.ch && x.ch.vals && !x.ch.ord && x.ch.vals.length >= 3);
+      const T = s => esc(String(s || '')).slice(0, 80);
+      h = h.replace('Les arbres de Paris', T(P.title)).replace(/220 279/g, T(big ? big.ch.big : Number(P.N || 0).toLocaleString('fr-FR'))).replace('<p class="unit">arbres</p>', `<p class="unit">${T(big ? '' : 'lignes')}</p>`)
+        .replace('Direction des espaces verts', T(P.publisher || P.dom)).replace('<span>Ville de Paris</span><span>Arbres</span><span>opendata.paris.fr</span>', `<span>${T(P.publisher)}</span><span>${T(P.title)}</span><span>${T(P.dom)}</span>`);
+      { const M = PL().matrice && PL().matrice(), ab = M && M.S.cmp || {}; // modèles « data story » et « face à face » du Studio
+        h = h.replace(/<p class="kicker">Data story · arbres<\/p><h1>[\s\S]*?<\/h1><p class="lead">[^<]*<\/p>/, `<p class="kicker">Data story · ${T(P.title)}</p><h1>${T(PA.intent || P.title)}</h1>`)
+          .replace('<h2>La rue avant le parc</h2><p class="lead">109 921 arbres sont des arbres d\'alignement.</p>', cat ? `<h2>${T(cat.q)}</h2>` : '')
+          .replace('Comparateur · arbres', 'Comparateur · ' + T(P.title)).replace('<span class="vsel">Paris 15e</span>', `<span class="vsel">${T(ab.a || 'A')}</span>`).replace('<span class="vsel">Paris 16e</span>', `<span class="vsel">${T(ab.b || 'B')}</span>`)
+          .replace(/<div class="fi">[\s\S]*?<\/div><\/div><\/div><\/section>/, '</div></div></section>'); }
+      if (cat) { const V = cat.ch.vals.filter(x => x[1] != null && x[0] != null).sort((a, b) => b[1] - a[1]).slice(0, 5), mx = V[0] ? V[0][1] : 1; let n = 0;
+        h = h.replace(/<div class="bar( hl)?"( style="--d:\d")?><span class="bar-l">[^<]*<\/span><span class="bar-t"><span class="bar-f" style="width:[\d.]+%"><\/span><\/span><span class="bar-v">[^<]*<\/span><\/div>/g, (m0, hl, st) => { const x = V[n++]; return x ? `<div class="bar${hl || ''}"${st || ''}><span class="bar-l">${T(x[0])}</span><span class="bar-t"><span class="bar-f" style="width:${(100 * x[1] / mx).toFixed(1)}%"></span></span><span class="bar-v">${T(x[2] != null ? x[2] : Number(x[1]).toLocaleString('fr-FR'))}</span></div>` : ''; })
+          .replace('<p class="kicker">Domanialité</p><h2>Où poussent les arbres</h2>', `<p class="kicker">Chapitre</p><h2>${T(cat.q)}</h2>`); }
+      h = h.replace(/<section class="blk wide k-kpis">[\s\S]*?<\/section>/, ''); // les chiffres d'exemple du modèle ne viennent pas de ce jeu
+      return h;
     } catch (e) { return ''; }
   }
   const TYS = [['story', 'Data story', 'Un message, des constats commentés, une conclusion'], ['cmp', 'Comparateur', 'A face à B : deux valeurs côte à côte'], ['obs', 'Observatoire', 'Une carte des territoires et des onglets']];
@@ -13020,22 +13052,34 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   }
 
   /* ---------------- 4. Composer la page (matrice invisible) puis Ajuster ---------------- */
+  async function composerPage() { // la matrice (invisible) compose la page, puis le plan validé est reporté sur les blocs
+    const S = ST(); S.applied = false; S.sansOff = PA.type === 'obs';
+    PL().court({ dir: PA.type === 'obs' ? null : PA.dir, obs: PA.type === 'obs' ? PA.obs : null });
+    let a; for (let i = 0; i < 400; i++) { await attendre(500); a = PL().auto(); if (!a.on && (a.fin || a.err)) break; }
+    if (!a || a.err || !a.fin) throw new Error(a && a.err || 'la page n\'a pas été composée');
+    for (let i = 0; i < 20 && !D0().blocks; i++) await attendre(300);
+    await attendre(900); // insertion des requêtes libres
+    PA.genere = true; reporter();
+  }
   async function composer() {
     if (PA.compose) return; const S = ST(); if (!S.prop) return;
-    if (PA.genere && !PA.recompose) { reporter(); aller(3); return; } // page déjà composée : le plan s'applique aux blocs existants
+    if (PA.genere) { reporter(); aller(3); return; } // page déjà composée : le plan s'applique aux blocs existants
     PA.compose = true; dessiner();
-    try {
-      if (PA.recompose) { // A ou B ont changé : on repart de la matrice
-        PA.recompose = false; PA.genere = false;
-      }
-      S.applied = false; S.sansOff = PA.type === 'obs';
-      PL().court({ dir: PA.type === 'obs' ? null : PA.dir, obs: PA.type === 'obs' ? PA.obs : null });
-      let a; for (let i = 0; i < 400; i++) { await attendre(500); a = PL().auto(); if (!a.on && (a.fin || a.err)) break; }
-      if (!a || a.err || !a.fin) throw new Error(a && a.err || 'la page n\'a pas été composée');
-      for (let i = 0; i < 20 && !D0().blocks; i++) await attendre(300);
-      await attendre(900); // insertion des requêtes libres
-      PA.genere = true; reporter(); PA.compose = false; aller(3);
-    } catch (e) { PA.compose = false; PA.erreur = e.message; dessiner(); const m = $('#iap main'); if (m) m.insertAdjacentHTML('afterbegin', `<div class="err" style="margin-bottom:14px">La page n'a pas pu être composée : ${esc(String(e.message).replace(/\.+$/, ''))}. <a href="#" data-expert>Ouvrir la matrice (mode expert)</a></div>`); }
+    try { await composerPage(); PA.compose = false; aller(3); }
+    catch (e) { PA.compose = false; PA.erreur = e.message; dessiner(); const m = $('#iap main'); if (m) m.insertAdjacentHTML('afterbegin', `<div class="err" style="margin-bottom:14px">La page n'a pas pu être composée : ${esc(String(e.message).replace(/\.+$/, ''))}. <a href="#" data-expert>Ouvrir la matrice (mode expert)</a></div>`); }
+  }
+  async function recomposer(maj) { // un nouveau calcul (filtre, chapitre ajouté) : le plan est recalculé par la matrice, la page recomposée
+    const S = ST(), etat = S.prop.chap.map(c => ({ q: c.q, off: !!c.off, viz: c.viz })), avant = JSON.parse(JSON.stringify(S.rep));
+    const rep = JSON.parse(JSON.stringify(S.rep)); maj(rep);
+    const prof = D0().mx && D0().mx.prof;
+    Object.assign(S, { rep, prop: null, frame: null, applied: false, reouvert: false }); PA.genere = false;
+    if (PA.type !== 'obs' && prof) { try { g('mxOpen')(PA.type, prof); } catch (e) { ouvrir(PA.type); } } else ouvrir(PA.type);
+    for (let i = 0; i < 240 && etatPlan() !== 'pret'; i++) await attendre(500);
+    if (etatPlan() !== 'pret') throw new Error(S.err || 'le plan n\'a pas pu être recalculé');
+    const C = S.prop.chap, pos = q => { const i = etat.findIndex(x => x.q === q); return i < 0 ? 999 : i; };
+    C.forEach(c => { const e = etat.find(x => x.q === c.q); if (e) { c.off = e.off; if (e.viz) c.viz = e.viz; } else if (c.origine === 'studio') c.off = true; });
+    C.sort((a, b) => pos(a.q) - pos(b.q));
+    await composerPage(); return avant;
   }
   const cleB = b => b._iak || (b.kind === 'mx' && b.mx ? b.mx.r + '|' + b.mx.c : null);
   function reporter() { // le plan validé (ordre, cases, graphiques, titres) appliqué aux blocs de la page
@@ -13081,6 +13125,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       const cur = b.kind === 'mx' ? (typeof g('mxVizT') === 'function' ? g('mxVizT')(b) : (b.mx.viz || o[0])) : null, VZ = VZx();
       sd.innerHTML = `<div class="cd"><div class="cdh"><h4>${esc(b.title || (K[b.kind] || {}).label || 'Bloc')}</h4><button class="x" data-desel title="Désélectionner">×</button></div><p class="mute">Les chiffres ne changent pas.</p>
       ${o.length ? `<style>${VZ.CSS || ''}</style><div class="vr">${o.slice(0, 10).map(t => { let h = ''; try { h = VZ.html(t, ch, {}); } catch (e) { } return `<button class="vc ${t === cur ? 'on' : ''}" data-v="${t}"><div class="vt"><div class="vzw">${h}</div></div><span>${esc(libelleVz(t))}</span></button>`; }).join('')}</div>` : b.kind === 'iaq' ? '<p class="mute">Requête libre : graphique fixé par sa forme.</p>' : ''}
+      ${estCarte(b) ? `<div class="chips"><button class="chip ${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? 'on' : ''}" data-crop>${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? '✓ Carte recadrée sur les zones avec des données' : 'Recadrer la carte sur les zones avec des données'}</button></div>` : ''}
       <div class="chips">${b._iac ? '<button class="chip" data-mv="-1">↑ Monter</button><button class="chip" data-mv="1">↓ Descendre</button><button class="chip" data-off>Retirer ce chapitre</button>' : '<span class="mute">Bloc du modèle de page : réglable dans l\'éditeur après « Générer la page ».</span>'}</div></div>`;
     }
     if (PA.tab === 1) {
@@ -13109,9 +13154,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   }
   function catalogue() {
     let ev = [], rp = []; try { ev = VZx().ok({ vals: [['2020', 1], ['2021', 2], ['2022', 3]], ord: 1, n: 3 }); rp = VZx().ok({ vals: [['a', 3], ['b', 2], ['c', 1]], n: 3, add: 1 }); } catch (e) { }
-    const off = chapitres().filter(b => !b.on).map(b => b.title);
-    return { types_de_blocs: ['chiffre_choc', 'evolution', 'repartition'], variantes: { chiffre_choc: ['big'], evolution: ev, repartition: rp }, proprietes_affichage: {}, styles: D0().type === 'obs' ? [] : modeles(D0().type === 'cmp' ? 'cmp' : 'story').map(m => m.k), champs: [], modalites: {}, indicateurs: [], chapitres_disponibles: off,
-      limites: 'Le Studio ne recalcule pas un chapitre ici : il change le graphique, le titre, l\'ordre, retire ou rajoute un chapitre déjà calculé, ou change le style de page.' };
+    const F = (P0().fields || []).filter(f => !f.skip && !f.failed), txt = F.filter(f => f.type === 'text' && f.k >= 2 && f.k <= 500), num = F.filter(f => ['num', 'int', 'double'].includes(f.type));
+    const mod = {}; txt.forEach(f => { if (f.top) mod[f.name] = f.top.map(t => String(t.label != null ? t.label : t.k)).filter(Boolean).slice(0, 25); });
+    return { types_de_blocs: ['chiffre_choc', 'evolution', 'repartition'], variantes: { chiffre_choc: ['big'], evolution: ev, repartition: rp }, proprietes_affichage: { recadrer_carte: 'true : la carte de lieux ne garde que les zones qui contiennent des données (enlève les autres formes) et zoome dessus ; false : fond complet' }, styles: D0().type === 'obs' ? [] : modeles(D0().type === 'cmp' ? 'cmp' : 'story').map(m => m.k),
+      champs: [...F.filter(f => f.type === 'date').map(f => f.name), ...txt.map(f => f.name)], modalites: mod, indicateurs: ['nombre_lignes', ...num.flatMap(f => ['somme_' + f.name, 'moyenne_' + f.name])],
+      chapitres_disponibles: chapitres().filter(b => !b.on).map(b => b.title),
+      regles: 'Un filtre demandé pour toute la page (ex. « toutes les cartes sur le 15e ») s\'écrit comme un filtre sur chaque bloc concerné : le Studio en fait le périmètre de la page. Les filtres, indicateurs et champs de groupe recalculent les chiffres.' };
   }
   function checkRetouche(o) {
     const e = [], V = chapitres().filter(b => b.on), ids = V.map((b, i) => 'c' + (i + 1));
@@ -13121,13 +13169,19 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     o.operations.forEach((op, i) => { const p = op.proprietes || {};
       if (!['modifier', 'ajouter', 'supprimer', 'deplacer', 'style'].includes(op.op)) e.push(`opération ${i + 1} inconnue`);
       if (['modifier', 'supprimer', 'deplacer'].includes(op.op) && !ids.includes(op.bloc)) e.push(`bloc inconnu « ${op.bloc} »`);
-      if (p.titre && /\d/.test(p.titre)) e.push('titre avec un chiffre écrit à la main'); });
+      if (p.titre && /\d/.test(p.titre) && !/\b\d{1,2}(e|er|ème|eme)\b/i.test(p.titre)) e.push('titre avec un chiffre écrit à la main');
+      if (p.filtres) Object.keys(p.filtres).forEach(k => { if (!(P0().fields || []).some(f => f.name === k)) e.push(`filtre sur un champ inconnu « ${k} »`); }); });
     return e;
   }
   function photoPage() { const D = D0(); return { order: D.blocks.slice(), st: D.blocks.map(b => ({ b, on: b.on, title: b.title, viz: b.mx ? b.mx.viz : undefined, by: b.mx ? b.mx.vizBy : undefined })), dir: C0().dir }; }
   function restaurerPage(p) { const D = D0(); D.blocks.splice(0, D.blocks.length, ...p.order); p.st.forEach(x => { x.b.on = x.on; x.b.title = x.title; if (x.b.mx) { x.b.mx.viz = x.viz; x.b.mx.vizBy = x.by; } }); if (C0().dir !== p.dir) styler(p.dir); }
+  function restaurerOrdre(p) { const D = D0(), t = p.st.map(x => x.b.title); chapitres().forEach(b => { const x = p.st.find(y => y.b._iac === b._iac || y.title === b.title); if (x) { b.on = x.on; b.title = x.title; if (b.mx && x.viz) { b.mx.viz = x.viz; b.mx.vizBy = x.by; } } }); if (C0().dir !== p.dir) styler(p.dir); }
   function styler(d) { try { new Function('v', 'CUR.dir = v; if (typeof dirPal === "function") dirPal();')(d); } catch (e) { } }
+  const indAgent = s => { if (!s) return null; if (s === 'nombre_lignes') return { calcul: 'nombre_lignes' }; const m = String(s).match(/^(somme|moyenne|minimum|maximum|nombre_distinct)_(.+)$/); return m && (P0().fields || []).some(f => f.name === m[2]) ? { calcul: m[1], champ: m[2] } : null; };
+  const filtreAgent = f => f ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'annee' && k !== 'periode').map(([k, v]) => [k, [].concat(v).map(String)])) : null;
+  let CALC = { modifs: [], ajouts: [] };
   async function appliquerOps(ops) {
+    CALC = { modifs: [], ajouts: [] };
     const out = [], V = chapitres().filter(b => b.on), B = id => V[+String(id).replace(/\D/g, '') - 1];
     for (const op of ops) {
       const p = op.proprietes || {}, b = B(op.bloc);
@@ -13135,13 +13189,20 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       if (op.op === 'supprimer' && b) { b.on = false; out.push('Retiré : ' + esc(b.title)); continue; }
       if (op.op === 'deplacer' && b) { const m = String(op.position || '').match(/^(avant|apres):(\w+)$/), t = m && B(m[2]); if (t && t !== b) { const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 1); D.blocks.splice(D.blocks.indexOf(t) + (m[1] === 'apres' ? 1 : 0), 0, b); out.push('Déplacé : ' + esc(b.title)); } else out.push('<span class="warn">Déplacement non compris</span>'); continue; }
       if (op.op === 'ajouter') { const off = chapitres().filter(x => !x.on), w = String(p.titre || p.champ_groupe || '').toLowerCase(), c = off.find(x => w && (x.title || '').toLowerCase().includes(w)) || off.find(x => p.champ_groupe && (x._iac || '').includes(p.champ_groupe));
-        if (c) { c.on = true; out.push('Rajouté : ' + esc(c.title)); } else out.push(`<span class="warn">Non fait : ce chapitre n'est pas calculé. Ouvrez la matrice (mode expert) pour un nouveau calcul.</span>`); continue; }
+        if (c) { c.on = true; out.push('Rajouté : ' + esc(c.title)); continue; }
+        const I = indAgent(p.indicateur); if (!I) { out.push(`<span class="warn">Non fait : indicateur « ${esc(p.indicateur || '?')} » inconnu</span>`); continue; }
+        CALC.ajouts.push({ question: p.titre || 'Nouveau chapitre', pourquoi: 'Ajouté à votre demande', indicateur: I, axe: p.type === 'chiffre_choc' || !p.champ_groupe ? (p.type === 'evolution' ? 'periode' : 'total') : p.champ_groupe, filtre: filtreAgent(p.filtres), graphique: p.variante || null });
+        out.push('À calculer : ' + esc(p.titre || p.champ_groupe || 'nouveau chapitre')); continue; }
       if (op.op === 'modifier' && b) { const did = [], no = [];
         if (p.variante) { const ch = chOf(b); let ok = []; try { ok = b.kind === 'mx' && ch ? VZx().ok(ch) : []; } catch (e) { } if (ok.includes(p.variante)) { b.mx.viz = p.variante; b.mx.vizBy = 'u'; did.push('graphique ' + esc(libelleVz(p.variante))); } else no.push(`graphique « ${esc(libelleVz(p.variante))} » non adapté à ces valeurs`); }
         if (p.titre) { b.title = p.titre; b._titreU = 1; did.push('titre'); }
+        if (p.recadrer_carte != null) { if (estCarte(b)) { const e = recadrer(b, !!p.recadrer_carte); if (e) no.push('recadrage : ' + e); else did.push(p.recadrer_carte ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'); } else no.push('recadrage : ce chapitre n\'est pas une carte de lieux'); }
         if (p.decimales != null) no.push('décimales : réglables dans l\'éditeur après « Générer la page »');
-        if (p.filtres || p.indicateur || p.type || p.champ_groupe) no.push('changer le calcul : ouvrez la matrice (mode expert)');
-        out.push(`${esc(b.title)} : ${did.join(' · ') || 'aucun changement'}${no.length ? ` <span class="warn">Non fait : ${no.join(' ; ')}</span>` : ''}`); }
+        if (p.filtres || p.indicateur || p.type || p.champ_groupe) { const c = (ST().prop || { chap: [] }).chap.find(x => x.k === b._iac), ch = c && (ST().rep.chapitres || []).find(x => x.question === c.q);
+          if (!ch) no.push('ce chapitre vient du Studio : son calcul se change dans la matrice (mode expert)');
+          else { CALC.modifs.push({ q: c.q, b, filtres: p.filtres || null, indicateur: indAgent(p.indicateur), axe: p.type === 'chiffre_choc' ? 'total' : p.type === 'evolution' ? 'periode' : p.champ_groupe || null }); did.push('__CALC__'); } }
+        if (did.length === 1 && did[0] === '__CALC__' && !no.length) continue; const did2 = did.filter(x => x !== '__CALC__'); if (did.length > did2.length) did2.push('recalculé');
+        out.push(`${esc(b.title)} : ${did2.join(' · ') || 'aucun changement'}${no.length ? ` <span class="warn">Non fait : ${no.join(' ; ')}</span>` : ''}`); }
     }
     return out;
   }
@@ -13153,7 +13214,24 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
     const o = r.obj; if (!o.operations.length) { PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p></div>`; cotes(); return; }
     const snap = photoPage(), lignes = await appliquerOps(o.operations); rendre();
-    PA.rs = null; PA.prev = { snap, html: `<div class="cd hl"><h4>✦ Modification proposée</h4><p class="mute">« ${esc(consigne)} » · ${((r.ms || Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s</p><ul class="ops">${lignes.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}<p class="mute">La page à gauche montre le résultat. Les chiffres ne changent pas.</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir</button></div></div>` };
+    let avant = null, perim = null;
+    if (CALC.modifs.length || CALC.ajouts.length) {
+      const fs = CALC.modifs.filter(m => m.filtres && !m.indicateur && !m.axe), cle = m => JSON.stringify(filtreAgent(m.filtres)), V = chapitres().filter(b => b.on);
+      if (fs.length >= 2 && fs.every(m => cle(m) === cle(fs[0]))) perim = filtreAgent(fs[0].filtres); // même filtre sur plusieurs blocs : c'est le périmètre de la page
+      PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio recalcule la page${perim ? ' sur ' + esc(Object.entries(perim).map(([k, v]) => k + ' = ' + v.join(', ')).join(' ; ')) : ''}…</div><p class="mute">« ${esc(consigne)} » · 15 à 40 s</p></div>`; cotes();
+      try {
+        avant = await recomposer(rep => { rep.chapitres = rep.chapitres || [];
+          if (perim) rep.perimetre = { ...(rep.perimetre || {}), ...perim };
+          CALC.modifs.filter(m => !(perim && fs.includes(m))).forEach(m => { const c = rep.chapitres.find(x => x.question === m.q); if (!c) return; if (m.filtres) c.filtre = { ...(c.filtre || {}), ...filtreAgent(m.filtres) }; if (m.indicateur) c.indicateur = m.indicateur; if (m.axe) c.axe = m.axe; });
+          CALC.ajouts.forEach(a => rep.chapitres.push(a)); });
+        const P = ST().prop, ref = (P.ecartes || []).filter(x => x.question === 'Périmètre de la page' || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
+        if (perim) { let n = 0; chapitres().filter(estCarte).forEach(b => { if (!recadrer(b, true)) n++; }); if (n) { rendre(); lignes.push(`${n} carte${n > 1 ? 's' : ''} recadrée${n > 1 ? 's' : ''} sur les zones avec des données`); } }
+        lignes.push(perim ? `Périmètre de la page : ${esc(Object.entries(perim).map(([k, v]) => k + ' = ' + v.join(', ')).join(' ; '))}` : 'Chiffres recalculés');
+        ref.forEach(x => lignes.push(`<span class="warn">Non fait : « ${esc(x.question)} » : ${esc(x.raison)}</span>`));
+        dessiner();
+      } catch (e) { lignes.push(`<span class="warn">Recalcul impossible : ${esc(e.message)}</span>`); }
+    }
+    PA.rs = null; PA.prev = { snap, html: `<div class="cd hl"><h4>✦ Modification proposée</h4><p class="mute">« ${esc(consigne)} » · ${((r.ms || Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s</p><ul class="ops">${lignes.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}<p class="mute">La page à gauche montre le résultat.${avant ? ' Les chiffres ont été recalculés par le Studio.' : ' Les chiffres ne changent pas.'}</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir${avant ? ' (recalcule)' : ''}</button></div></div>`, avant };
     if (i) i.value = ''; dessiner();
   }
 
@@ -13212,12 +13290,15 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const b = (D0().blocks || []).find(x => x.id === PA.sel);
     if (d.v && b && b.mx) { b.mx.viz = d.v; b.mx.vizBy = 'u'; rendre(); cotes(); return; }
     if (d.mv && b) { deplacer(b, +d.mv); rendre(); cotes(); return; }
+    if (d.crop !== undefined && b) { const on = !(b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0), e = recadrer(b, on); if (e) SIA().toast && SIA().toast('Recadrage impossible : ' + e); rendre(); cotes(); return; }
     if (d.off !== undefined && b) { b.on = false; PA.sel = null; rendre(); dessiner(); return; }
     if (d.add) { const x = (D0().blocks || []).find(y => y.id === d.add); if (x) { const D = D0(), V = chapitres().filter(y => y.on); D.blocks.splice(D.blocks.indexOf(x), 1); D.blocks.splice(V.length ? D.blocks.indexOf(V[V.length - 1]) + 1 : D.blocks.length, 0, x); x.on = true; } rendre(); dessiner(); return; }
     if (d.send !== undefined) return envoyer();
     if (d.ex) { const i = $('#iap-cmd'); if (i) i.value = d.ex; return envoyer(d.ex); }
     if (d.keep !== undefined) { PA.prev = null; dessiner(); return; }
-    if (d.undo !== undefined && PA.prev) { restaurerPage(PA.prev.snap); PA.prev = null; rendre(); dessiner(); return; }
+    if (d.undo !== undefined && PA.prev) { const pv = PA.prev; PA.prev = null;
+      if (pv.avant) { PA.rs = '<div class="cd"><div class="pg"><i></i>Retour à la page précédente : le Studio recalcule…</div></div>'; cotes(); recomposer(rep => { Object.keys(rep).forEach(k => delete rep[k]); Object.assign(rep, pv.avant); }).then(() => { PA.rs = null; restaurerOrdre(pv.snap); rendre(); dessiner(); }, e => { PA.rs = `<div class="cd"><p class="warn">${esc(e.message)}</p></div>`; cotes(); }); return; }
+      restaurerPage(pv.snap); rendre(); dessiner(); return; }
     if (d.rsx !== undefined) { PA.rs = null; cotes(); return; }
     if (d.pub) return rediger(d.pub);
     if (d.use !== undefined && PA.redacO) { const D = D0(); D.title = PA.redacO.titre; D.lead = PA.redacO.chapeau; PA.redac = ''; PA.redacO = null; rendre(); cotes(); return; }
@@ -13232,7 +13313,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     else rendre();
   }
   // rafraîchissement doux pendant l'attente du plan (sans redessiner un écran où l'on clique)
-  setInterval(() => { if (!PA.actif) return; if (PA.etape === 1) { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre1(); } else if (PA.etape === 2 && (etatPlan() !== 'pret' || PA._vu !== ST().prop)) { PA._vu = etatPlan() === 'pret' ? ST().prop : null; dessiner(); } else if (PA.etape === 2 && PA.compose) { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre2(); } }, 1000);
+  setInterval(() => { if (!PA.actif) return; if (PA.etape === 1) { if (etatPlan() === 'pret' && PA._vu1 !== ST().prop) { PA._vu1 = ST().prop; const sc = $('#iap').scrollTop; dessiner(); $('#iap').scrollTop = sc; } else { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre1(); } } else if (PA.etape === 2 && (etatPlan() !== 'pret' || PA._vu !== ST().prop)) { PA._vu = etatPlan() === 'pret' ? ST().prop : null; dessiner(); } else if (PA.etape === 2 && PA.compose) { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre2(); } }, 1000);
   if (document.readyState === 'complete') { monter(); brancher(); } else window.addEventListener('load', () => { monter(); brancher(); });
   window.StudioIA && (window.StudioIA.parcours = PA);
   PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, modeles, etatPlan };
