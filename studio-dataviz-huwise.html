@@ -11936,7 +11936,7 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
 /* =====================================================================
    Studio dataviz Huwise · module IA, lot 2 : ce que le Studio envoie aux agents
    - StudioIA.catalogueIA()          : blocs que le Studio sait produire, graphiques du modèle de page choisi
-   - StudioIA.profilIA(intention)    : profil du jeu au format des agents, toujours sous 9 800 caractères
+   - StudioIA.profilIA(intention)    : profil du jeu au format des agents, toujours sous 9 800 caractères, sans perdre aucun champ
    - StudioIA.blocsPour(nomDuChamp)  : blocs compatibles avec un champ (contrôle des réponses, lot 3)
    - Lecture seule : lit P, DOC, CUR, KINDS, DIRS, FIXK du Studio, n'en modifie aucun, n'appelle aucun agent.
    ===================================================================== */
@@ -12006,31 +12006,60 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
     return sc;
   }
   const stem = n => normW(n).replace(/_?(filles|garcons|femmes|hommes|feminin|masculin|total|f|g|h)$/, '');
+  // Familles de champs appariés (…_filles / …_garcons) : une entrée avec la liste des racines, sans perdre aucun nom
+  const PAIRES = [['filles', 'garcons'], ['femmes', 'hommes'], ['feminin', 'masculin'], ['f', 'g'], ['f', 'h']];
+  function familles(champs) {
+    const fam = [], pris = new Set();
+    for (const [a, b] of PAIRES) {
+      const by = new Map();
+      champs.forEach(c => { if (pris.has(c)) return; const m = c.nom.match(new RegExp('^(.+)_(' + a + '|' + b + ')$')); if (m) { const k = m[1]; (by.get(k) || by.set(k, {}).get(k))[m[2]] = c; } });
+      const ok = [...by.entries()].filter(([, p]) => p[a] && p[b] && p[a].role === p[b].role && p[a].type === p[b].type);
+      if (ok.length < 3) continue;
+      const grp = new Map(); // une famille par rôle et type
+      ok.forEach(([r, p]) => { const k = p[a].role + '|' + p[a].type; (grp.get(k) || grp.set(k, []).get(k)).push([r, p]); });
+      for (const [, l] of grp) {
+        if (l.length < 3) continue;
+        const membres = l.flatMap(([, p]) => [p[a], p[b]]), stats = membres.filter(c => c.max != null);
+        const f = { famille: `<racine>_${a} et <racine>_${b}`, suffixes: ['_' + a, '_' + b], type: membres[0].type, role: membres[0].role, racines: l.map(([r]) => r),
+          ...(stats.length ? { min: Math.min(...stats.map(c => c.min)), max: Math.max(...stats.map(c => c.max)) } : {}),
+          ...(membres.every(c => c.entier) ? { entier: true } : {}), ...(membres[0].additif != null ? { additif: membres.every(c => c.additif) } : {}),
+          _i: Math.min(...membres.map(c => c._i)), _m: membres };
+        membres.forEach(c => pris.add(c)); fam.push(f);
+      }
+    }
+    return { fam, reste: champs.filter(c => !pris.has(c)) };
+  }
   function fit(out, intention, max) {
     const MAX = max; if (size(out) <= MAX) return out;
-    // un champ « …_garcons » hérite du score de son pendant « …_filles » : on garde les paires comparables
-    const sc = new Map(out.champs.map(c => [c, relevance(c, intention)]));
-    out.champs.forEach(c => { if (c.role === 'mesure') out.champs.forEach(d => { if (d !== c && d.role === 'mesure' && stem(d.nom) === stem(c.nom)) sc.set(c, Math.max(sc.get(c), sc.get(d))); }); });
-    const all = out.champs.slice().sort((a, b) => sc.get(b) - sc.get(a) || a._i - b._i);
-    const steps = [ // du plus léger au plus fort : on enlève d'abord ce qui sert le moins
-      c => (c.exemples && (c.exemples = c.exemples.slice(0, 3)), c),
-      c => { delete c.distinct; delete c.remplissage; return c; },
-      c => { if (c.role === 'mesure') { delete c.moyenne; delete c.min; } return c; },
-      c => { delete c.libelle; delete c.exemples; delete c.mediane; return c; }
+    const strip = o => JSON.parse(JSON.stringify(o, (k, v) => k === '_m' || k === '_sc' ? undefined : v));
+    const res = { ...out, champs: out.champs.map(c => ({ ...c })) };
+    // 1. regrouper les familles appariées
+    const { fam, reste } = familles(res.champs);
+    if (fam.length) { res.champs = [...reste, ...fam].sort((x, y) => x._i - y._i); res.lecture_familles = 'une famille vaut deux champs par racine : racine + chaque suffixe'; }
+    const fits = () => size(strip(res)) <= MAX - 40;
+    if (fits()) return strip(res);
+    // 2. alléger d'abord les détails des champs les moins utiles pour l'intention ; une paire hérite du meilleur score de ses membres
+    res.champs.forEach(c => { c._sc = c._m ? Math.max(...c._m.map(m => relevance(m, intention))) : relevance(c, intention); });
+    res.champs.forEach(c => { if (!c._m && c.role === 'mesure') res.champs.forEach(d => { if (d !== c && !d._m && d.role === 'mesure' && stem(d.nom) === stem(c.nom)) c._sc = Math.max(c._sc, d._sc); }); });
+    const asc = () => res.champs.filter(c => !c.racines).sort((x, y) => x._sc - y._sc || y._i - x._i);
+    const steps = [
+      c => { if (c.exemples) c.exemples = c.exemples.slice(0, 3); },
+      c => { delete c.distinct; delete c.remplissage; },
+      c => { if (c.role === 'mesure') { delete c.moyenne; delete c.min; } },
+      c => { delete c.libelle; delete c.exemples; delete c.mediane; delete c.annees; delete c.max; delete c.entier; delete c.additif; delete c.unite; delete c.profil_incomplet; }
     ];
-    const res = { ...out, champs: [] }; let omis = [];
-    for (const c0 of all) {
-      let c = { ...c0 }; res.champs.push(c);
-      for (const s of steps) { if (size(res) <= MAX - 160) break; res.champs[res.champs.length - 1] = c = s({ ...c }); }
-      if (size(res) > MAX - 160) { res.champs.pop(); omis.push(c0.nom); }
-    }
-    // remettre l'ordre du jeu, plus lisible pour l'agent
-    res.champs.sort((a, b) => a._i - b._i);
-    if (omis.length) res.champs_omis = { nombre: omis.length, raison: "moins utiles pour l'intention ; le Studio peut les fournir sur demande", noms: [] };
-    // les noms des champs omis seulement s'il reste de la place
-    for (const n of omis) { res.champs_omis.noms.push(n); if (size(res) > MAX) { res.champs_omis.noms.pop(); break; } }
-    if (!res.champs_omis || !res.champs_omis.noms.length) res.champs_omis && delete res.champs_omis.noms;
-    return res;
+    for (const st of steps) for (const c of asc()) { st(c); if (fits()) return strip(res); }
+    // 3. dernier recours : les champs les moins utiles sont résumés par leur nom, rangés par rôle (aucun nom n'est perdu)
+    res.autres_champs = {}; res.lecture_autres_champs = 'noms seuls, par rôle ; le Studio peut en donner le détail';
+    for (const c of asc()) { res.champs.splice(res.champs.indexOf(c), 1); (res.autres_champs[c.role] = res.autres_champs[c.role] || []).push(c.nom); if (fits()) return strip(res); }
+    return strip(res); // trop long malgré tout : messageIA le signale
+  }
+  // Tous les noms de champs présents dans un profil (contrôle : aucun champ perdu)
+  function nomsDuProfil(pr) {
+    const n = new Set(pr.champs_vides || []);
+    (pr.champs || []).forEach(c => c.racines ? c.racines.forEach(r => c.suffixes.forEach(s => n.add(r + s))) : n.add(c.nom));
+    Object.values(pr.autres_champs || {}).forEach(l => l.forEach(x => n.add(x)));
+    return n;
   }
 
   /* ---------------- Profil du jeu ---------------- */
@@ -12053,6 +12082,8 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
     };
     out = fit(out, out.intention, max);
     out.champs.forEach(c => delete c._i); if (!out.champs_vides.length) delete out.champs_vides;
+    const manque = P.fields.map(f => f.name).filter(x => !nomsDuProfil(out).has(x));
+    if (manque.length) out.erreur = 'champs absents du profil : ' + manque.join(', ');
     return out;
   }
 
@@ -12115,8 +12146,300 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
     if (size(out) > MAX) return { erreur: 'message trop long malgré la réduction (' + size(out) + ' caractères)' };
     return out;
   }
-  const api = { catalogueIA, catalogueCompact, profilIA, messageIA, blocsPour, _contexte: { roleOf, fit, MAX } };
+  const api = { nomsDuProfil, catalogueIA, catalogueCompact, profilIA, messageIA, blocsPour, _contexte: { roleOf, fit, MAX } };
   if (window.StudioIA) Object.assign(window.StudioIA, api); else window.StudioIA = api;
+})();
+
+/* =====================================================================
+   Studio dataviz Huwise · module IA, lot 3 : l'agent propose le plan, le Studio le calcule et le contrôle
+   - Appel de l'agent « studio-chapitres » dès que le jeu est lu (pendant que l'utilisateur choisit le type de page).
+   - Chaque chapitre proposé = un indicateur × un axe de la matrice du Studio : le Studio le traduit dans SES lignes
+     et colonnes, le calcule avec SON moteur, le contrôle, et écrit lui-même le calcul en clair.
+   - Rien n'est appliqué sans l'accord de l'utilisateur ; « Garder le plan du Studio » remet la matrice à l'identique.
+   - IA désactivée : ce module ne fait rien (aucun appel, aucun affichage, aucune modification).
+   ===================================================================== */
+(function () {
+  'use strict';
+  const AGENT = 'studio-chapitres';
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const g = n => { try { return new Function(`return typeof ${n} === 'undefined' ? undefined : ${n}`)(); } catch (e) { return undefined; } };
+  const ST = { key: null, status: null, t0: 0, ms: 0, rep: null, err: null, frame: null, prop: null, snap: null, applied: false, hidden: false };
+
+  /* ---------------- 1. Contrôle de forme de la réponse (avant tout calcul) ---------------- */
+  const CALCS = ['nombre_lignes', 'somme', 'moyenne', 'mediane', 'minimum', 'maximum', 'nombre_distinct', 'part_paire', 'effectif_paire', 'part_lignes', 'ratio'];
+  function checkForme(o) {
+    if (!o || !Array.isArray(o.chapitres) || !o.chapitres.length) return ['champ « chapitres » absent ou vide'];
+    const bad = o.chapitres.filter(c => !c || !c.indicateur || !CALCS.includes(c.indicateur.calcul) || typeof c.axe !== 'string');
+    return bad.length > o.chapitres.length / 2 ? [`${bad.length} chapitre(s) sur ${o.chapitres.length} sans indicateur ou axe reconnu (calculs permis : ${CALCS.join(', ')})`] : [];
+  }
+
+  /* ---------------- 2. Appel de l'agent dès que le jeu est lu ---------------- */
+  function intention() { const D = g('DOC') || {}, i = $('#intent'); return (D.intent || (i && i.value) || '').trim(); }
+  async function lancer() {
+    const P = g('P'), SIA = window.StudioIA;
+    if (!SIA || !SIA.isLive || !SIA.isLive() || !P || !P.fields || !P.ds) return;
+    const key = P.dom + '|' + P.ds + '|' + intention();
+    if (ST.key === key) return;
+    Object.assign(ST, { key, status: 'attente', t0: Date.now(), ms: 0, rep: null, err: null, prop: null, snap: null, applied: false, hidden: false, frame: null });
+    const msg = SIA.messageIA(intention() || undefined);
+    if (msg.erreur) { Object.assign(ST, { status: 'erreur', err: msg.erreur }); return; }
+    const r = await SIA.ask(AGENT, msg, checkForme);
+    if (ST.key !== key) return; // l'utilisateur a changé de jeu entre-temps
+    if (r.error) Object.assign(ST, { status: 'erreur', err: r.error, ms: Date.now() - ST.t0 });
+    else Object.assign(ST, { status: 'recu', rep: r.obj, ms: r.ms || Date.now() - ST.t0 });
+    tick();
+  }
+
+  /* ---------------- 3. Accès à la matrice (iframe du Studio, même origine) ---------------- */
+  function matrice() {
+    const P = g('P'); if (!P) return null;
+    for (const f of document.querySelectorAll('iframe')) {
+      try { const W = f.contentWindow, get = n => new W.Function(`return typeof ${n} === 'undefined' ? undefined : ${n}`)();
+        const S = get('S'); if (S && S.rows && S.cols && S.sel && S.id === P.ds && S._sug) return { W, f, get, S }; // _sug : la matrice a fini de lire le jeu
+      } catch (e) { /* autre origine : ignorée */ }
+    }
+    return null;
+  }
+
+  /* ---------------- 4. Traduction d'un chapitre en ligne × colonne de la matrice ---------------- */
+  const AGG = { somme: 'sum', moyenne: 'avg', mediane: 'median', minimum: 'min', maximum: 'max' };
+  const qv = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const hash = s => { let h = 0; s = String(s); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+  function traducteur(M) {
+    const S = M.S, row = M.get('row'), mat = M.get('mat'), vk = M.get('vk'), clean = M.get('clean'), aggLab = M.get('aggLab'), AND = M.get('AND');
+    const F0 = n => (S.F || []).find(x => x.name === n), roles = {};
+    const P = g('P'); (P.fields || []).forEach(f => { try { roles[f.name] = window.StudioIA._contexte.roleOf(P, f); } catch (e) { } });
+    const lab = n => { const f = F0(n); return f ? S.lab(f) : n; };
+    const isNum = n => { const f = F0(n); return f && /^(int|double|decimal)$/.test(f.type); };
+    const lit = (champ, v) => isNum(champ) && /^-?\d+(\.\d+)?$/.test(String(v).trim()) ? String(v).trim() : qv(v);
+    const cond = (champ, vals) => `${champ} in (${vals.map(v => lit(champ, v)).join(', ')})`;
+    const condTxt = (champ, vals) => `« ${lab(champ)} » = ${vals.map(v => '« ' + v + ' »').join(' ou ')}`;
+    function simple(I) { // indicateur simple → clé de ligne, ou { err }
+      const c = I && I.calcul, f = I && I.champ;
+      if (c === 'nombre_lignes') return { key: 'n' };
+      if (AGG[c]) {
+        if (!F0(f)) return { err: `champ « ${f} » inconnu` };
+        if (!isNum(f)) return { err: `« ${lab(f)} » n'est pas un nombre : ${c} impossible` };
+        if (['code', 'coordonnee', 'nombre_en_texte'].includes(roles[f])) return { err: `« ${lab(f)} » est un ${roles[f].replace('_', ' ')} : ${c} n'a pas de sens` };
+        if (c === 'mediane') return { err: 'la médiane n\'est pas reprise dans le code Huwise exporté : utiliser la moyenne' };
+        let base = row(f) && row(f).type === 'num' ? f : 'ia:n:' + f; // un champ vu par la matrice comme oui/non ou texte reçoit sa propre ligne de nombre
+        if (!row(base)) S.rows.push({ key: base, f, lab: lab(f), sub: 'champ « ' + lab(f) + ' »', agg: 'sum', type: 'num', ia: 1 });
+        const k = mat(vk(AGG[c], base)); return k ? { key: k } : { err: `calcul « ${c} » indisponible pour « ${lab(f)} »` };
+      }
+      if (c === 'nombre_distinct') {
+        if (!F0(f)) return { err: `champ « ${f} » inconnu` };
+        const k = 'u:' + f; if (!row(k)) S.rows.push({ key: k, f, lab: lab(f), sub: 'valeurs différentes', agg: 'distinct', type: 'txt', ia: 1 });
+        return { key: k };
+      }
+      if (c === 'part_paire' || c === 'effectif_paire') {
+        const base = 'pr:' + String(I.racine || '').replace(/_+$/, ''); if (!row(base)) return { err: `famille « ${I.racine} » inconnue du Studio` };
+        const fem = /^_?(filles?|femmes?|feminin|f)$/i.test(String(I.suffixe || '_filles'));
+        const k = mat(vk(c === 'effectif_paire' ? 'sum' : fem ? 'share' : 'shareb', base)); return k ? { key: k } : { err: 'calcul de paire indisponible' };
+      }
+      if (c === 'part_lignes') {
+        const C = I.condition || {}; if (!F0(C.champ)) return { err: `champ « ${C.champ} » inconnu` };
+        const vals = (C.valeurs || []).map(String); if (!vals.length) return { err: 'condition sans valeur' };
+        const w = cond(C.champ, vals), ak = 'ia:cw:' + hash(w);
+        if (!row(ak)) S.rows.push({ ...clean(row('n')), key: ak, src: undefined, hidden: 1, ia: 1, uname: `Nombre de lignes où ${condTxt(C.champ, vals)}`, w });
+        const key = 'ia:c:' + hash(w); if (!row(key)) S.rows.push({ key, type: 'cmp', ak, bk: 'n', op: 'pct', name: `Part des lignes où ${condTxt(C.champ, vals)}`, ia: 1 });
+        return { key, verif: [[C.champ, vals]] };
+      }
+      return { err: `calcul « ${c} » inconnu` };
+    }
+    const perF = () => S.per ? (S.per.f || S.per.c) : null;
+    function nettoyer(filtre, notes) { // le Studio gère lui-même la période et le périmètre de la page
+      const foc = S.foc || [];
+      return Object.entries(filtre || {}).filter(([f, v]) => {
+        if (!F0(f) || !Array.isArray(v) || !v.length) return false;
+        if (f === perF()) { if (!v.map(String).includes(String(S.per.v))) notes.push(`période demandée : ${v.join(', ')} ; le Studio calcule sur sa période (${S.per.v}), modifiable à l'étape Périmètre`); return false; }
+        if (foc.some(x => x.f === f && !x.not && x.vals.length === v.length && v.every(y => x.vals.map(String).includes(String(y))))) return false;
+        return true;
+      });
+    }
+    function filtrer(key, filtre, notes) { // variante filtrée d'une ligne (copie, la ligne d'origine n'est pas touchée)
+      const ent = nettoyer(filtre, notes || []);
+      if (!ent.length) return { key };
+      const w = AND(...ent.map(([f, v]) => cond(f, v.map(String)))), txt = ent.map(([f, v]) => condTxt(f, v.map(String))).join(' et ');
+      const cp = k => { const r = row(k), nk = k + '~ia' + hash(w); if (!row(nk)) S.rows.push({ ...clean(r), key: nk, src: undefined, hidden: 1, ia: 1, uname: `${aggLab(r)} où ${txt}`, w: AND(r.w, w) }); return nk; };
+      const r = row(key), nk = 'ia:f:' + hash(key + w);
+      if (r.type === 'cmp') { if (!row(nk)) S.rows.push({ ...clean(r), key: nk, ak: cp(r.ak), bk: cp(r.bk), ia: 1, name: `${r.name || aggLab(r)} — ${txt}` }); }
+      else if (!row(nk)) S.rows.push({ ...clean(r), key: nk, src: undefined, ia: 1, uname: `${aggLab(r)} où ${txt}`, w: AND(r.w, w) });
+      return { key: nk, verif: ent };
+    }
+    function indicateur(I) {
+      if (I && I.calcul === 'ratio') {
+        const a = simple(I.numerateur || I.numerator), b = simple(I.denominateur || I.denominator); if (a.err || b.err) return { err: 'ratio : ' + (a.err || b.err) };
+        const key = 'ia:r:' + hash(a.key + '/' + b.key + I.pourcentage);
+        if (!row(key)) S.rows.push({ key, type: 'cmp', ak: a.key, bk: b.key, op: I.pourcentage === false ? 'rat' : 'pct', name: `${aggLab(row(a.key))} ÷ ${aggLab(row(b.key))}${I.pourcentage === false ? '' : ' (en %)'}`, ia: 1 });
+        return { key, verif: [...(a.verif || []), ...(b.verif || [])] };
+      }
+      return simple(I);
+    }
+    function axe(a) {
+      if (a === 'total') return { col: 'tot' };
+      if (a === 'periode') return S.per ? { col: S.per.c } : { err: 'le jeu n\'a pas de période reconnue par le Studio' };
+      if (a === 'paires') return S.cols.some(c => c.key === '@pairs') ? { col: '@pairs' } : { err: 'aucune famille filles / garçons dans ce jeu' };
+      if (roles[a] === 'lieu' || (F0(a) && /geo_point/.test(F0(a).type))) { const gc = S.cols.find(c => c.gpt); return gc ? { col: gc.key } : { err: 'pas de carte des lieux pour ce jeu' }; }
+      const c = S.cols.find(c => c.key === a || c.g === a || c.f === a);
+      if (!c) return { err: `« ${lab(a)} » n'est pas un axe proposé par le Studio (trop de valeurs, identifiant ou champ inconnu)` };
+      return { col: c.key, evt: roles[a] === 'date_evenement' };
+    }
+    return { indicateur, filtrer, axe, roles, lab, perF, lit };
+  }
+
+  /* ---------------- 5. Essai du plan dans la matrice : traduction, calcul, contrôles ---------------- */
+  function photo(S) { return { perV: S.per ? JSON.parse(JSON.stringify(S.per.v)) : undefined, rows: S.rows.slice(), use: new Set(S.use), sel: new Map(S.sel), foc: JSON.parse(JSON.stringify(S.foc || [])), viz: { ...(S.viz || {}) }, cache: S.cache }; }
+  function restaurer(S, p) { if (S.per && p.perV !== undefined) S.per.v = p.perV; S.rows.splice(0, S.rows.length, ...p.rows); S.use = p.use; S.sel = p.sel; S.foc = p.foc; S.viz = p.viz; S.cache = {}; }
+  const PCT = r => r && (r.type === 'cmp' && r.op === 'pct' || r.type === 'pair' && /^share/.test(r.agg) || r.agg === 'pct');
+  async function essayer(M, rep) {
+    const S = M.S, T = traducteur(M), row = M.get('row'), ok = M.get('ok'), calc = M.get('calc'), aggLab = M.get('aggLab'), chTitle = M.get('chTitle'), ctxTxt = M.get('ctxTxt'), fmt = M.get('fmt'), api = M.get('api'), VZ = M.get('VZ'), chData = M.get('chData');
+    const snap = photo(S), out = [], ecartes = [], vus = new Set();
+    if (S.cmpMode) return { prop: { chap: [], ecartes: [{ question: 'Plan de la page', raison: 'le comparateur A / B n\'utilise pas encore le plan de l\'IA : choisissez « Data story » ou « Observatoire » pour l\'utiliser' }], garde: [], perimetre: [], ctx: '', essai: photo(S) }, snap };
+    // périmètre de la page (filtre commun à tous les chapitres)
+    const per = Object.entries(rep.perimetre || {}).filter(([f, v]) => (S.F || []).some(x => x.name === f) && Array.isArray(v) && v.length);
+    const perimetre = [];
+    for (const [f, v] of per) { const vals = v.map(String), ex = await existe(api, f, vals, T.lit); if (ex.manque.length) ecartes.push({ question: 'Périmètre de la page', raison: `valeur(s) absente(s) du jeu pour « ${T.lab(f)} » : ${ex.manque.join(', ')}` }); const vv = vals.filter(x => !ex.manque.includes(x)); if (vv.length && (S.foc || []).some(x => x.f === f && !x.not && vv.every(y => x.vals.map(String).includes(y)))) continue; if (vv.length) { S.foc = S.foc || []; S.foc.push({ f, vals: vv, not: false, ia: 1 }); perimetre.push({ f, vals: vv }); } }
+    S.cache = {};
+    const periode = [];
+    if (S.per && S.per.v !== '__all' && !Array.isArray(S.per.v)) {
+      const pf = S.per.f || S.per.c;
+      if (T.roles[pf] === 'date_evenement') { periode.push(`la période choisie par le Studio (« ${S.per.lab} » ${S.per.v}) est une date d'événement, pas le millésime des données : le plan calcule sur toutes les dates`); S.per.v = '__all'; S.cache = {}; }
+      else { try { const pc = S.cols.find(x => x.key === S.per.c), Rn = pc ? await calc(row('n'), pc) : []; const n = Rn.filter(x => x.k != null && x.v != null).map(x => ({ k: x.k, v: x.v })); const cur = n.find(x => String(x.k) === String(S.per.v)), autres = n.filter(x => x !== cur).map(x => x.v).sort((a, b) => a - b), med = autres.length ? autres[Math.floor(autres.length / 2)] : null;
+        if (cur && med && autres.length >= 2 && cur.v < 0.6 * med) { const prec = n.filter(x => String(x.k) < String(S.per.v)).sort((a, b) => String(b.k).localeCompare(String(a.k)))[0];
+          if (prec) { const nv = typeof S.per.v === 'number' ? +prec.k : String(prec.k); periode.push(`la période ${S.per.v} semble incomplète (${cur.v} lignes contre ${med} en médiane) : le plan calcule sur ${nv}, modifiable à l'étape Périmètre`); S.per.v = nv; S.cache = {}; } } } catch (e) { } }
+    }
+    for (const [i, c] of (rep.chapitres || []).entries()) {
+      const q = String(c.question || 'Chapitre ' + (i + 1)).slice(0, 200);
+      const ecarte = raison => ecartes.push({ question: q, raison });
+      try {
+        let I = T.indicateur(c.indicateur); if (I.err) { ecarte(I.err); continue; }
+        const notes = []; const F = T.filtrer(I.key, c.filtre, notes); I = { key: F.key, verif: [...(I.verif || []), ...(F.verif || [])] };
+        const A = T.axe(c.axe); if (A.err) { ecarte(A.err); continue; }
+        if (A.col === '@pairs') { // la colonne « paires » se calcule sur la ligne qui regroupe toutes les paires
+          const pt = S.rows.find(x => x.type === 'pair' && x.tot && !x.src), cur = row(I.key);
+          if (!pt || !cur || cur.type !== 'pair') { ecarte('l\'axe « paires » demande une part ou un effectif de paire'); continue; }
+          const k2 = cur.agg === pt.agg ? pt.key : M.get('mat')(M.get('vk')(cur.agg, pt.key)); if (!k2) { ecarte('calcul par paire indisponible'); continue; }
+          I = { ...I, key: k2 }; notes.push('toutes les colonnes filles / garçons du jeu sont montrées, pas seulement celles de la question');
+        }
+        const r = row(I.key), col = S.cols.find(x => x.key === A.col);
+        if (!r || !col) { ecarte('ligne ou colonne introuvable après traduction'); continue; }
+        if (!ok(r, col)) { ecarte(`combinaison refusée par la matrice : « ${aggLab(r)} » par « ${col.lab} »`); continue; }
+        const k = r.key + '|' + col.key; if (vus.has(k)) { ecarte('même calcul qu\'un chapitre précédent'); continue; } vus.add(k);
+        // valeurs de filtre ou de condition : elles doivent exister dans le jeu
+        let manque = []; for (const [f, v] of (I.verif || [])) { if (f === T.perF()) continue; const ex = await existe(api, f, v.map(String), T.lit); manque = manque.concat(ex.manque.map(x => `« ${x} » (${T.lab(f)})`)); }
+        if (manque.length) { ecarte('valeur(s) absente(s) du jeu : ' + manque.join(', ')); continue; }
+        let R; try { if (col.gpt) { const d = await M.get('ptsData')(r, col); R = (d && d.pts || []).map(p => ({ k: `${p.lat}, ${p.lon}`, v: p.v })); } else R = await calc(r, col); } catch (e) { ecarte('calcul impossible : ' + e.message); continue; }
+        const vals = (R || []).filter(x => x.v != null), alertes = [...notes];
+        if (col.key === 'tot') { if (!vals.length) { ecarte('aucune valeur calculée'); continue; } }
+        else {
+          if (!vals.length) { ecarte('aucune valeur calculée'); continue; }
+          if (vals.length === 1) alertes.push('une seule valeur : le graphique n\'apporte rien');
+          else if (vals.every(x => x.v === vals[0].v)) alertes.push('toutes les valeurs sont identiques');
+        }
+        if (col.key !== 'tot') { const vide = vals.filter(x => x.k == null || /^\s*(|-|–|nd|n\/a|na|null|inconnu|non renseign[ée]e?|\(vide\))\s*$/i.test(String(x.k))); if (vide.length) alertes.push(`valeurs vides ou de remplissage parmi les catégories (${vide.map(x => '« ' + (x.k == null || x.k === '' ? 'vide' : x.k) + ' »').join(', ')}) : à filtrer ou à expliquer`); }
+        if (col.key !== 'tot' && vals.filter(x => /;/.test(String(x.k))).length >= Math.max(2, vals.length * 0.1)) alertes.push('des catégories sont des listes (« a;b ») : chaque combinaison est comptée à part, une même activité apparaît sous plusieurs libellés');
+        if (col.key === 'tot' && S.per && /ensemble de la p[ée]riode|toutes les ann[ée]es|depuis \d{4}|au total sur|cumul/i.test(q)) alertes.push(`la question vise plusieurs années, mais le chiffre est calculé sur ${S.per.v === '__all' ? 'toutes les périodes' : 'la seule période ' + S.per.v}`);
+        if (PCT(r) && vals.some(x => x.v < -0.0001 || x.v > 100.0001)) { ecarte('part hors de 0 à 100 % : le calcul compte probablement deux fois les mêmes lignes'); continue; }
+        if (r.agg === 'avg' && r.f) { const pf = (g('P').fields || []).find(x => x.name === r.f); if (pf && pf.mn === 0 && pf.mx === 1) alertes.push(`« ${T.lab(r.f)} » vaut 0 ou 1 : sa moyenne est la part des lignes renseignées qui valent 1 (${String(Math.round(vals[0] ? vals[0].v * 100 : 0))} % ici)`); }
+        if (/^(avg|median)$/.test(r.agg) && /taux|part|pourcent|ratio|_pct|moyenne/i.test((r.f || '') + ' ' + (r.lab || ''))) alertes.push('moyenne simple de taux : chaque ligne pèse autant, quelle que soit sa taille (ce n\'est pas le taux de l\'ensemble)');
+        for (const [f] of (I.verif || [])) { const pf = (g('P').fields || []).find(x => x.name === f), N = g('P').N; if (pf && N && pf.cnt != null && pf.cnt < 0.9 * N) alertes.push(`« ${T.lab(f)} » n'est renseigné que pour ${Math.round(pf.cnt / N * 100)} % des lignes : la part est calculée sur toutes les lignes, renseignées ou non`); }
+        if (T.roles[c.axe] === 'code') { const lib = (g('P').fields || []).find(x => x.name !== c.axe && T.roles[x.name] !== 'code' && x.k === (g('P').fields.find(y => y.name === c.axe) || {}).k && x.type === 'text'); alertes.push(`l'axe montre des codes${lib ? ` : « ${T.lab(lib.name)} » donnerait les noms` : ''}`); }
+        if (A.evt) alertes.push(`« ${T.lab(c.axe)} » est une date d'événement, pas le millésime des données`);
+        if (c.axe === 'periode' && S.per && T.roles[S.per.f || S.per.c] === 'date_evenement') alertes.push('la période du Studio est une date d\'événement : évolution à lire avec prudence');
+        // graphique : celui de l'agent s'il convient à ces valeurs, sinon le choix du Studio
+        let viz = null, vizNote = null;
+        if (!col.gpt) try { const d = chData(r, col, R), okv = VZ.ok(d); if (c.graphique && okv.includes(c.graphique)) viz = c.graphique; else if (c.graphique) vizNote = `graphique « ${c.graphique} » non adapté à ces valeurs : choix du Studio`; } catch (e) { }
+        const apercu = col.key === 'tot' ? fmt(r, vals[0].v) : vals.slice().sort((a, b) => b.v - a.v).slice(0, 3).map(x => `${x.k == null ? '(vide)' : x.k} : ${fmt(r, x.v)}`).join(' · ') + (vals.length > 3 ? ` · … (${vals.length} valeurs)` : '');
+        out.push({ q, k, rk: r.key, ck: col.key, viz, vizNote, alertes, pourquoi: String(c.pourquoi || '').slice(0, 300), clair: `${aggLab(r)} — ${col.key === 'tot' ? 'un seul chiffre' : /^par /i.test(col.lab) ? col.lab.toLowerCase() : 'par ' + col.lab.toLowerCase()}`, titre: chTitle(r, col), apercu });
+      } catch (e) { ecarte('erreur du Studio pendant la traduction : ' + e.message); }
+    }
+    const ctx = (() => { try { return ctxTxt(); } catch (e) { return ''; } })();
+    (rep.non_realisables || []).forEach(x => ecartes.push({ question: String(x.question || '').slice(0, 200), raison: 'jugé impossible par l\'agent : ' + String(x.raison || '').slice(0, 200), agent: 1 }));
+    const prop = { periode, chap: out, ecartes, garde: (rep.mises_en_garde || []).map(x => String(x).slice(0, 300)).slice(0, 5), perimetre, ctx, essai: photo(S) };
+    restaurer(S, snap); // l'essai ne laisse aucune trace tant que l'utilisateur n'a pas choisi
+    return { prop, snap };
+  }
+  async function existe(api, f, vals, lit) {
+    const manque = [];
+    for (const v of vals.slice(0, 12)) { try { const r = await api('/records', { select: 'count(*) as n', where: `${f} = ${lit ? lit(f, v) : qv(v)}`, limit: 1 }); if (!(r.results && r.results[0] && r.results[0].n > 0)) manque.push(v); } catch (e) { /* réseau : pas de verdict, on laisse passer */ } }
+    return { manque };
+  }
+
+  /* ---------------- 6. Appliquer ou refuser ---------------- */
+  function appliquer() {
+    const M = matrice(); if (!M || !ST.prop || ST.prop.S !== M.S) return;
+    const S = M.S, E = ST.prop.essai, renderAll = M.get('renderAll');
+    ST.snap = photo(S);
+    S.rows.splice(0, S.rows.length, ...E.rows); S.foc = JSON.parse(JSON.stringify(E.foc)); if (S.per && E.perV !== undefined) S.per.v = E.perV;
+    const garde = new Map([...S.sel].filter(([, v]) => v.by === 'u')); // les choix faits à la main sont conservés
+    const U = []; ST.prop.chap.forEach(c => { garde.set(c.k, { by: 's', ia: 1, why: 'Proposé par l\'IA : ' + (c.pourquoi || c.q) }); if (!U.includes(c.rk)) U.push(c.rk); if (c.viz) (S.viz = S.viz || {})[c.k] = c.viz; });
+    [...garde.keys()].forEach(k => { const rk = k.slice(0, k.lastIndexOf('|')); if (!U.includes(rk)) U.push(rk); });
+    S.sel = garde; S.use = new Set(U); S.cache = {};
+    try { renderAll(); } catch (e) { }
+    ST.applied = true; window.StudioIA.log({ agent: AGENT, statut: 'plan appliqué', detail: `${ST.prop.chap.length} chapitre(s) ; ${ST.prop.ecartes.length} écarté(s)` }); dessiner();
+  }
+  function annuler() {
+    const M = matrice(); if (M && ST.snap) { restaurer(M.S, ST.snap); try { M.get('renderAll')(); } catch (e) { } }
+    ST.applied = false; window.StudioIA.log({ agent: AGENT, statut: 'plan du Studio conservé' }); dessiner();
+  }
+
+  /* ---------------- 7. Panneau « Plan proposé par l'IA » ---------------- */
+  const CSS = `.sip{position:fixed;top:72px;right:16px;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 150px);overflow:auto;z-index:2147482990;background:#fff;color:#1a1d3a;border-radius:16px;box-shadow:0 16px 48px rgba(10,13,44,.28);font:13.5px/1.45 system-ui,sans-serif;padding:16px 18px;display:none}
+.sip.on{display:block}.sip h3{margin:0 0 2px;font-size:16px}.sip .m{color:#5a5f86;font-size:12px}.sip ol{margin:10px 0 0;padding:0;list-style:none;counter-reset:c}.sip li{border:1px solid #e4e6f2;border-radius:12px;padding:9px 11px;margin:0 0 8px}
+.sip li b{display:block}.sip .c{font-size:12px;color:#38407a;background:#f2f3fb;border-radius:8px;padding:5px 8px;margin:5px 0}.sip .v{font-weight:700;color:#1a1d3a;font-size:12.5px}.sip .w{color:#9a5b00;font-size:12px}.sip .x{border-color:#f0d6d6;background:#fffafa}
+.sip .bt{display:flex;gap:8px;margin-top:12px;position:sticky;bottom:-16px;background:#fff;padding:10px 0 4px}.sip button{font:600 13px system-ui,sans-serif;border-radius:10px;padding:9px 12px;cursor:pointer;border:1px solid #d6d9ea;background:#fff;color:#1a1d3a}.sip button.p{background:#3355ff;border-color:#3355ff;color:#fff}
+.sip .cl{position:absolute;top:10px;right:12px;border:0;background:none;font-size:18px;padding:2px 6px}.sip details{margin-top:8px}.sip summary{cursor:pointer;font-weight:600}.sip .ok{color:#127a4c;font-weight:600}
+.sip-tab{position:fixed;top:72px;right:16px;z-index:2147482990;border:0;border-radius:999px;background:#3355ff;color:#fff;font:600 13px system-ui,sans-serif;padding:8px 14px;box-shadow:0 6px 20px rgba(10,13,44,.25);cursor:pointer;display:none}.sip-tab.on{display:block}
+@media (prefers-reduced-motion:no-preference){.sip .att i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3355ff;margin-right:6px;animation:sipb 1s infinite}}@keyframes sipb{50%{opacity:.2}}`;
+  function monter() {
+    if ($('#sip')) return;
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const d = document.createElement('div'); d.id = 'sip'; d.className = 'sip'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Plan proposé par l\'IA'); document.body.appendChild(d);
+    const t = document.createElement('button'); t.id = 'sip-tab'; t.className = 'sip-tab'; t.textContent = 'Plan de l\'IA'; document.body.appendChild(t);
+    t.addEventListener('click', () => { ST.hidden = false; dessiner(); });
+    d.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'ok') appliquer(); if (b.dataset.a === 'non') { if (ST.applied) annuler(); ST.hidden = true; dessiner(); }
+      if (b.dataset.a === 'ferme') { ST.hidden = true; dessiner(); } if (b.dataset.a === 'annule') annuler(); });
+  }
+  function dessiner() {
+    monter(); const d = $('#sip'), t = $('#sip-tab'), M = matrice();
+    const visible = !!(M && ST.key && ST.status);
+    d.classList.toggle('on', visible && !ST.hidden); t.classList.toggle('on', visible && ST.hidden);
+    if (!visible || ST.hidden) return;
+    const s = Math.round((ST.ms || Date.now() - ST.t0) / 1000);
+    let h = `<button class="cl" data-a="ferme" aria-label="Réduire">×</button><h3>Plan proposé par l'IA</h3>`;
+    if (ST.status === 'attente' || ST.status === 'recu' && !ST.prop) h += `<p class="att"><i></i>${ST.status === 'attente' ? 'L\'agent prépare des chapitres' : 'Le Studio calcule et contrôle chaque chapitre'}… ${s} s</p><p class="m">Vous pouvez continuer avec le plan du Studio : la proposition s'affichera ici.</p>`;
+    else if (ST.status === 'erreur') h += `<p class="w">L'IA n'a pas pu proposer de plan : ${esc(ST.err)}</p><p class="m">Le plan du Studio reste en place ; tout fonctionne sans l'IA.</p><div class="bt"><button data-a="ferme">Fermer</button></div>`;
+    else if (ST.prop) {
+      const P = ST.prop;
+      h += `<p class="m">${P.chap.length} chapitre(s) calculés et contrôlés par le Studio · ${P.ecartes.length} écarté(s) · réponse en ${s} s</p>${P.ctx ? `<p class="c">Calculé sur : ${esc(P.ctx)}</p>` : ''}`;
+      (P.periode || []).forEach(x => { h += `<p class="w">⚠ ${esc(x)}</p>`; });
+      if (P.perimetre.length) h += `<p class="c">Périmètre de la page : ${P.perimetre.map(x => `« ${esc(x.f)} » = ${x.vals.map(esc).join(', ')}`).join(' ; ')}</p>`;
+      h += '<ol>' + P.chap.map((c, i) => `<li><b>${i + 1}. ${esc(c.q)}</b><div class="c">Calcul du Studio : ${esc(c.clair)}</div><div class="v">${esc(c.apercu)}</div>${c.pourquoi ? `<div class="m">Pourquoi : ${esc(c.pourquoi)}</div>` : ''}${[...c.alertes, ...(c.vizNote ? [c.vizNote] : [])].map(a => `<div class="w">⚠ ${esc(a)}</div>`).join('')}</li>`).join('') + '</ol>';
+      if (P.ecartes.length) h += `<details ${P.chap.length ? '' : 'open'}><summary>Chapitres écartés (${P.ecartes.length})</summary><ol>${P.ecartes.map(x => `<li class="x"><b>${esc(x.question)}</b><div class="w">${esc(x.raison)}</div></li>`).join('')}</ol></details>`;
+      if (P.garde.length) h += `<details><summary>Mises en garde de l'agent (${P.garde.length})</summary><ul>${P.garde.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
+      h += ST.applied ? `<p class="ok">Plan appliqué à la matrice. Vous pouvez l'ajuster dans les étapes, comme d'habitude.</p><div class="bt"><button data-a="annule">Revenir au plan du Studio</button><button data-a="ferme">Réduire</button></div>`
+        : P.chap.length ? `<div class="bt"><button class="p" data-a="ok">Utiliser ce plan</button><button data-a="non">Garder le plan du Studio</button></div>` : `<p class="m">Aucun chapitre n'a passé les contrôles : le plan du Studio reste en place.</p><div class="bt"><button data-a="ferme">Fermer</button></div>`;
+    }
+    d.innerHTML = h;
+  }
+
+  /* ---------------- 8. Boucle : lancer l'appel, préparer la proposition quand la matrice est prête ---------------- */
+  let busy = false;
+  async function tick() {
+    if (busy) return; busy = true;
+    try {
+      const SIA = window.StudioIA; if (!SIA || !SIA.isLive || !SIA.isLive()) { const d = $('#sip'); if (d) { d.classList.remove('on'); $('#sip-tab').classList.remove('on'); } return; }
+      if ($('#typm.open') || matrice()) lancer();
+      const M = matrice();
+      if (M && ST.status === 'recu' && (!ST.prop || ST.prop.S !== M.S) && ST.frame !== M.S) { ST.frame = M.S; ST.prop = null; ST.applied = false; dessiner(); const { prop } = await essayer(M, ST.rep); prop.S = M.S; ST.prop = prop; window.StudioIA.log({ agent: AGENT, statut: 'plan contrôlé', detail: `${prop.chap.length} gardé(s), ${prop.ecartes.length} écarté(s)` }); }
+      dessiner();
+    } catch (e) { console.warn('[Studio IA · plan]', e); } finally { busy = false; }
+  }
+  function demarrer() { setInterval(tick, 900); }
+  if (document.readyState === 'complete') demarrer(); else window.addEventListener('load', demarrer);
+  if (window.StudioIA) window.StudioIA.plan = { etat: () => ({ ...ST, rep: ST.rep, prop: ST.prop && { ...ST.prop, essai: undefined, S: undefined } }), appliquer, annuler, _test: { checkForme, essayer, matrice, traducteur } };
 })();
 
 </script>
