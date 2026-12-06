@@ -12517,9 +12517,16 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
         // graphique : celui de l'agent s'il convient à ces valeurs, sinon le choix du Studio
         let viz = null, vizNote = null;
         if (!col.gpt) try { const d = chData(r, col, R), okv = VZ.ok(d); if (c.graphique && okv.includes(c.graphique)) viz = c.graphique; else if (c.graphique) vizNote = `graphique « ${c.graphique} » non adapté à ces valeurs : choix du Studio`; } catch (e) { }
-        const apercu = col.key === 'tot' ? fmt(r, vals[0].v) : vals.slice().sort((a, b) => b.v - a.v).slice(0, 3).map(x => `${x.k == null ? '(vide)' : x.k} : ${fmt(r, x.v)}`).join(' · ') + (vals.length > 3 ? ` · … (${vals.length} valeurs)` : '');
-        out.push({ q, k, rk: r.key, ck: col.key, viz, vizNote, alertes, pourquoi: String(c.pourquoi || '').slice(0, 300), clair: `${aggLab(r)} — ${col.key === 'tot' ? 'un seul chiffre' : /^par /i.test(col.lab) ? col.lab.toLowerCase() : 'par ' + col.lab.toLowerCase()}`, titre: chTitle(r, col), apercu });
+        const apercu = col.gpt ? `carte : ${vals.length} emplacements` : col.key === 'tot' ? fmt(r, vals[0].v) : vals.slice().sort((a, b) => b.v - a.v).slice(0, 3).map(x => `${x.k == null ? '(vide)' : x.k} : ${fmt(r, x.v)}`).join(' · ') + (vals.length > 3 ? ` · … (${vals.length} valeurs)` : '');
+        out.push({ q, k, rk: r.key, ck: col.key, viz, vizNote, alertes, pourquoi: String(c.pourquoi || '').slice(0, 300), clair: `${aggLab(r)} — ${col.key === 'tot' ? 'un seul chiffre' : /^(par|sur) /i.test(col.lab) ? col.lab.toLowerCase() : 'par ' + col.lab.toLowerCase()}`, titre: chTitle(r, col), apercu, origine: 'ia', ch: (() => { try { return col.gpt ? null : JSON.parse(JSON.stringify(chData(r, col, R))); } catch (e) { return null; } })() });
       } catch (e) { ecarte('erreur du Studio pendant la traduction : ' + e.message); }
+    }
+    for (const [k, v] of snap.sel) { // la sélection par défaut de la matrice reste disponible, décochée
+      if (v.by !== 's' || v.ia || vus.has(k) || out.length >= 14) continue;
+      const i = k.lastIndexOf('|'), r = row(k.slice(0, i)), col = S.cols.find(x => x.key === k.slice(i + 1)); if (!r || !col || col.gpt) continue;
+      try { const R = (await calc(r, col) || []), vals = R.filter(x => x.v != null); if (!vals.length || col.key !== 'tot' && vals.length < 2) continue; vus.add(k);
+        out.push({ q: chTitle(r, col), k, rk: r.key, ck: col.key, viz: (S.viz || {})[k] || null, vizNote: null, alertes: [], pourquoi: v.why ? String(v.why).slice(0, 200) : '', clair: `${aggLab(r)} — ${col.key === 'tot' ? 'un seul chiffre' : /^par /i.test(col.lab) ? col.lab.toLowerCase() : 'par ' + col.lab.toLowerCase()}`, titre: chTitle(r, col),
+          apercu: col.key === 'tot' ? fmt(r, vals[0].v) : vals.slice().sort((a, b) => b.v - a.v).slice(0, 3).map(x => `${x.k == null ? '(vide)' : x.k} : ${fmt(r, x.v)}`).join(' · '), origine: 'studio', off: true, ch: (() => { try { return JSON.parse(JSON.stringify(chData(r, col, R))); } catch (e) { return null; } })() }); } catch (e) { }
     }
     const ctx = (() => { try { return ctxTxt(); } catch (e) { return ''; } })();
     (rep.non_realisables || []).forEach(x => ecartes.push({ question: String(x.question || '').slice(0, 200), raison: 'jugé impossible par l\'agent : ' + String(x.raison || '').slice(0, 200), agent: 1 }));
@@ -12547,7 +12554,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     ST.snap = photo(S);
     S.rows.splice(0, S.rows.length, ...E.rows); S.foc = JSON.parse(JSON.stringify(E.foc)); if (S.per && E.perV !== undefined) S.per.v = E.perV;
     const garde = new Map([...S.sel].filter(([, v]) => v.by === 'u')); // les choix faits à la main sont conservés
-    const U = []; ST.prop.chap.filter(c => !c.libre).forEach(c => { garde.set(c.k, { by: 's', ia: 1, why: 'Proposé par l\'IA : ' + (c.pourquoi || c.q) }); if (!U.includes(c.rk)) U.push(c.rk); if (c.viz) (S.viz = S.viz || {})[c.k] = c.viz; });
+    const U = []; ST.prop.chap.filter(c => !c.libre && !(c.off && (ST.sansOff || !parcours()))).forEach(c => { garde.set(c.k, { by: 's', ia: 1, why: 'Proposé par l\'IA : ' + (c.pourquoi || c.q) }); if (!U.includes(c.rk)) U.push(c.rk); if (c.viz) (S.viz = S.viz || {})[c.k] = c.viz; });
     [...garde.keys()].forEach(k => { const rk = k.slice(0, k.lastIndexOf('|')); if (!U.includes(rk)) U.push(rk); });
     S.sel = garde; S.use = new Set(U); S.cache = {};
     try { renderAll(); } catch (e) { }
@@ -12581,8 +12588,9 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
   const cadre = () => !!document.querySelector('#typm.open iframe.mx-frame, #typm.open iframe.obs-frame');
   // Parcours IA : tant que l'utilisateur n'a pas choisi d'ajuster ou de continuer sans l'IA, le plan occupe tout l'écran
   const plein = () => { const SIA = window.StudioIA; return !!(SIA && SIA.isLive && SIA.isLive() && ST.key && !ST.manuel && !ST.reouvert && !ST.applied && $('#typm.open') && cadre()); };
+  const parcours = () => !!(window.StudioIA && window.StudioIA.parcours && window.StudioIA.parcours.actif);
   function dessiner() {
-    monter(); const d = $('#sip'), t = $('#sip-tab'), M = matrice();
+    monter(); if (parcours()) { $('#sip').classList.remove('on', 'plein'); $('#sip-tab').classList.remove('on'); return; } const d = $('#sip'), t = $('#sip-tab'), M = matrice();
     const cf = conflitCmp(M); if (cf && cf !== ST.cf) { ST.cf = cf; ST.hidden = false; } if (!cf) ST.cf = null;
     const PL = plein(); d.classList.toggle('plein', PL || (AUTO.on && d.classList.contains('plein')));
     if (AUTO.on || AUTO.fin || AUTO.err) return dessinerAuto();
@@ -12626,7 +12634,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
   const AUTO = { on: false, stop: false, etapes: [], fin: null, err: null, t0: 0 };
   const attendre = ms => new Promise(r => setTimeout(r, ms));
   const vis = el => !!(el && el.offsetParent !== null && !el.disabled);
-  async function court() {
+  async function court(opts) { opts = opts || {};
     if (AUTO.on) return; if (!ST.applied) appliquer(); if (!ST.applied) return;
     Object.assign(AUTO, { on: true, stop: false, etapes: [], fin: null, err: null, t0: Date.now() });
     const note = t => { AUTO.etapes.push(t); dessinerAuto(); };
@@ -12653,9 +12661,9 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
       // 2. génération de la page (data story, comparateur) ou de l'observatoire
       for (let i = 0; i < 120 && !AUTO.stop; i++) {
         const g = $('#typ-b [data-mxgen]'), o = $('#typ-b [data-obsgen]');
-        if (vis(g)) { note('Génération de la page'); g.click(); break; }
+        if (vis(g)) { note('Génération de la page'); if (opts.dir) { try { new Function('v', 'TDIR = v')(opts.dir); } catch (e) { } } g.click(); break; }
         if (vis(o)) { note('Plan de l\'observatoire'); o.click(); await attendre(1200);
-          for (let j = 0; j < 60; j++) { const B = [...document.querySelectorAll('#typ-b [data-obs]')]; if (B.length) { const rec = B.find(b => b.closest('.ab-g, div') && /recommand|proposé|construit/i.test((b.closest('div') || {}).textContent || '')) || B[0]; note('Modèle d\'observatoire'); rec.click(); break; } await attendre(500); }
+          for (let j = 0; j < 60; j++) { const B = [...document.querySelectorAll('#typ-b [data-obs]')]; if (B.length) { const rec = B.find(b => b.closest('.ab-g, div') && /recommand|proposé|construit/i.test((b.closest('div') || {}).textContent || '')) || B[0]; note('Modèle d\'observatoire'); (opts.obs && B.find(b => b.dataset.obs === opts.obs) || rec).click(); break; } await attendre(500); }
           break; }
         await attendre(500);
       }
@@ -12673,7 +12681,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     const mo = g('mxOpen'); if (typeof mo === 'function' && D.mx) mo(D.type === 'cmp' ? 'cmp' : 'story', D.mx.prof);
   }
   function dessinerAuto() {
-    monter(); const d = $('#sip'), t = $('#sip-tab');
+    monter(); if (parcours()) { $('#sip').classList.remove('on', 'plein'); $('#sip-tab').classList.remove('on'); return; } const d = $('#sip'), t = $('#sip-tab');
     if (!AUTO.on && !AUTO.fin && !AUTO.err) { d.classList.remove('on'); return dessiner(); }
     d.classList.add('on'); t.classList.remove('on');
     const s = Math.round((Date.now() - AUTO.t0) / 1000);
@@ -12690,10 +12698,10 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
   /* ---------------- 7 ter. Requêtes libres : ajoutées à la page générée à partir du plan ---------------- */
   function ajouterLibres() {
     const D = g('DOC'); if (!D || !ST.applied || !ST.prop || D === ST.libresDoc) return;
-    const L = ST.prop.chap.filter(c => c.libre); if (!L.length || !['story', 'cmp'].includes(D.type) || !(D.blocks || []).length || D.blocks.some(b => b.kind === 'iaq')) return;
+    const L = ST.prop.chap.filter(c => c.libre && (parcours() || !c.off)); if (!L.length || !['story', 'cmp'].includes(D.type) || !(D.blocks || []).length || D.blocks.some(b => b.kind === 'iaq')) return;
     const RQ = window.StudioIA.requete; if (!RQ) return; RQ.installer();
     const im = D.blocks.map(b => b.kind).lastIndexOf('mx'); let pos = im >= 0 ? im + 1 : D.blocks.length;
-    L.forEach(c => { D.blocks.splice(pos++, 0, RQ.bloc(c.libre)); });
+    L.forEach(c => { const b = RQ.bloc(c.libre); b._iak = c.k; D.blocks.splice(pos++, 0, b); });
     ST.libresDoc = D; const R = g('render'); if (typeof R === 'function') R();
     window.StudioIA.log({ agent: AGENT, statut: 'requêtes libres ajoutées à la page', detail: String(L.length) });
   }
@@ -12708,7 +12716,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
       if ($('#typm.open') || matrice()) lancer();
       const M = matrice();
       if (M && ST.applied && ST.prop && ST.prop.S !== M.S && ST.frame !== M.S) { ST.frame = M.S; ST.reouvert = true; ST.hidden = false; } // matrice rouverte depuis la page : le plan y est déjà
-      else if (M && ST.status === 'recu' && !ST.reouvert && (!ST.prop || ST.prop.S !== M.S) && ST.frame !== M.S) { ST.frame = M.S; ST.prop = null; ST.applied = false; dessiner(); const { prop } = await essayer(M, ST.rep); prop.S = M.S; ST.prop = prop; window.StudioIA.log({ agent: AGENT, statut: 'plan contrôlé', detail: `${prop.chap.length} gardé(s), ${prop.ecartes.length} écarté(s)` }); }
+      else if (M && ST.status === 'recu' && !ST.reouvert && (!ST.prop || ST.prop.S !== M.S) && ST.frame !== M.S) { ST.frame = M.S; ST.prop = null; ST.applied = false; dessiner(); let tt; const { prop } = await Promise.race([essayer(M, ST.rep), new Promise((_, rej) => { tt = setInterval(() => { if (!M.f.isConnected) rej(new Error('matrice remplacée pendant le calcul du plan')); }, 400); })]).finally(() => clearInterval(tt)); /* une matrice fermée (changement de type) ne bloque pas la boucle */ prop.S = M.S; ST.prop = prop; window.StudioIA.log({ agent: AGENT, statut: 'plan contrôlé', detail: `${prop.chap.length} gardé(s), ${prop.ecartes.length} écarté(s)` }); }
       if (!$('#typm.open')) ajouterLibres();
       if (AUTO.on) dessinerAuto(); else dessiner();
     } catch (e) { console.warn('[Studio IA · plan]', e); } finally { busy = false; }
@@ -12719,13 +12727,515 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     let n = $('#ia-hint'); const f = $('#form');
     if (!n && f) { n = document.createElement('p'); n.id = 'ia-hint'; n.className = 'cathint'; n.style.marginTop = '6px'; f.insertAdjacentElement('afterend', n);
       n.addEventListener('click', e => { if (e.target.closest('[data-ia]')) { e.preventDefault(); const p = $('#sia-pill'); if (p) p.click(); } }); }
-    if (!n) return; const txt = on ? `IA reliée${SIA.mode === 'rec' ? ' (réponses enregistrées)' : ''} : après le choix du type de page, l'IA propose un plan que vous validez. <a href="#" data-ia>Réglages de l\'IA</a>`
+    if (!n) return; const txt = on ? `IA reliée${SIA.mode === 'rec' ? ' (réponses enregistrées)' : ''} : vous choisissez la page et son modèle, l'IA propose le plan, vous le validez puis l'ajustez. <a href="#" data-ia>Réglages de l\'IA</a>`
       : 'Sans IA : vous composez la page étape par étape. <a href="#" data-ia>Relier l\'IA</a>';
     if (n.dataset.t !== txt) { n.dataset.t = txt; n.innerHTML = txt; }
   }
   function demarrer() { setInterval(tick, 900); }
   if (document.readyState === 'complete') demarrer(); else window.addEventListener('load', demarrer);
-  if (window.StudioIA) window.StudioIA.plan = { etat: () => ({ ...ST, rep: ST.rep, prop: ST.prop && { ...ST.prop, essai: undefined, S: undefined } }), appliquer, annuler, court, auto: () => ({ on: AUTO.on, etapes: AUTO.etapes.slice(), fin: AUTO.fin, err: AUTO.err }), _test: { checkForme, essayer, matrice, traducteur, conflitCmp } };
+  if (window.StudioIA) window.StudioIA.plan = { st: ST, matrice, conflitCmp, clore: () => { AUTO.fin = null; AUTO.err = null; ST.hidden = true; dessiner(); }, etat: () => ({ ...ST, rep: ST.rep, prop: ST.prop && { ...ST.prop, essai: undefined, S: undefined } }), appliquer, annuler, court, auto: () => ({ on: AUTO.on, etapes: AUTO.etapes.slice(), fin: AUTO.fin, err: AUTO.err }), _test: { checkForme, essayer, matrice, traducteur, conflitCmp } };
+})();
+
+/* =====================================================================
+   Studio dataviz Huwise · parcours IA (6 décembre 2026)
+   Quand l'IA est reliée, « Générer avec l'IA » mène à un parcours à part :
+     1 Accueil · 2 Votre page (type + modèle) · 3 Valider le plan · 4 Ajuster · 5 Générer (page éditable du Studio)
+   Sans IA, rien ne change : ce module ne s'active que si StudioIA.isLive() au clic sur « Générer ».
+   Les calculs restent ceux du Studio : la matrice tourne, invisible, et compose la page ; l'IA propose, le Studio contrôle.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const g = n => { try { return new Function(`return typeof ${n} === 'undefined' ? undefined : ${n}`)(); } catch (e) { return undefined; } };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const attendre = ms => new Promise(r => setTimeout(r, ms));
+  const SIA = () => window.StudioIA || {};
+  const PL = () => (SIA().plan || {});
+  const ST = () => PL().st || {};
+  const PA = { actif: false, etape: 1, max: 1, type: 'story', dir: null, obs: 'A', intent: '', compose: false, genere: false, sel: null, tab: 0, prev: null, rs: null, prop: null };
+  if (window.StudioIA) window.StudioIA.parcours = PA;
+  const STEPS = ['Accueil', 'Votre page', 'Valider le plan', 'Ajuster', 'Générer'];
+
+  /* ---------------- 0. Entrée : le bouton « Générer avec l'IA » ---------------- */
+  document.addEventListener('click', e => {
+    if (!e.target.closest || !e.target.closest('#go')) return;
+    const live = SIA().isLive && SIA().isLive();
+    PA.actif = !!live && !PA.desactive; if (!PA.actif) return;
+    Object.assign(PA, { etape: 1, max: 1, type: 'story', dir: null, obs: 'A', compose: false, genere: false, sel: null, tab: 0, prev: null, rs: null, intent: (($('#intent') || {}).value || '').trim() });
+  }, true);
+  // Après la lecture du jeu, le Studio ouvre d'habitude « Ce que le Studio a compris » : en mode IA, c'est l'agent qui interprète l'intention
+  function brancher() {
+    const AP = window.afterProfile; if (typeof AP !== 'function' || AP._iap) return !!AP;
+    const f = async function () { if (!PA.actif) return AP.apply(this, arguments); return demarrer(); }; f._iap = 1; window.afterProfile = f; return true;
+  }
+  async function demarrer() {
+    try { await g('detectTotals')(); } catch (e) { }
+    try { new Function('t', 'DOC.intent = t; DOC.scope = null; DOC.inds = null; DOC.heroInd = null; REF = null;')(PA.intent); } catch (e) { }
+    let rec = 'story'; try { const pi = g('parseIntent'); if (PA.intent && pi) rec = pi(PA.intent).type; } catch (e) { }
+    if (!['story', 'cmp', 'obs'].includes(rec)) rec = 'story'; if (!typeOK(rec)) rec = 'story';
+    PA.rec = rec; PA.type = rec; PA.dir = modeles(rec)[0] && modeles(rec)[0].k;
+    monter(); document.body.classList.add('iap'); aller(1); ouvrir(rec);
+  }
+  const typeOK = k => { try { return g('typeOK')(k); } catch (e) { return true; } };
+  function ouvrir(k) { // la matrice du type choisi, invisible : l'agent et le Studio y préparent le plan
+    const S0 = ST(); S0.sansOff = k === 'obs';
+    try { g('typeAsk')(k); } catch (e) { console.warn('[parcours IA]', e); }
+  }
+
+  /* ---------------- 1. Interface commune ---------------- */
+  const CSS = `
+body.iap #typm{opacity:0!important;pointer-events:none!important}body.iap #sip,body.iap #sip-tab{display:none!important}
+body.iap #sia-pill{display:none!important}#iap .ia{border:0;color:#fff;cursor:pointer}body.iap-adj #sia-pill{display:none!important}body.iap-adj #tool,body.iap-adj .mock-badge{display:none!important}
+#iap{position:fixed;inset:0;z-index:2147482990;background:#eef0f8;color:#0b0b12;font:15px/1.5 'Figtree',system-ui,sans-serif;overflow:auto;display:none}
+body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inherit;cursor:pointer}
+#iap .top{background:linear-gradient(100deg,#0c1050 0%,#1b2397 55%,#3355ff 100%);color:#fff;position:sticky;top:0;z-index:5}
+#iap .top .in{max-width:1320px;margin:0 auto;display:flex;align-items:center;gap:22px;padding:12px 28px}
+#iap .wm{font-weight:900;font-size:20px;letter-spacing:-.02em;white-space:nowrap}#iap .wm small{font:700 10.5px 'Figtree';letter-spacing:.14em;border:1px solid rgba(255,255,255,.4);border-radius:99px;padding:3px 9px;margin-left:8px;vertical-align:3px}
+#iap .steps{display:flex;gap:6px;margin:0 auto}#iap .st{display:flex;align-items:center;gap:9px;padding:7px 14px 7px 7px;border-radius:99px;font-weight:700;color:rgba(255,255,255,.6);border:0;background:none}
+#iap .st i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;border:2px solid rgba(255,255,255,.35)}
+#iap .st.done{color:#fff}#iap .st.done i{background:#ffff64;color:#0b0b12;border-color:#ffff64}#iap .st.on{background:rgba(255,255,255,.14);color:#ffff64}#iap .st.on i{background:#fff;color:#0b0b12;border-color:#fff}
+#iap .ia{display:flex;align-items:center;gap:8px;font:700 12.5px 'Figtree';background:rgba(255,255,255,.12);border-radius:99px;padding:7px 12px;white-space:nowrap}#iap .ia b{width:8px;height:8px;border-radius:50%;background:#3ddc97}
+#iap main{max-width:1320px;margin:0 auto;padding:24px 28px 120px}
+#iap .intent{display:flex;gap:16px;align-items:center;background:#0b0b12;color:#fff;border-radius:20px;padding:16px 22px;margin-bottom:22px}
+#iap .intent .q{font-weight:800;font-size:18px;color:#ffff64}#iap .intent .m{color:#aab0d6;font-size:13px}#iap .intent .ds{margin-left:auto;text-align:right;font-size:13px;color:#cfd3f1}#iap .intent .ds b{display:block;color:#fff;font-size:15px}
+#iap h2{font-size:30px;letter-spacing:-.02em;font-weight:900;margin:0}#iap h2 + p{color:#5b6080;margin:4px 0 18px}
+#iap .types{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:12px}
+#iap .ty{position:relative;text-align:left;background:#fff;border:2px solid transparent;border-radius:22px;padding:18px;display:grid;grid-template-columns:96px 1fr;gap:16px;align-items:center;transition:.2s;box-shadow:0 1px 0 #e3e6f3;color:inherit}
+#iap .ty:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(29,43,216,.12)}#iap .ty.on{border-color:#3355ff;background:linear-gradient(180deg,#fff,#f3f5ff)}#iap .ty[disabled]{opacity:.45;cursor:not-allowed}
+#iap .ty b{font-size:18px;display:block}#iap .ty span{color:#5b6080;font-size:13.5px}#iap .ty .rec{position:absolute;top:-10px;right:16px;background:#ffff64;font:800 11.5px 'Figtree';padding:3px 10px;border-radius:99px;color:#0b0b12}
+#iap .mini0{height:72px;border-radius:12px;background:#f4f5fd;position:relative;overflow:hidden}#iap .mini0 i{position:absolute;border-radius:4px;background:#c9cff6}#iap .ty.on .mini0 i{background:#3355ff}#iap .ty.on .mini0 i:nth-child(2n){background:#8b3dff}
+#iap .vide{color:#5b6080;font-size:13.5px;margin:2px 0 22px}#iap .vide a{color:#3355ff;font-weight:700}
+#iap .note{display:flex;gap:10px;align-items:center;background:#fffbd6;border-radius:14px;padding:10px 14px;font-size:13.5px;margin:0 0 18px}
+#iap .lab{font:700 11px 'Figtree';letter-spacing:.12em;text-transform:uppercase;color:#5b6080;margin-bottom:8px}
+#iap .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+#iap .mo{position:relative;background:#fff;border-radius:20px;border:2px solid transparent;overflow:hidden;text-align:left;padding:0;transition:.2s;box-shadow:0 1px 0 #e3e6f3;color:inherit}
+#iap .mo:hover{transform:translateY(-3px);box-shadow:0 16px 36px rgba(11,11,18,.12)}#iap .mo.on{border-color:#3355ff;box-shadow:0 0 0 5px rgba(51,85,255,.15)}
+#iap .mo .th{height:170px;overflow:hidden;display:flex;align-items:flex-start;justify-content:center;background:#f6f7fc;pointer-events:none}#iap .mo .th>*{width:100%}
+#iap .mo .bd{padding:12px 16px 16px}#iap .mo .bd b{font-size:16px}#iap .mo .bd p{color:#5b6080;font-size:13px;margin:2px 0 8px}
+#iap .chip0{display:inline-block;font:700 12px 'Figtree';background:#f4f5fd;color:#1d2bd8;border-radius:99px;padding:3px 10px}
+#iap .mo .ok{position:absolute;top:12px;right:12px;width:28px;height:28px;border-radius:50%;background:#3355ff;color:#fff;display:none;place-items:center;font-weight:900;z-index:2}#iap .mo.on .ok{display:grid}
+#iap .iapbar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-top:1px solid #e3e6f3;z-index:6}
+#iap .iapbar .in{max-width:1320px;margin:0 auto;padding:12px 28px;display:flex;align-items:center;gap:14px}#iap .iapbar .sum{font-size:14px;color:#5b6080}#iap .iapbar .sum b{color:#0b0b12}
+#iap .cta{margin-left:auto;background:#ffff64;border:0;border-radius:99px;padding:14px 26px;font-weight:900;font-size:16px;box-shadow:0 6px 0 #d6d630;color:#0b0b12}#iap .cta[disabled]{opacity:.5;cursor:wait}
+#iap .ghost{background:#fff;border:1.5px solid #e3e6f3;border-radius:99px;padding:11px 18px;font-weight:700;color:#0b0b12}
+#iap .grid2{display:grid;grid-template-columns:1fr 330px;gap:22px;align-items:start}
+#iap .ctx{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}#iap .ctx span{background:#fff;border:1px solid #e3e6f3;border-radius:99px;padding:6px 12px;font-size:13.5px}#iap .ctx select{font:700 13.5px 'Figtree';border:0;background:none;color:#1d2bd8}
+#iap .att{background:#fff;border-radius:20px;padding:6px 18px;margin-bottom:22px;border:1px solid #e3e6f3}
+#iap .att summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 0;font-weight:800;cursor:pointer}#iap .att summary::-webkit-details-marker{display:none}
+#iap .n{font:800 12px 'Figtree';border-radius:99px;padding:2px 9px}#iap .n.g{background:#dff5e9;color:#127a4c}#iap .n.q{background:#e8eaff;color:#1d2bd8}#iap .n.w{background:#fff1dc;color:#8a5200}
+#iap .att .rp{margin-left:auto;color:#5b6080;font-weight:600;font-size:13px}
+#iap .ar{display:grid;grid-template-columns:22px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #e3e6f3;font-size:14px}
+#iap .ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:900}#iap .ic.g{background:#dff5e9;color:#127a4c}#iap .ic.q{background:#e8eaff;color:#1d2bd8}#iap .ic.w{background:#fff1dc;color:#8a5200}
+#iap .lst{display:flex;flex-direction:column;gap:12px}
+#iap .ch{background:#fff;border-radius:20px;border:1.5px solid #e3e6f3;display:grid;grid-template-columns:34px 1fr 230px;gap:14px;padding:16px 18px;align-items:center;transition:.25s}
+#iap .ch.off{opacity:.6;background:#fafbff}
+#iap .hd{display:flex;flex-direction:column;align-items:center;gap:6px}#iap .hd button{border:0;background:none;color:#9aa0c3;font-size:14px;line-height:1;padding:2px}#iap .hd button:hover{color:#3355ff}
+#iap .cb{width:26px;height:26px;border-radius:8px;border:2px solid #c6cbe8!important;display:grid;place-items:center;background:#fff!important;color:#fff!important;font-weight:900;font-size:14px!important}#iap .ch:not(.off) .cb{background:#3355ff!important;border-color:#3355ff!important}
+#iap .ch .no{font:800 12px 'Figtree';color:#3355ff;letter-spacing:.06em}#iap .ch h3{font-size:17px;line-height:1.3;margin:2px 0 4px}
+#iap .ch .how{font-size:13px;color:#5b6080}
+#iap .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#iap .tg{font:700 11.5px 'Figtree';border-radius:99px;padding:3px 9px}#iap .tg.ia{background:linear-gradient(90deg,#3355ff,#8b3dff);color:#fff}#iap .tg.st{background:#f4f5fd;color:#1d2bd8}#iap .tg.w{background:#fff1dc;color:#8a5200}
+#iap .why{font-size:12.5px;color:#8b3dff;margin-top:6px}
+#iap .vis{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:0}#iap .kv{font-size:22px;font-weight:900;color:#3355ff;letter-spacing:-.02em;text-align:right}
+#iap .vz{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;background:#f4f5fd;border-radius:10px;padding:3px}#iap .vz button{border:0;background:none;border-radius:7px;min-width:30px;height:28px;padding:0 6px;color:#7b81a6;font-size:14px}#iap .vz button.on{background:#fff;color:#3355ff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+#iap .spk{width:220px;height:64px;overflow:hidden;position:relative}#iap .spk svg{display:block}
+#iap .more{margin-top:14px;background:#fff;border:1px dashed #c6cbe8;border-radius:16px;padding:12px 16px;color:#5b6080;font-size:13.5px}#iap .more summary{cursor:pointer;font-weight:700;color:#0b0b12}#iap .more li{margin:6px 0}
+#iap .side{position:sticky;top:86px;display:flex;flex-direction:column;gap:14px}
+#iap .ipv{background:#fbfaf7;border-radius:20px;padding:18px;border:1px solid #e3e6f3}
+#iap .ipv .k{font:800 9.5px 'Figtree';letter-spacing:.14em;color:#c4532c;text-transform:uppercase}#iap .ipv h4{font:800 18px/1.15 'Fraunces',Georgia,serif;margin:6px 0 12px}
+#iap .ipv ol{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}#iap .ipv li{display:grid;grid-template-columns:26px 1fr;gap:8px;align-items:center;font-size:12px;background:#fff;border-radius:8px;padding:7px 8px}
+#iap .ipv li .n2{font:600 15px 'Fraunces',Georgia,serif;color:#1e6b52}
+#iap .imeta{background:#fff;border-radius:20px;padding:16px 18px;border:1px solid #e3e6f3;font-size:13.5px;color:#5b6080}#iap .imeta b{color:#0b0b12}#iap .imeta .r{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
+#iap .wait{background:#fff;border-radius:22px;padding:34px;text-align:center;border:1px solid #e3e6f3}#iap .wait p{color:#5b6080}
+#iap .dots{display:inline-flex;gap:6px;margin-bottom:12px}#iap .dots i{width:10px;height:10px;border-radius:50%;background:#3355ff;animation:iapb 1.1s infinite}#iap .dots i:nth-child(2){animation-delay:.18s;background:#8b3dff}#iap .dots i:nth-child(3){animation-delay:.36s;background:#ffd600}
+@keyframes iapb{50%{transform:translateY(-6px);opacity:.4}}
+#iap .err{background:#fff4e5;border-radius:16px;padding:14px 16px;color:#8a5200}
+#iap .cmpab{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border-radius:16px;padding:12px 16px;border:1px solid #e3e6f3;margin-bottom:16px}#iap .cmpab select{font:700 14px 'Figtree';border:1.5px solid #e3e6f3;border-radius:10px;padding:6px 8px}
+/* Ajuster */
+#iap.adj{background:#eef0f8;overflow:hidden}#iap.adj main{max-width:none;padding:12px 16px 0}
+#iap .adjbar{display:flex;gap:10px;align-items:center;padding:12px 16px;background:linear-gradient(90deg,#2b39f0,#5b6cff);color:#fff;border-radius:16px 16px 0 0}
+#iap .adjbar b{font-size:18px}#iap .pill{font-size:12.5px;background:#0d1240;border-radius:20px;padding:4px 11px}#iap .sp{flex:1}
+#iap .adjbar .b2{background:#fff;color:#0b0b12;border:0;border-radius:99px;padding:9px 16px;font-weight:800}#iap .adjbar .go{background:#ffff64;color:#0b0b12;border:0;border-radius:99px;padding:10px 20px;font-weight:900}
+#iap .adjw{background:#fff;border-radius:0 0 16px 16px;padding:10px 14px 0;box-shadow:0 14px 44px #14183622}
+#iap .ask{display:flex;gap:10px;align-items:center;border:2px solid #c9c2ff;border-radius:12px;padding:6px 6px 6px 12px;background:#faf9ff}#iap .ask span{color:#8b3dff;font-weight:800}#iap .ask input{flex:1;border:0;background:none;font-size:15px;outline:0;font-family:inherit}
+#iap .ask .go{background:#ffff64;border:0;border-radius:99px;padding:8px 16px;font-weight:900}
+#iap .exq{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 10px 4px;font-size:13px;color:#5b6080}
+#iap .chip{font-size:13px;border:1px solid #dfe2ef;border-radius:20px;padding:4px 11px;background:#fff;color:#0b0b12}#iap .chip.on{background:#141836;color:#fff;border-color:#141836}
+#iap .tabs{display:flex;gap:6px;padding:0 0 10px;align-items:center}#iap .tabs button{border:1.5px solid #cfd3e6;background:#fff;border-radius:22px;padding:6px 14px;font-weight:700;font-size:13.5px;color:#0b0b12}#iap .tabs button.on{background:#141836;color:#ffff64;border-color:#141836}
+#iap .tabs .lnk{margin-left:auto;border:0;background:none;color:#3355ff;font-weight:700;font-size:13px}
+#iap .adjb{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;padding:12px 0 16px}
+#iap #iap-prev{min-height:200px}
+#iap .sidep{overflow:auto;padding-right:4px}
+#iap .cd{background:#fff;border:1px solid #dfe2ef;border-radius:14px;padding:14px 16px;margin-bottom:12px}#iap .cd.hl{border:2px solid #8b3dff}#iap .cd h4{margin:2px 0 6px;font-size:16px}#iap .cd .mute{color:#5b6080;font-size:13.5px}
+#iap .cdh{display:flex;align-items:center;gap:8px}#iap .cdh h4{flex:1}#iap .x{border:0;background:none;font-size:20px;color:#5b6080}
+#iap .vr{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}#iap .vc{border:1.5px solid #dfe2ef;border-radius:10px;padding:6px;background:#fff;text-align:center}#iap .vc.on{border-color:#3355ff;box-shadow:0 0 0 3px rgba(51,85,255,.15)}
+#iap .vc .vt{height:92px;overflow:hidden;position:relative;pointer-events:none}#iap .vc .vt>div{transform:scale(.36);transform-origin:top left;width:278%;font-size:15px}#iap .vc span{font-size:12.5px;font-weight:700;display:block;margin-top:4px}
+#iap .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+#iap .lbl{display:block;font-size:12px;font-weight:700;color:#5d6380;margin:10px 0 3px}#iap .cd input,#iap .cd textarea{display:block;width:100%;border:1px solid #cfd3e6;border-radius:8px;padding:7px 10px;font:14px/1.4 'Figtree',sans-serif}
+#iap .warn{color:#8a5200;font-size:12.5px}#iap .prop{background:#faf9ff;border:1px solid #c9c2ff;border-radius:12px;padding:10px 12px;margin-top:8px}#iap .prop h3{font-size:17px;margin:0 0 6px}
+#iap .pg{display:flex;align-items:center;gap:8px;font-weight:700}#iap .pg i{width:10px;height:10px;border-radius:50%;background:#8b3dff;animation:iapb 1.1s infinite}
+#iap .ops{padding-left:18px;font-size:13.5px}#iap .acts{display:flex;gap:8px;margin-top:10px}#iap .acts .go{background:#ffff64;border:0;border-radius:99px;padding:8px 16px;font-weight:900}#iap .acts .b2{background:#fff;border:1.5px solid #dfe2ef;border-radius:99px;padding:7px 14px;font-weight:700}
+#iap .rb{display:block;width:100%;text-align:left;border:1.5px solid #dfe2ef;border-radius:12px;background:#fff;padding:8px 10px;margin-top:8px}#iap .rb b{display:block}#iap .rb small{color:#5b6080}
+body.iap-adj #out{position:fixed!important;z-index:2147482992;overflow:auto;border-radius:12px;box-shadow:0 6px 22px #0002;margin:0!important;transform:none!important}
+body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;outline:3px solid transparent;outline-offset:4px}body.iap-adj #out section[data-id]:hover{outline-color:rgba(51,85,255,.35)}body.iap-adj #out section.iap-sel{outline-color:#3355ff}
+@media (max-width:1050px){#iap .types{grid-template-columns:1fr}#iap .grid2{grid-template-columns:1fr}#iap .side{position:static}#iap .ch{grid-template-columns:34px 1fr}#iap .vis{grid-column:2;align-items:flex-start}#iap .st span{display:none}}`;
+  function monter() {
+    if ($('#iap')) return;
+    const st = document.createElement('style'); st.id = 'iap-css'; st.textContent = CSS; document.head.appendChild(st);
+    const d = document.createElement('div'); d.id = 'iap'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Studio avec l\'IA'); document.body.appendChild(d);
+    d.addEventListener('click', clic); d.addEventListener('input', saisie); d.addEventListener('change', change); d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'iap-cmd') envoyer(); });
+    window.addEventListener('resize', placer);
+    document.addEventListener('click', e => { // sélection d'un chapitre dans la page (Ajuster)
+      if (!document.body.classList.contains('iap-adj')) return; const s = e.target.closest && e.target.closest('#out section[data-id]'); if (!s) return;
+      e.preventDefault(); e.stopPropagation(); const id = s.dataset.id; PA.sel = PA.sel === id ? null : id; PA.tab = 0; dessiner();
+    }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('iap-adj') && PA.sel) { PA.sel = null; dessiner(); } });
+  }
+  const P0 = () => g('P') || {}, D0 = () => g('DOC') || {}, C0 = () => g('CUR') || {};
+  function entete() {
+    return `<header class="top"><div class="in"><div class="wm">[-]uwise <small>STUDIO DATAVIZ</small></div><nav class="steps">${STEPS.map((s, i) => `<button class="st ${i < PA.etape ? 'done' : i === PA.etape ? 'on' : ''}" data-step="${i}" ${i === 0 || i > PA.max || i === 4 ? 'disabled' : ''}><i>${i < PA.etape ? '✓' : i + 1}</i><span>${s}</span></button>`).join('')}</nav><button class="ia" data-iapill title="Réglages et journal de l'IA"><b></b>IA reliée</button></div></header>`;
+  }
+  function bandeau() {
+    const P = P0(); return `<div class="intent"><div><div class="m">${PA.intent ? 'Votre intention' : 'Sans intention écrite'}</div><div class="q">${PA.intent ? '« ' + esc(PA.intent) + ' »' : 'L\'IA propose l\'essentiel du jeu'}</div></div><div class="ds"><b>${esc(P.title || P.ds || '')}</b>${esc(P.dom || '')}${P.N ? ' · ' + Number(P.N).toLocaleString('fr-FR') + ' lignes' : ''}${P.fields ? ' · ' + P.fields.length + ' champs' : ''}</div></div>`;
+  }
+  function aller(n) {
+    PA.etape = n; PA.max = Math.max(PA.max, n); const d = $('#iap'); d.classList.toggle('adj', n === 3); document.body.classList.toggle('iap-adj', n === 3);
+    if (n !== 3) { const o = $('#out'); if (o) o.style.cssText = ''; }
+    dessiner(); d.scrollTop = 0;
+  }
+  function dessiner() {
+    const d = $('#iap'); if (!d || !PA.actif) return;
+    if (PA.etape === 1) d.innerHTML = entete() + `<main>${bandeau()}${ecran1()}</main>` + barre1();
+    else if (PA.etape === 2) d.innerHTML = entete() + `<main>${bandeau()}${ecran2()}</main>` + barre2();
+    else if (PA.etape === 3) { d.innerHTML = entete() + `<main>${ecran3()}</main>`; placer(); }
+    if (PA.etape === 3) cotes();
+  }
+
+  /* ---------------- 2. Votre page : type + modèle ---------------- */
+  const MINI = { story: [[8, 58, 40, 8], [8, 38, 60, 8], [8, 18, 25, 8]], cmp: [[8, 20, 38, 50], [54, 20, 38, 50]], obs: [[4, 8, 56, 84], [62, 8, 30, 38], [62, 52, 30, 40]] };
+  function modeles(k) {
+    const DIRS = g('DIRS') || {};
+    if (k === 'obs') return (g('OBS_MODELS') || []).map(([m, t, d]) => ({ k: m, t: ((g('OPL_VAR') || {})[m]) || t, d: ((g('OPL_DESC') || {})[m]) || d, obs: 1 }));
+    const T = (g('TMOD') || {})[k] || ['story', []]; return [T[0], ...T[1]].filter(x => DIRS[x]).map(x => ({ k: x, t: DIRS[x].label, d: DIRS[x].desc, pref: DIRS[x].pref }));
+  }
+  function vignette(m) { // vignette aux couleurs et polices du modèle, avec le titre et un chiffre du jeu
+    try {
+      if (m.obs) { const f = g('oplMini'); return f ? `<div style="padding:14px;width:100%">${f(m.k)}</div>` : ''; }
+      const d = (g('DIRS') || {})[m.k] || {}, tv = g('themeVars'), v = tv ? tv({ ...C0(), dir: m.k, ...(d.pal ? { brand: d.pal[0], accent: d.pal[1], third: d.pal[2] } : {}) }) : (d.v || {});
+      const bg = v['--c-bg'] || '#fff', ink = v['--c-ink'] || '#111', br = v['--c-brand'] || '#3355ff', ac = v['--c-accent'] || '#ffd23f', ff = d.disp || "'Figtree',sans-serif", P = P0();
+      const big = (() => { const c = (ST().prop || { chap: [] }).chap.find(x => x.ch && x.ch.vals == null && x.ch.big); return c ? String(c.ch.big) : P.N ? Number(P.N).toLocaleString('fr-FR') : ''; })();
+      const H = [64, 54, 44, 34, 20, 12];
+      return `<div style="width:100%;height:170px;background:${bg};color:${ink};padding:16px 18px;position:relative;font-family:${ff}"><div style="font:800 9.5px 'Figtree';letter-spacing:.14em;text-transform:uppercase;color:${ac};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(P.title || '')}</div><div style="font-size:21px;font-weight:800;line-height:1.08;margin:6px 0 8px;max-width:62%">${esc(m.t)}</div><div style="font-size:28px;font-weight:800;color:${br}">${esc(big)}</div><div style="position:absolute;right:16px;bottom:16px;display:flex;align-items:flex-end;gap:5px;height:66px">${H.map((h, i) => `<i style="display:block;width:11px;height:${h}px;border-radius:2px;background:${i ? br : ac};opacity:${i ? (1 - i * .1).toFixed(2) : 1}"></i>`).join('')}</div></div>`;
+    } catch (e) { return ''; }
+  }
+  const TYS = [['story', 'Data story', 'Un message, des constats commentés, une conclusion'], ['cmp', 'Comparateur', 'A face à B : deux valeurs côte à côte'], ['obs', 'Observatoire', 'Une carte des territoires et des onglets']];
+  function lirePer() { try { const E = ST().prop && ST().prop.essai, M = PL().matrice && PL().matrice(), v = E && E.perV !== undefined ? E.perV : M && M.S.per ? M.S.per.v : null; PA.perV = v != null && v !== '__all' && !Array.isArray(v) ? v : null; } catch (e) { } }
+  function etatPlan() { const S = ST(), M = PL().matrice && PL().matrice(); if (S.status === 'erreur') return 'err'; return S.prop && M && S.prop.S === M.S ? 'pret' : 'cours'; }
+  function ecran1() {
+    const L = modeles(PA.type), cur = PA.type === 'obs' ? PA.obs : PA.dir;
+    return `<h2>Votre page</h2><p>Choisissez la forme, puis le modèle. Pendant ce temps, l'IA prépare le plan.</p>
+    <div class="types">${TYS.map(([k, t, ds]) => { const ok = typeOK(k); return `<button class="ty ${k === PA.type ? 'on' : ''}" data-ty2="${k}" ${ok ? '' : 'disabled title="Ce jeu n\'a pas les champs nécessaires"'}>${k === PA.rec ? '<span class="rec">Recommandé</span>' : ''}<div class="mini0">${MINI[k].map(([x, y, w, h]) => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</div><div><b>${t}</b><span>${ds}</span></div></button>`; }).join('')}</div>
+    <p class="vide">Vous préférez composer vous-même ? <a href="#" data-sans>Continuer sans l'IA →</a></p>
+    ${PA.type === 'cmp' ? '<div class="note">⚖️ <span>Comparateur : vous confirmerez les deux valeurs comparées (A et B) à l\'étape suivante.</span></div>' : ''}
+    <div class="lab">Modèles · ${esc((TYS.find(x => x[0] === PA.type) || [])[1])}</div>
+    <div class="gal">${L.map(m => `<button class="mo ${m.k === cur ? 'on' : ''}" data-mo="${esc(m.k)}"><span class="ok">✓</span><div class="th">${vignette(m)}</div><div class="bd"><b>${esc(m.t)}</b><p>${esc(m.d)}</p><span class="chip0">Graphiques : ${m.pref ? 'une sélection, les autres sont remplacés' : 'tous'}</span></div></button>`).join('')}</div>`;
+  }
+  function barre1() {
+    const L = modeles(PA.type), m = L.find(x => x.k === (PA.type === 'obs' ? PA.obs : PA.dir)) || L[0] || {}, e = etatPlan();
+    return `<div class="iapbar"><div class="in"><div class="sum"><b>${esc((TYS.find(x => x[0] === PA.type) || [])[1])}</b> · modèle <b>${esc(m.t || '')}</b> · ${e === 'pret' ? '<span style="color:#127a4c">✓ plan de l\'IA prêt</span>' : e === 'err' ? '<span style="color:#8a5200">l\'IA n\'a pas répondu</span>' : 'l\'IA prépare le plan…'}</div><button class="cta" data-next="2">Continuer : valider le plan →</button></div></div>`;
+  }
+
+  /* ---------------- 3. Valider le plan ---------------- */
+  const VZx = () => g('VZ');
+  function icone(t) { const T = (VZx() || {}).T || {}; return T[t] ? T[t][1] : '•'; }
+  function libelleVz(t) { const T = (VZx() || {}).T || {}; return T[t] ? T[t][0] : t; }
+  function options(c) {
+    if (!c.ch) return []; let L = []; try { L = VZx().ok(c.ch); } catch (e) { }
+    const m = (g('DIRS') || {})[PA.dir], pref = PA.type !== 'obs' && m && m.pref; if (pref) { const f = L.filter(x => pref.includes(x)); if (f.length) L = f; }
+    return L.filter(x => !['map', 'mapb', 'maplab', 'zoom', 'pts'].includes(x)).slice(0, 6);
+  }
+  function minichart(c) { // aperçu fidèle : le même dessin que la page, réduit
+    if (!c.ch) return `<div class="kv" style="font-size:14px;font-weight:700;color:#5b6080">${esc(c.apercu || '')}</div>`;
+    if (c.ch.vals == null) return `<div class="kv">${esc(c.ch.big || c.apercu || '')}</div>`;
+    const V = propres(c.ch), ord = c.ch.ord, W = 220, H = 64; if (!V.length) return '';
+    if (ord && V.length >= 3) { const v = V.map(x => x[1]), mn = Math.min(...v), mx = Math.max(...v), X = i => 4 + i * (W - 8) / (v.length - 1), Y = y => H - 8 - (mx === mn ? .5 : (y - mn) / (mx - mn)) * (H - 16);
+      return `<div class="spk"><svg width="${W}" height="${H}"><path d="M${v.map((y, i) => X(i).toFixed(1) + ' ' + Y(y).toFixed(1)).join('L')}" fill="none" stroke="#3355ff" stroke-width="2.5"/><circle cx="${X(v.length - 1)}" cy="${Y(v[v.length - 1])}" r="4" fill="#8b3dff"/><text x="0" y="${H - 1}" font-size="9" fill="#5b6080">${esc(V[0][0])}</text><text x="${W}" y="${H - 1}" font-size="9" fill="#5b6080" text-anchor="end">${esc(V[V.length - 1][0])}</text></svg></div>`; }
+    const S = V.slice().sort((a, b) => b[1] - a[1]).slice(0, 5), mx = Math.max(...S.map(x => Math.abs(x[1])), 1e-9);
+    return `<div class="spk"><svg width="${W}" height="${H}">${S.map((x, i) => `<text x="0" y="${i * 12.6 + 9}" font-size="8.5" fill="#5b6080">${esc(String(x[0] == null ? '(vide)' : x[0]).slice(0, 16))}</text><rect x="78" y="${i * 12.6 + 2}" width="${Math.max(2, Math.abs(x[1]) / mx * 138).toFixed(1)}" height="8" rx="2" fill="${i ? '#3355ff' : '#8b3dff'}" opacity="${i ? .55 : 1}"/>`).join('')}</svg></div>`;
+  }
+  const propres = ch => { const pv = PA.perV != null ? String(PA.perV) : null; // sans catégorie vide, et sans période postérieure à celle retenue (année incomplète)
+    return (ch.vals || []).filter(x => x[1] != null && x[0] != null && String(x[0]).trim() !== '' && x[0] !== '(vide)' && !(ch.ord && pv && /^\d{4}$/.test(pv) && /^\d{4}$/.test(String(x[0])) && String(x[0]) > pv)); };
+  function cle(c) { // chiffre clé du chapitre, tiré des valeurs déjà calculées
+    const ch = c.ch; if (!ch) return ''; if (ch.vals == null) return '';
+    const V = propres(ch); if (!V.length) return '';
+    if (ch.ord && V.length >= 2 && V[0][1]) { const a = V[0][1], b = V[V.length - 1][1], p = Math.round((b - a) / Math.abs(a) * 100); return `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p)} % depuis ${esc(V[0][0])}`; }
+    const S = V.slice().sort((a, b) => b[1] - a[1]);
+    if (ch.add && S.length > 1) { const t = S.reduce((s, x) => s + x[1], 0) + (ch.rest || 0); if (t > 0) return `${esc(String(S[0][0]).slice(0, 24))} = ${Math.round(S[0][1] / t * 100)} %`; }
+    return `${esc(String(S[0][0]).slice(0, 24))} en tête`;
+  }
+  function attention(P) {
+    const corr = [...(P.periode || [])], refus = (P.ecartes || []).filter(x => x.question === 'Périmètre de la page').map(x => x.raison), ag = P.garde || [];
+    const n = corr.length + refus.length + ag.length; if (!n) return '';
+    return `<details class="att" open><summary>Points d'attention ${corr.length ? `<span class="n g">${corr.length} corrigé${corr.length > 1 ? 's' : ''} par le Studio</span>` : ''}${refus.length ? `<span class="n w">${refus.length} périmètre${refus.length > 1 ? 's' : ''} refusé${refus.length > 1 ? 's' : ''}</span>` : ''}${ag.length ? `<span class="n q">${ag.length} signalé${ag.length > 1 ? 's' : ''} par l'IA</span>` : ''}<span class="rp">replier</span></summary>
+      ${corr.map(t => `<div class="ar"><span class="ic g">✓</span><div>${esc(t)}</div><span></span></div>`).join('')}
+      ${refus.map(t => `<div class="ar"><span class="ic w">!</span><div>${esc(t)}</div><span></span></div>`).join('')}
+      ${ag.map(t => `<div class="ar"><span class="ic q">✦</span><div>${esc(t)}<small style="display:block;color:#5b6080">Mise en garde de l'agent, non vérifiée par le Studio.</small></div><span></span></div>`).join('')}</details>`;
+  }
+  function ecranAttente() {
+    const S = ST(), s = Math.round(((S.ms || 0) || (Date.now() - (S.t0 || Date.now()))) / 1000);
+    if (S.status === 'erreur') return `<h2>Valider le plan</h2><div class="err" style="margin-top:14px">L'IA n'a pas pu proposer de plan : ${esc(S.err)}</div><p style="margin-top:12px"><button class="ghost" data-sans>Continuer sans l'IA</button></p>`;
+    const M = PL().matrice && PL().matrice();
+    return `<h2>Valider le plan</h2><p>L'IA propose les chapitres ; le Studio calcule et contrôle chacun d'eux sur l'API du portail.</p><div class="wait"><div class="dots"><i></i><i></i><i></i></div><h3 style="margin:0 0 4px">${!M ? 'Le Studio lit le jeu de données' : S.status === 'attente' ? 'L\'agent prépare les chapitres' : 'Le Studio calcule et contrôle chaque chapitre'}… ${s} s</h3><p>Comptez environ 15 à 40 secondes.</p></div>`;
+  }
+  function cmpAB() { // reprend les listes de la matrice (valeurs présentes dans le périmètre et la période retenus)
+    const M = PL().matrice && PL().matrice(); if (PA.type !== 'cmp' || !M || !M.S.cmp) return '';
+    const doc = M.f.contentDocument, S = M.S, opts = id => { const e = doc && doc.getElementById(id); return e ? [...e.options].map(o => [o.value, o.textContent]) : null; };
+    const F = opts('cmpf'), A = opts('cmpa'), B = opts('cmpb');
+    const sel = (k, L, v) => `<select data-iapcmp="${k}">${(L || [[v, v]]).filter(x => x[0] != null && x[0] !== 'null').map(([val, t]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}${v == null ? '<option selected disabled>— choisir —</option>' : ''}</select>`;
+    const cf = PL().conflitCmp && PL().conflitCmp(M), seul = A && A.length < 2;
+    return `<div class="cmpab"><b>⚖️ Comparer</b> selon ${sel('f', F, S.cmp.f)} : A = ${sel('a', A, S.cmp.a)} B = ${sel('b', B, S.cmp.b)}${PA.genere ? '<small style="color:#5b6080">(page déjà composée : changer A ou B la recompose)</small>' : ''}${seul ? `<div class="err" style="flex-basis:100%">Une seule valeur de ce champ dans la période retenue : choisissez un autre champ à comparer.</div>` : ''}${cf ? `<div class="err" style="flex-basis:100%">${esc(cf)}</div>` : ''}</div>`;
+  }
+
+  function ecran2() {
+    const S = ST(); if (etatPlan() !== 'pret') return ecranAttente(); lirePer();
+    const P = S.prop, C = P.chap, s = Math.round((S.ms || 0) / 1000);
+    const ecartes = (P.ecartes || []).filter(x => x.question !== 'Périmètre de la page');
+    const per = (P.ctx || '').trim();
+    return `<div class="grid2"><div>
+    <h2>Valider le plan</h2><p>L'IA a proposé les chapitres ; le Studio a calculé et contrôlé chacun d'eux sur l'API du portail. Cochez, réordonnez, choisissez le graphique.</p>
+    <div class="ctx">${per ? `<span>📅 ${esc(per)}</span>` : ''}${(P.perimetre || []).length ? `<span>🎯 Périmètre : ${P.perimetre.map(x => esc(x.f) + ' = ' + x.vals.map(esc).join(', ')).join(' ; ')}</span>` : '<span>🎯 Périmètre : tout le jeu</span>'}<span>⏱ Plan prêt en ${s} s</span></div>
+    ${cmpAB()}${attention(P)}
+    <div class="lst">${C.map((c, i) => { const o = options(c), on = !c.off, cur = c.viz || (o[0] || null); return `<article class="ch ${on ? '' : 'off'}"><div class="hd"><button data-up="${i}" aria-label="Monter">▲</button><button class="cb" data-tg="${i}" aria-label="${on ? 'Retirer' : 'Retenir'} ce chapitre">${on ? '✓' : ''}</button><button data-dn="${i}" aria-label="Descendre">▼</button></div>
+      <div><div class="no">CHAPITRE ${i + 1}</div><h3>${esc(c.q)}</h3><div class="how">${c.libre ? 'Requête libre · ' + esc(c.clair) : 'Calcul du Studio : ' + esc(c.clair)}</div>
+      <div class="tags">${c.origine === 'studio' ? '<span class="tg st">Proposé par le Studio</span>' : '<span class="tg ia">✦ Proposé par l\'IA</span>'}<span class="tg st">✓ calculé et contrôlé</span>${(c.alertes || []).concat(c.vizNote ? [c.vizNote] : []).map(a => `<span class="tg w">⚠ ${esc(a)}</span>`).join('')}${c.libre && P.obs ? '<span class="tg w">⚠ non reprise dans l\'Observatoire</span>' : ''}</div>
+      ${c.pourquoi ? `<div class="why">${esc(c.pourquoi)}</div>` : ''}</div>
+      <div class="vis">${minichart(c)}${cle(c) ? `<div class="kv" style="font-size:15px">${cle(c)}</div>` : ''}${o.length > 1 ? `<div class="vz">${o.slice(0, 5).map(t => `<button class="${t === cur ? 'on' : ''}" data-vz="${i}|${t}" title="${esc(libelleVz(t))}">${icone(t)}</button>`).join('')}</div><small style="color:#5b6080;font-size:12px">${esc(libelleVz(cur))}</small>` : ''}</div></article>`; }).join('')}</div>
+    ${ecartes.length ? `<details class="more"><summary>${ecartes.length} chapitre${ecartes.length > 1 ? 's' : ''} écarté${ecartes.length > 1 ? 's' : ''} par le Studio</summary><ul>${ecartes.map(x => `<li><b>${esc(x.question)}</b> : ${esc(x.raison)}</li>`).join('')}</ul></details>` : ''}
+    </div><aside class="side"><div class="lab">Aperçu de la page</div><div class="ipv"><div class="k">${esc(P0().title || '')}</div><h4>${esc(PA.intent || P0().title || '')}</h4><ol>${C.filter(c => !c.off).map((c, i) => `<li><span class="n2">${String(i + 1).padStart(2, '0')}</span><span>${esc(c.q)}</span></li>`).join('')}</ol></div>
+    <div class="imeta"><div class="r"><span>Modèle</span><b>${esc((modeles(PA.type).find(m => m.k === (PA.type === 'obs' ? PA.obs : PA.dir)) || {}).t || '')}</b></div><div class="r"><span>Chapitres retenus</span><b>${C.filter(c => !c.off).length}</b></div><div class="r"><span>Lecture estimée</span><b>${Math.max(2, C.filter(c => !c.off).length)} min</b></div><div class="r"><span>Calculs</span><b>Studio · API Explore v2.1</b></div></div></aside></div>`;
+  }
+  function barre2() {
+    const S = ST(), ok = etatPlan() === 'pret', C = ok ? S.prop.chap : [], n = C.filter(c => !c.off).length;
+    const M = PL().matrice && PL().matrice(), ab = PA.type !== 'cmp' || !M || !M.S.cmp || (M.S.cmp.a != null && M.S.cmp.b != null && String(M.S.cmp.a) !== String(M.S.cmp.b) && !(PL().conflitCmp && PL().conflitCmp(M)));
+    return `<div class="iapbar"><div class="in"><button class="ghost" data-step="1">← Votre page</button><div class="sum">${ok ? `<b>${n} chapitre${n > 1 ? 's' : ''}</b> retenu${n > 1 ? 's' : ''} sur ${C.length}${ab ? '' : ' · <span style="color:#8a5200">choisissez deux valeurs différentes à comparer</span>'}` : ''}</div><button class="cta" data-next="3" ${ok && n && ab ? '' : 'disabled'}>${PA.compose ? '<span class="pg" style="display:inline-flex"><i></i>Le Studio compose la page…</span>' : 'Continuer : ajuster →'}</button></div></div>`;
+  }
+
+  /* ---------------- 4. Composer la page (matrice invisible) puis Ajuster ---------------- */
+  async function composer() {
+    if (PA.compose) return; const S = ST(); if (!S.prop) return;
+    if (PA.genere && !PA.recompose) { reporter(); aller(3); return; } // page déjà composée : le plan s'applique aux blocs existants
+    PA.compose = true; dessiner();
+    try {
+      if (PA.recompose) { // A ou B ont changé : on repart de la matrice
+        PA.recompose = false; PA.genere = false;
+      }
+      S.applied = false; S.sansOff = PA.type === 'obs';
+      PL().court({ dir: PA.type === 'obs' ? null : PA.dir, obs: PA.type === 'obs' ? PA.obs : null });
+      let a; for (let i = 0; i < 400; i++) { await attendre(500); a = PL().auto(); if (!a.on && (a.fin || a.err)) break; }
+      if (!a || a.err || !a.fin) throw new Error(a && a.err || 'la page n\'a pas été composée');
+      for (let i = 0; i < 20 && !D0().blocks; i++) await attendre(300);
+      await attendre(900); // insertion des requêtes libres
+      PA.genere = true; reporter(); PA.compose = false; aller(3);
+    } catch (e) { PA.compose = false; PA.erreur = e.message; dessiner(); const m = $('#iap main'); if (m) m.insertAdjacentHTML('afterbegin', `<div class="err" style="margin-bottom:14px">La page n'a pas pu être composée : ${esc(String(e.message).replace(/\.+$/, ''))}. <a href="#" data-expert>Ouvrir la matrice (mode expert)</a></div>`); }
+  }
+  const cleB = b => b._iak || (b.kind === 'mx' && b.mx ? b.mx.r + '|' + b.mx.c : null);
+  function reporter() { // le plan validé (ordre, cases, graphiques, titres) appliqué aux blocs de la page
+    const D = D0(), S = ST(); if (!D.blocks || !S.prop) return; const C = S.prop.chap, slots = [], B = [];
+    D.blocks.forEach((b, i) => { const c = C.find(x => x.k === cleB(b)); if (c) { slots.push(i); B.push([b, c]); } });
+    if (D.type !== 'obs') { B.sort((x, y) => C.indexOf(x[1]) - C.indexOf(y[1])); slots.forEach((i, j) => { D.blocks[i] = B[j][0]; }); }
+    B.forEach(([b, c]) => { b._iac = c.k; if (D.type !== 'obs') b.on = !c.off; if (c.origine === 'ia' && c.q && !b._titreU) b.title = c.q; if (c.viz && b.mx && !c.libre) { b.mx.viz = c.viz; b.mx.vizBy = 'u'; } });
+    rendre();
+  }
+  function rendre() { try { g('applyStyle')(); } catch (e) { } try { g('render')(); } catch (e) { console.warn('[parcours IA] render', e); } placer(); }
+  const chapitres = () => (D0().blocks || []).filter(b => b._iac);
+  const visibles = () => (D0().blocks || []).filter(b => b.on && g('KINDS') && g('KINDS')[b.kind]);
+  const chOf = b => b && (b._mxv || (b.mx && b.mx.snap)) || null;
+  function placer() { // la vraie page du Studio s'affiche dans la colonne de gauche
+    const o = $('#out'), z = $('#iap-prev'); if (!o) return;
+    if (!document.body.classList.contains('iap-adj') || !z) { o.style.cssText = ''; return; }
+    const r = z.getBoundingClientRect(), h = Math.max(200, innerHeight - r.top - 16); o.style.cssText = `top:${Math.max(0, r.top)}px;left:${r.left}px;width:${r.width}px;height:${h}px`; const sp = $('#iap .sidep'); if (sp) sp.style.maxHeight = h + 'px';
+    $$('#out section.iap-sel').forEach(x => x.classList.remove('iap-sel')); if (PA.sel) { const s = $(`#out section[data-id="${window.CSS.escape(PA.sel)}"]`); if (s) s.classList.add('iap-sel'); }
+  }
+  function exemples() {
+    const V = visibles(), out = [], n = b => V.indexOf(b) + 1;
+    const se = V.find(b => { const c = chOf(b); return c && c.vals && c.ord && VZx().ok(c).includes('cols'); }); if (se) out.push(`Passe le chapitre ${n(se)} en ${((se.mx && se.mx.viz) || '') === 'cols' ? 'courbe' : 'colonnes'}`);
+    const ca = V.find(b => { const c = chOf(b); return c && c.vals && !c.ord && VZx().ok(c).includes('lollipop'); }); if (ca) out.push(`Passe le chapitre ${n(ca)} en sucettes`);
+    const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story').filter(m => m.k !== C0().dir); if (D0().type !== 'obs' && L[0]) out.push(`Passe la page en style ${L[0].t.toLowerCase()}`);
+    if (V.length > 3) out.push(`Retire le chapitre ${V.length}`);
+    return out.slice(0, 4);
+  }
+  function ecran3() {
+    const D = D0(), C = C0(), V = chapitres().filter(b => b.on), m = (g('DIRS') || {})[C.dir] || {};
+    return `<div class="adjbar"><b>${esc(P0().title || '')}</b><span class="pill">${esc(D.type === 'obs' ? 'Observatoire' : D.type === 'cmp' ? 'Comparateur' : 'Data story')} · ${V.length} chapitre${V.length > 1 ? 's' : ''}${m.label ? ' · ' + esc(m.label) : ''}</span><span class="sp"></span><button class="b2" data-step="2">← Retour au plan</button><button class="go" data-fin>Générer la page →</button></div>
+    <div class="adjw"><div class="ask"><span>✦</span><input id="iap-cmd" placeholder="Demandez une modification, comme à un collègue… ex. « passe le chapitre 3 en sucettes »" autocomplete="off"><button class="go" data-send>Envoyer</button></div>
+    <div class="exq">Exemples :${exemples().map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <div class="tabs">${[[0, 'Graphiques'], [1, 'Textes'], [2, 'Ajouter un chapitre']].map(([i, t]) => `<button class="${i === PA.tab ? 'on' : ''}" data-tab="${i}">${t}</button>`).join('')}<button class="lnk" data-expert>Ouvrir dans la matrice (mode expert)</button></div></div>
+    <div class="adjb"><div id="iap-prev"></div><div class="sidep"><div id="iap-rs"></div><div id="iap-side"></div></div></div>`;
+  }
+  function cotes() { // panneau de droite
+    const rs = $('#iap-rs'), sd = $('#iap-side'); if (!sd) return;
+    rs.innerHTML = PA.prev ? PA.prev.html : (PA.rs || ''); const D = D0(), K = g('KINDS') || {};
+    if (PA.tab === 0) {
+      const b = (D.blocks || []).find(x => x.id === PA.sel && x.on);
+      if (!b) { PA.sel = null; sd.innerHTML = `<div class="cd"><h4>Graphiques</h4><p class="mute">Cliquez un chapitre dans la page pour changer son graphique ou sa place. Recliquez-le (ou Échap) pour le désélectionner.</p></div>`; placer(); return; }
+      const ch = chOf(b), o = b.kind === 'mx' && ch ? (() => { try { return VZx().ok(ch).filter(t => !['map', 'mapb', 'maplab', 'zoom', 'pts'].includes(t)); } catch (e) { return []; } })() : [];
+      const cur = b.kind === 'mx' ? (typeof g('mxVizT') === 'function' ? g('mxVizT')(b) : (b.mx.viz || o[0])) : null, VZ = VZx();
+      sd.innerHTML = `<div class="cd"><div class="cdh"><h4>${esc(b.title || (K[b.kind] || {}).label || 'Bloc')}</h4><button class="x" data-desel title="Désélectionner">×</button></div><p class="mute">Les chiffres ne changent pas.</p>
+      ${o.length ? `<style>${VZ.CSS || ''}</style><div class="vr">${o.slice(0, 10).map(t => { let h = ''; try { h = VZ.html(t, ch, {}); } catch (e) { } return `<button class="vc ${t === cur ? 'on' : ''}" data-v="${t}"><div class="vt"><div class="vzw">${h}</div></div><span>${esc(libelleVz(t))}</span></button>`; }).join('')}</div>` : b.kind === 'iaq' ? '<p class="mute">Requête libre : graphique fixé par sa forme.</p>' : ''}
+      <div class="chips">${b._iac ? '<button class="chip" data-mv="-1">↑ Monter</button><button class="chip" data-mv="1">↓ Descendre</button><button class="chip" data-off>Retirer ce chapitre</button>' : '<span class="mute">Bloc du modèle de page : réglable dans l\'éditeur après « Générer la page ».</span>'}</div></div>`;
+    }
+    if (PA.tab === 1) {
+      const V = chapitres().filter(x => x.on);
+      sd.innerHTML = `<div class="cd"><h4>Titre et introduction</h4><p class="mute">Ce que vous écrivez s'affiche aussitôt dans la page.</p>
+      <label class="lbl">Titre</label><input data-t="title" value="${esc(D.title || '')}"><label class="lbl">Introduction</label><textarea data-t="lead" rows="3">${esc(D.lead || '')}</textarea>
+      <h4 style="margin-top:14px;font-size:14px">Ou demandez une proposition au Studio</h4><div class="chips">${['élus et direction', 'grand public', 'presse'].map(p => `<button class="chip ${PA.pub === p ? 'on' : ''}" data-pub="${p}">${p}</button>`).join('')}</div><div id="iap-redac">${PA.redac || ''}</div></div>
+      <div class="cd"><h4>Titres des chapitres</h4><p class="mute">Modifiés en direct dans la page.</p>${V.map((b, i) => `<label class="lbl">${String(i + 1).padStart(2, '0')}</label><input data-cl="${esc(b.id)}" value="${esc(b.title || '')}">`).join('')}</div>`;
+    }
+    if (PA.tab === 2) {
+      const off = chapitres().filter(x => !x.on), VZ = VZx();
+      sd.innerHTML = `<div class="cd"><h4>Ajouter un chapitre</h4><p class="mute">Les chapitres décochés dans le plan restent prêts : un clic les ajoute. Pour un autre calcul, ouvrez la matrice (mode expert).</p>${off.map(b => { const ch = chOf(b); let h = ''; try { h = ch && b.kind === 'mx' ? VZ.html(g('mxVizT') ? g('mxVizT')(b) : 'bars', ch, {}) : ''; } catch (e) { } return `<button class="rb" data-add="${esc(b.id)}"><div class="vc" style="border:0;padding:0"><div class="vt"><div class="vzw">${h}</div></div></div><b>${esc(b.title || '')}</b><small>Cliquez pour l'ajouter à la fin de la page</small></button>`; }).join('') || '<p class="mute">Tous les chapitres sont déjà dans la page.</p>'}${off.length ? `<style>${VZ.CSS || ''}</style>` : ''}</div>`;
+    }
+    placer();
+  }
+  function deplacer(b, sens) {
+    const D = D0(), V = chapitres().filter(x => x.on), i = V.indexOf(b), j = i + sens; if (j < 0 || j >= V.length) return;
+    const a = D.blocks.indexOf(b), z = D.blocks.indexOf(V[j]); [D.blocks[a], D.blocks[z]] = [D.blocks[z], D.blocks[a]];
+  }
+
+  /* ---------------- 5. Retouche par l'agent « studio-retouche » ---------------- */
+  const forme = ch => !ch || ch.vals == null ? 'chiffre_choc' : ch.ord ? 'evolution' : 'repartition';
+  function pageDesc() {
+    const V = chapitres().filter(b => b.on), S = ST();
+    return { style: C0().dir, blocs: V.map((b, i) => { const ch = chOf(b), c = S.prop && S.prop.chap.find(x => x.k === b._iac); return { id: 'c' + (i + 1), numero: i + 1, type: b.kind === 'iaq' ? 'requete_libre' : forme(ch), indicateur: c ? c.clair.split(' — ')[0] : '', champ_groupe: null, filtres: {}, variante: b.kind === 'mx' ? (g('mxVizT') ? g('mxVizT')(b) : b.mx.viz) : null, titre: b.title || '' }; }) };
+  }
+  function catalogue() {
+    let ev = [], rp = []; try { ev = VZx().ok({ vals: [['2020', 1], ['2021', 2], ['2022', 3]], ord: 1, n: 3 }); rp = VZx().ok({ vals: [['a', 3], ['b', 2], ['c', 1]], n: 3, add: 1 }); } catch (e) { }
+    const off = chapitres().filter(b => !b.on).map(b => b.title);
+    return { types_de_blocs: ['chiffre_choc', 'evolution', 'repartition'], variantes: { chiffre_choc: ['big'], evolution: ev, repartition: rp }, proprietes_affichage: {}, styles: D0().type === 'obs' ? [] : modeles(D0().type === 'cmp' ? 'cmp' : 'story').map(m => m.k), champs: [], modalites: {}, indicateurs: [], chapitres_disponibles: off,
+      limites: 'Le Studio ne recalcule pas un chapitre ici : il change le graphique, le titre, l\'ordre, retire ou rajoute un chapitre déjà calculé, ou change le style de page.' };
+  }
+  function checkRetouche(o) {
+    const e = [], V = chapitres().filter(b => b.on), ids = V.map((b, i) => 'c' + (i + 1));
+    if (!o || !Array.isArray(o.operations)) return ['champ « operations » absent'];
+    o.operations = o.operations.filter(op => op && op.op !== 'refus');
+    o.operations.forEach(op => { const n = String(op.bloc || '').match(/^(?:bloc|chapitre)?\s*(\d+)$/i); if (n && !ids.includes(op.bloc)) op.bloc = 'c' + n[1]; });
+    o.operations.forEach((op, i) => { const p = op.proprietes || {};
+      if (!['modifier', 'ajouter', 'supprimer', 'deplacer', 'style'].includes(op.op)) e.push(`opération ${i + 1} inconnue`);
+      if (['modifier', 'supprimer', 'deplacer'].includes(op.op) && !ids.includes(op.bloc)) e.push(`bloc inconnu « ${op.bloc} »`);
+      if (p.titre && /\d/.test(p.titre)) e.push('titre avec un chiffre écrit à la main'); });
+    return e;
+  }
+  function photoPage() { const D = D0(); return { order: D.blocks.slice(), st: D.blocks.map(b => ({ b, on: b.on, title: b.title, viz: b.mx ? b.mx.viz : undefined, by: b.mx ? b.mx.vizBy : undefined })), dir: C0().dir }; }
+  function restaurerPage(p) { const D = D0(); D.blocks.splice(0, D.blocks.length, ...p.order); p.st.forEach(x => { x.b.on = x.on; x.b.title = x.title; if (x.b.mx) { x.b.mx.viz = x.viz; x.b.mx.vizBy = x.by; } }); if (C0().dir !== p.dir) styler(p.dir); }
+  function styler(d) { try { new Function('v', 'CUR.dir = v; if (typeof dirPal === "function") dirPal();')(d); } catch (e) { } }
+  async function appliquerOps(ops) {
+    const out = [], V = chapitres().filter(b => b.on), B = id => V[+String(id).replace(/\D/g, '') - 1];
+    for (const op of ops) {
+      const p = op.proprietes || {}, b = B(op.bloc);
+      if (op.op === 'style') { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story'); const m = L.find(x => x.k === p.style || x.t.toLowerCase() === String(p.style || '').toLowerCase()); if (m && D0().type !== 'obs') { styler(m.k); out.push('Style de page : ' + esc(m.t)); } else out.push(`<span class="warn">Style « ${esc(p.style)} » indisponible pour ce type de page</span>`); continue; }
+      if (op.op === 'supprimer' && b) { b.on = false; out.push('Retiré : ' + esc(b.title)); continue; }
+      if (op.op === 'deplacer' && b) { const m = String(op.position || '').match(/^(avant|apres):(\w+)$/), t = m && B(m[2]); if (t && t !== b) { const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 1); D.blocks.splice(D.blocks.indexOf(t) + (m[1] === 'apres' ? 1 : 0), 0, b); out.push('Déplacé : ' + esc(b.title)); } else out.push('<span class="warn">Déplacement non compris</span>'); continue; }
+      if (op.op === 'ajouter') { const off = chapitres().filter(x => !x.on), w = String(p.titre || p.champ_groupe || '').toLowerCase(), c = off.find(x => w && (x.title || '').toLowerCase().includes(w)) || off.find(x => p.champ_groupe && (x._iac || '').includes(p.champ_groupe));
+        if (c) { c.on = true; out.push('Rajouté : ' + esc(c.title)); } else out.push(`<span class="warn">Non fait : ce chapitre n'est pas calculé. Ouvrez la matrice (mode expert) pour un nouveau calcul.</span>`); continue; }
+      if (op.op === 'modifier' && b) { const did = [], no = [];
+        if (p.variante) { const ch = chOf(b); let ok = []; try { ok = b.kind === 'mx' && ch ? VZx().ok(ch) : []; } catch (e) { } if (ok.includes(p.variante)) { b.mx.viz = p.variante; b.mx.vizBy = 'u'; did.push('graphique ' + esc(libelleVz(p.variante))); } else no.push(`graphique « ${esc(libelleVz(p.variante))} » non adapté à ces valeurs`); }
+        if (p.titre) { b.title = p.titre; b._titreU = 1; did.push('titre'); }
+        if (p.decimales != null) no.push('décimales : réglables dans l\'éditeur après « Générer la page »');
+        if (p.filtres || p.indicateur || p.type || p.champ_groupe) no.push('changer le calcul : ouvrez la matrice (mode expert)');
+        out.push(`${esc(b.title)} : ${did.join(' · ') || 'aucun changement'}${no.length ? ` <span class="warn">Non fait : ${no.join(' ; ')}</span>` : ''}`); }
+    }
+    return out;
+  }
+  async function envoyer(txt) {
+    const i = $('#iap-cmd'), consigne = (txt || (i && i.value) || '').trim(); if (!consigne) return;
+    if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; }
+    const t0 = Date.now(); PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div><p class="mute">« ${esc(consigne)} »</p></div>`; cotes();
+    const r = await SIA().ask('studio-retouche', { consigne, page: pageDesc(), catalogue: catalogue() }, checkRetouche);
+    if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
+    const o = r.obj; if (!o.operations.length) { PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p></div>`; cotes(); return; }
+    const snap = photoPage(), lignes = await appliquerOps(o.operations); rendre();
+    PA.rs = null; PA.prev = { snap, html: `<div class="cd hl"><h4>✦ Modification proposée</h4><p class="mute">« ${esc(consigne)} » · ${((r.ms || Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s</p><ul class="ops">${lignes.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}<p class="mute">La page à gauche montre le résultat. Les chiffres ne changent pas.</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir</button></div></div>` };
+    if (i) i.value = ''; dessiner();
+  }
+
+  /* ---------------- 6. Textes : agent « studio-redacteur » (chiffres tirés de la page) ---------------- */
+  function faits() {
+    const F = {}, V = chapitres().filter(b => b.on && b.kind === 'mx'), per = (ST().prop || {}).ctx; if (per) F.perimetre = { libelle: 'période et périmètre de calcul', valeur: per.replace(/^Calculé sur\s*:\s*/i, '') };
+    V.forEach((b, i) => { const ch = chOf(b), k = 'c' + (i + 1); if (!ch) return;
+      if (ch.vals == null) { if (ch.big) F[k + '_valeur'] = { libelle: b.title, valeur: String(ch.big) }; return; }
+      const L = propres(ch); if (!L.length) return; const lab = x => x[2] != null ? String(x[2]) : Number(x[1]).toLocaleString('fr-FR');
+      if (ch.ord && L.length >= 2 && L[0][1]) { const p = Math.round((L[L.length - 1][1] - L[0][1]) / Math.abs(L[0][1]) * 100); F[k + '_evolution'] = { libelle: `évolution de ${L[0][0]} à ${L[L.length - 1][0]} : ${b.title}`, valeur: (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + ' %' }; F[k + '_dernier'] = { libelle: `${b.title} en ${L[L.length - 1][0]}`, valeur: lab(L[L.length - 1]) }; return; }
+      const S = L.slice().sort((a, z) => z[1] - a[1]); F[k + '_premier'] = { libelle: `en tête : ${S[0][0]} (${b.title})`, valeur: lab(S[0]) }; F[k + '_premier_nom'] = { libelle: `nom du premier (${b.title})`, valeur: String(S[0][0]) };
+      if (ch.add) { const t = S.reduce((s, x) => s + x[1], 0) + (ch.rest || 0); if (t > 0) { F[k + '_part_premier'] = { libelle: `part de « ${S[0][0]} » dans le total`, valeur: Math.round(S[0][1] / t * 100) + ' %' }; if (S.length > 4) F[k + '_part_quatre_premiers'] = { libelle: 'part des quatre premiers dans le total', valeur: Math.round(S.slice(0, 4).reduce((s, x) => s + x[1], 0) / t * 100) + ' %' }; } } });
+    return F;
+  }
+  const CAUSAL = /grâce à|à cause d|en raison d|\bcar\b|s'explique|parce que|du fait d/i;
+  function checkRedac(o, F) { const e = [], txt = [o && o.titre, o && o.chapeau].filter(Boolean).join(' '); if (!o || !o.titre) e.push('titre absent');
+    [...txt.matchAll(/\{\{(\w+)\}\}/g)].forEach(m => { if (!F[m[1]]) e.push(`renvoi inconnu {{${m[1]}}}`); });
+    const nums = txt.replace(/\{\{\w+\}\}/g, '').match(/\d+/g); if (nums) e.push('chiffre écrit à la main : ' + nums.join(', ') + ' (utiliser un renvoi {{id}})');
+    if (CAUSAL.test(txt)) e.push('formulation causale : ' + txt.match(CAUSAL)[0]); return e; }
+  const remplir = (t, F) => String(t || '').replace(/\{\{(\w+)\}\}/g, (m, k) => F[k] ? F[k].valeur : m);
+  async function rediger(pub) {
+    PA.pub = pub; const F = faits(); PA.redac = '<div class="pg" style="margin-top:10px"><i></i>Le Studio écrit une proposition…</div>'; cotes();
+    const r = await SIA().ask('studio-redacteur', { public: pub, ton: pub === 'grand public' ? 'vivant, accrocheur' : 'sobre mais percutant', angle: PA.intent || chapitres().filter(b => b.on).map(b => b.title).join(' ; '), faits: F }, o => checkRedac(o, F));
+    if (!r || r.error) { PA.redac = `<p class="warn" style="margin-top:10px">${esc(r ? r.error : 'IA indisponible')}</p>`; cotes(); return; }
+    PA.redacO = { titre: remplir(r.obj.titre, F), chapeau: remplir(r.obj.chapeau, F) };
+    PA.redac = `<div class="prop"><span class="tg ia" style="font:700 11.5px Figtree;border-radius:99px;padding:3px 9px">✦ Proposition</span><h3>${esc(PA.redacO.titre)}</h3><p>${esc(PA.redacO.chapeau)}</p><p class="warn">Les chiffres sont ceux de la page aujourd'hui ; écrits dans le texte, ils ne suivront pas les mises à jour des données.</p><div class="acts"><button class="go" data-use>Utiliser ce texte</button><button class="b2" data-noprop>Garder le mien</button></div></div>`; cotes();
+  }
+
+  /* ---------------- 7. Événements ---------------- */
+  let tR = null; const rendreTard = () => { clearTimeout(tR); tR = setTimeout(rendre, 350); };
+  function saisie(e) { const t = e.target, D = D0();
+    if (t.dataset.t) { D[t.dataset.t] = t.value; rendreTard(); }
+    if (t.dataset.cl) { const b = (D.blocks || []).find(x => x.id === t.dataset.cl); if (b) { b.title = t.value; b._titreU = 1; rendreTard(); } } }
+  function change(e) { const t = e.target; if (!t.dataset.iapcmp) return;
+    const M = PL().matrice && PL().matrice(); if (!M) return; const k = t.dataset.iapcmp, el = M.f.contentDocument && M.f.contentDocument.getElementById('cmp' + k);
+    if (el) { el.value = t.value; el.dispatchEvent(new Event('change', { bubbles: true })); } else { if (k === 'f') M.S.cmp = { f: t.value, a: null, b: null }; else M.S.cmp[k] = t.value; }
+    if (PA.genere) PA.recompose = true; setTimeout(dessiner, k === 'f' ? 1500 : 200); }
+  function clic(e) {
+    const t = e.target.closest('button, a'); if (!t) return; const d = t.dataset;
+    if (t.tagName === 'A') e.preventDefault();
+    if (d.iapill !== undefined) { const pb = $('#sia-pill'); if (pb) pb.click(); return; }
+    if (d.ty2 && d.ty2 !== PA.type) { PA.type = d.ty2; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); dessiner(); return; }
+    if (d.mo) { if (PA.type === 'obs') PA.obs = d.mo; else PA.dir = d.mo; if (PA.genere && PA.type !== 'obs') styler(PA.dir); dessiner(); return; }
+    if (d.sans !== undefined) return sortir(true);
+    if (d.next === '2') return aller(2);
+    if (d.next === '3') return composer();
+    if (d.step) { const n = +d.step; if (n >= 1 && n <= PA.max && n !== PA.etape) { if (n === 1 && PA.genere) { /* retour au choix du type : la page sera recomposée */ } aller(n); } return; }
+    const S = ST(), C = S.prop && S.prop.chap;
+    if (d.tg != null && C) { C[+d.tg].off = !C[+d.tg].off; dessiner(); return; }
+    if (d.up != null && C && +d.up > 0) { const i = +d.up; [C[i - 1], C[i]] = [C[i], C[i - 1]]; dessiner(); return; }
+    if (d.dn != null && C && +d.dn < C.length - 1) { const i = +d.dn; [C[i + 1], C[i]] = [C[i], C[i + 1]]; dessiner(); return; }
+    if (d.vz && C) { const [i, v] = d.vz.split('|'); C[+i].viz = v; dessiner(); return; }
+    // Ajuster
+    if (d.tab != null) { PA.tab = +d.tab; dessiner(); return; }
+    if (d.desel !== undefined) { PA.sel = null; cotes(); return; }
+    const b = (D0().blocks || []).find(x => x.id === PA.sel);
+    if (d.v && b && b.mx) { b.mx.viz = d.v; b.mx.vizBy = 'u'; rendre(); cotes(); return; }
+    if (d.mv && b) { deplacer(b, +d.mv); rendre(); cotes(); return; }
+    if (d.off !== undefined && b) { b.on = false; PA.sel = null; rendre(); dessiner(); return; }
+    if (d.add) { const x = (D0().blocks || []).find(y => y.id === d.add); if (x) { const D = D0(), V = chapitres().filter(y => y.on); D.blocks.splice(D.blocks.indexOf(x), 1); D.blocks.splice(V.length ? D.blocks.indexOf(V[V.length - 1]) + 1 : D.blocks.length, 0, x); x.on = true; } rendre(); dessiner(); return; }
+    if (d.send !== undefined) return envoyer();
+    if (d.ex) { const i = $('#iap-cmd'); if (i) i.value = d.ex; return envoyer(d.ex); }
+    if (d.keep !== undefined) { PA.prev = null; dessiner(); return; }
+    if (d.undo !== undefined && PA.prev) { restaurerPage(PA.prev.snap); PA.prev = null; rendre(); dessiner(); return; }
+    if (d.rsx !== undefined) { PA.rs = null; cotes(); return; }
+    if (d.pub) return rediger(d.pub);
+    if (d.use !== undefined && PA.redacO) { const D = D0(); D.title = PA.redacO.titre; D.lead = PA.redacO.chapeau; PA.redac = ''; PA.redacO = null; rendre(); cotes(); return; }
+    if (d.noprop !== undefined) { PA.redac = ''; PA.redacO = null; cotes(); return; }
+    if (d.expert !== undefined) { sortir(false); const D = D0(); try { if (D && D.mx) g('mxOpen')(D.type === 'cmp' ? 'cmp' : 'story', D.mx.prof); } catch (x) { } return; }
+    if (d.fin !== undefined) { if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; } sortir(false); try { g('toast')('Page générée : elle est modifiable dans le Studio (bouton « Éditer »).'); } catch (x) { } return; }
+  }
+  function sortir(sansIA) { // fin du parcours : retour au Studio (page éditable), ou au parcours sans IA
+    PA.actif = false; try { PL().clore && PL().clore(); if (sansIA) { ST().manuel = true; ST().hidden = true; } } catch (e) { } document.body.classList.remove('iap', 'iap-adj'); const o = $('#out'); if (o) o.style.cssText = ''; $$('#out section.iap-sel').forEach(x => x.classList.remove('iap-sel'));
+    window.StudioIA.log && window.StudioIA.log({ etape: 'parcours IA', detail: sansIA ? 'continué sans l\'IA' : 'page générée' });
+    if (sansIA && !PA.genere) { try { const T = $('#typm'); if (T) T.classList.remove('mxwide'); g('typeStep')(); } catch (e) { } }
+    else rendre();
+  }
+  // rafraîchissement doux pendant l'attente du plan (sans redessiner un écran où l'on clique)
+  setInterval(() => { if (!PA.actif) return; if (PA.etape === 1) { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre1(); } else if (PA.etape === 2 && (etatPlan() !== 'pret' || PA._vu !== ST().prop)) { PA._vu = etatPlan() === 'pret' ? ST().prop : null; dessiner(); } else if (PA.etape === 2 && PA.compose) { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre2(); } }, 1000);
+  if (document.readyState === 'complete') { monter(); brancher(); } else window.addEventListener('load', () => { monter(); brancher(); });
+  window.StudioIA && (window.StudioIA.parcours = PA);
+  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, modeles, etatPlan };
 })();
 
 </script>
