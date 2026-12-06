@@ -11933,6 +11933,192 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
   };
 })();
 
+/* =====================================================================
+   Studio dataviz Huwise · module IA, lot 2 : ce que le Studio envoie aux agents
+   - StudioIA.catalogueIA()          : blocs que le Studio sait produire, graphiques du modèle de page choisi
+   - StudioIA.profilIA(intention)    : profil du jeu au format des agents, toujours sous 9 800 caractères
+   - StudioIA.blocsPour(nomDuChamp)  : blocs compatibles avec un champ (contrôle des réponses, lot 3)
+   - Lecture seule : lit P, DOC, CUR, KINDS, DIRS, FIXK du Studio, n'en modifie aucun, n'appelle aucun agent.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const MAX = 9800; // l'API refuse au-delà de 10 000 caractères (HTTP 422) ; marge pour l'enveloppe
+  const g = n => { try { return new Function(`return typeof ${n} === 'undefined' ? undefined : ${n}`)(); } catch (e) { return undefined; } }; // variables globales du Studio (const/let)
+  const size = o => JSON.stringify(o).length;
+  const normW = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const cut = (t, n) => { t = String(t == null ? '' : t); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+  const r3 = v => v == null || !isFinite(v) ? undefined : Math.abs(v) >= 100 ? Math.round(v) : +(+v).toPrecision(3);
+
+  /* ---------------- Rôle des champs (déduit du profil du Studio, sans requête) ---------------- */
+  const EVT = /(ouverture|creation|cr[ée]ation|debut|d[ée]but|start|fin_|_fin|end|maj|mise_a_jour|update|naissance|actualis|due|rupture|inscription|depot|deces|fermeture|signature|rentree_pedagogique)/i;
+  const YEARN = /annee|ann[ée]e|rentree|rentr[ée]e|millesime|year|exercice|session|campagne/i;
+  const ADD = /effectif|nombre|^nb_|_nb_|filles|garcons|femmes|hommes|eleves|etudiants|total|inscrits|candidats|admis|presents|population|habitants|montant|_f$|_g$|_h$/i;
+  function metaOf(P, name) { return ((P.meta && P.meta.fields) || []).find(m => m.name === name) || {}; }
+  function roleOf(P, f) {
+    const N = P.N || 0, txt = normW(f.name + ' ' + (f.label || ''));
+    if (f.type === 'geo') return 'lieu';
+    if (f.type === 'date') return EVT.test(txt) || /date de/.test(txt) && !YEARN.test(f.name) ? 'date_evenement' : 'periode';
+    if (f.type === 'num') {
+      if (f.skip === 'coordonnée') return 'coordonnee';
+      if (CODE.test(f.name) || f.id && /^code|^id/i.test(f.name)) return 'code';
+      if (YEARN.test(f.name) && f.int && f.mn >= 1900 && f.mx <= 2100) return 'periode';
+      return 'mesure';
+    }
+    // texte
+    if (N && f.cnt > N * 1.05) return 'categorie_multivaluee';
+    if (f.top && f.top.length >= 2 && YEARN.test(txt) && f.top.every(t => /^(19|20)\d\d$/.test(String(t.label)))) return 'periode';
+    // nombres rangés en texte (ex. « taux_reu_s » = "96") : ni somme ni moyenne possibles en ODSQL, l'agent doit le savoir
+    if (f.top && f.top.length >= 3 && f.k > 12 && f.top.every(t => /^-?\d+([.,]\d+)?$/.test(String(t.label).trim())) && !/code|^id|_id$|siret|siren|uai|insee|postal|zip|^cp$|_cp$|commune|lat|lon|coord|tel|phone/i.test(f.name)) return 'nombre_en_texte';
+    if (/adresse|address|street|^rue|_rue/i.test(f.name) && !/url|mail|zip|postal|code/i.test(f.name)) return N && f.k > 0.5 * N ? 'texte_libre' : 'libelle';
+    if (f.id && CODE.test(f.name + ' ' + (f.label || ''))) return 'code';
+    if (f.skip) return N && f.k > 0.5 * N ? (f.id ? 'code' : 'texte_libre') : 'libelle';
+    return f.k != null && f.k > 300 ? 'libelle' : 'categorie';
+  }
+  const CODE = /code|^id$|^id_|_id$|identifiant|num[ée]ro|siret|siren|uai|insee|postal|zip|url|lien|link|mail|phone|t[ée]l[ée]phone|facebook|twitter|messenger|rnb/i;
+  const TYPE = { text: 'texte', num: 'nombre', date: 'date', geo: 'lieu' };
+
+  function champIA(P, f) {
+    const m = metaOf(P, f.name), a = m.annotations || {}, role = roleOf(P, f), N = P.N || 0;
+    const c = { nom: f.name, type: TYPE[f.type] || f.type, role };
+    if (f.label && normW(f.label).replace(/[^a-z0-9]/g, '') !== normW(f.name).replace(/[^a-z0-9]/g, '')) c.libelle = cut(f.label, 80);
+    if (N && f.cnt != null && f.cnt < N * 0.95 && role !== 'categorie_multivaluee') c.remplissage = Math.round(f.cnt / N * 100) + ' %';
+    if (f.k != null) c.distinct = f.k;
+    if (a.unit) c.unite = a.unit;
+    if (role === 'categorie_multivaluee') c.multivalue = true;
+    if (f.type === 'num' && role !== 'coordonnee') {
+      Object.assign(c, { min: r3(f.mn), max: r3(f.mx), moyenne: r3(f.moy), mediane: r3(f.med) });
+      if (f.int) c.entier = true;
+      if (role === 'mesure') c.additif = !!(a.unit === '€' || ADD.test(f.name)) && !/taux|part|pourcent|ratio|moyen|indice|prix|age/i.test(f.name);
+    }
+    if (f.type === 'date' && f.years && f.years.length) { const ys = f.years.map(y => y.x).filter(x => x != null).sort((x, y) => x - y); c.annees = ys.length > 12 ? { de: ys[0], a: ys[ys.length - 1], nombre: ys.length } : ys; }
+    if (role === 'periode' && f.type === 'text' && f.top) c.annees = f.top.map(t => String(t.label)).sort();
+    if (f.top && f.type === 'text' && role !== 'periode') c.exemples = f.top.filter(t => t.label != null && t.label !== '').slice(0, 5).map(t => cut(t.label, 40));
+    if (f.failed) c.profil_incomplet = true;
+    return c;
+  }
+
+  /* ---------------- Ajustement à la taille maximale ---------------- */
+  function relevance(c, intention) {
+    const words = normW(intention).split(/[^a-z]+/).filter(w => w.length >= 4).map(w => w.slice(0, 5));
+    const hit = t => words.filter(w => normW(t).includes(w)).length;
+    let sc = hit(c.nom + ' ' + (c.libelle || '')) * 10;
+    sc += { periode: 30, categorie: 25, mesure: 6, nombre_en_texte: 4, categorie_multivaluee: 4, libelle: 3, date_evenement: 3, lieu: 2, code: 1, texte_libre: 0, coordonnee: 0 }[c.role] || 0;
+    return sc;
+  }
+  const stem = n => normW(n).replace(/_?(filles|garcons|femmes|hommes|feminin|masculin|total|f|g|h)$/, '');
+  function fit(out, intention, max) {
+    const MAX = max; if (size(out) <= MAX) return out;
+    // un champ « …_garcons » hérite du score de son pendant « …_filles » : on garde les paires comparables
+    const sc = new Map(out.champs.map(c => [c, relevance(c, intention)]));
+    out.champs.forEach(c => { if (c.role === 'mesure') out.champs.forEach(d => { if (d !== c && d.role === 'mesure' && stem(d.nom) === stem(c.nom)) sc.set(c, Math.max(sc.get(c), sc.get(d))); }); });
+    const all = out.champs.slice().sort((a, b) => sc.get(b) - sc.get(a) || a._i - b._i);
+    const steps = [ // du plus léger au plus fort : on enlève d'abord ce qui sert le moins
+      c => (c.exemples && (c.exemples = c.exemples.slice(0, 3)), c),
+      c => { delete c.distinct; delete c.remplissage; return c; },
+      c => { if (c.role === 'mesure') { delete c.moyenne; delete c.min; } return c; },
+      c => { delete c.libelle; delete c.exemples; delete c.mediane; return c; }
+    ];
+    const res = { ...out, champs: [] }; let omis = [];
+    for (const c0 of all) {
+      let c = { ...c0 }; res.champs.push(c);
+      for (const s of steps) { if (size(res) <= MAX - 160) break; res.champs[res.champs.length - 1] = c = s({ ...c }); }
+      if (size(res) > MAX - 160) { res.champs.pop(); omis.push(c0.nom); }
+    }
+    // remettre l'ordre du jeu, plus lisible pour l'agent
+    res.champs.sort((a, b) => a._i - b._i);
+    if (omis.length) res.champs_omis = { nombre: omis.length, raison: "moins utiles pour l'intention ; le Studio peut les fournir sur demande", noms: [] };
+    // les noms des champs omis seulement s'il reste de la place
+    for (const n of omis) { res.champs_omis.noms.push(n); if (size(res) > MAX) { res.champs_omis.noms.pop(); break; } }
+    if (!res.champs_omis || !res.champs_omis.noms.length) res.champs_omis && delete res.champs_omis.noms;
+    return res;
+  }
+
+  /* ---------------- Profil du jeu ---------------- */
+  function profilIA(intention, max) {
+    max = Math.min(MAX, max || MAX);
+    const P = g('P'); if (!P || !P.fields) return { erreur: 'aucun jeu chargé dans le Studio' };
+    const DOC = g('DOC') || {};
+    intention = intention != null ? intention : (DOC.intent || '');
+    const all = P.fields.map((f, i) => ({ ...champIA(P, f), _i: i }));
+    const vide = c => c.distinct === 0 || c.remplissage === '0 %';
+    const champs = all.filter(c => !vide(c));
+    const per = champs.filter(c => c.role === 'periode');
+    let out = {
+      intention: cut(intention || "Montrer l'essentiel de ce jeu", 600),
+      jeu: { titre: cut(P.title, 160), producteur: cut(P.publisher, 100) || undefined, portail: P.dom, identifiant: P.ds, lignes: P.N, nombre_de_champs: P.fields.length, licence: cut(P.license, 60) || undefined, mis_a_jour: P.modified ? String(P.modified).slice(0, 10) : undefined, filtre_du_studio: P.where || undefined },
+      periode: per.length ? { champ: per[0].nom, type: per[0].type === 'texte' ? 'texte' : per[0].type === 'nombre' ? 'nombre' : 'date', annees: per[0].annees } : null,
+      dates_evenement: champs.filter(c => c.role === 'date_evenement').map(c => c.nom),
+      champs_vides: all.filter(vide).map(c => c.nom),
+      champs
+    };
+    out = fit(out, out.intention, max);
+    out.champs.forEach(c => delete c._i); if (!out.champs_vides.length) delete out.champs_vides;
+    return out;
+  }
+
+  /* ---------------- Catalogue des blocs ---------------- */
+  const GRP = { 'Catégories': 'categories', 'Parts': 'parts', 'Qualité': 'qualite', 'Nombres': 'nombres', 'Temps': 'temps', 'Lieux': 'lieux', 'Croisements': 'croisements', 'Synthèse': 'synthese', 'Taux': 'taux', 'Comparer': 'comparer', 'Tous': 'avances', 'Évolution': 'evolution', 'Mise en page': 'textes', 'Filtres': 'filtres', 'DSFR': 'dsfr' };
+  const INTERNES = new Set(['mx', 'anx']); // produits par le Studio lui-même, pas proposables tels quels
+  function mxGraphs() { // graphiques des chapitres, lus dans l'application matrice du Studio
+    const src = g('MX_APP'); const m = typeof src === 'string' && src.match(/const T = \{([\s\S]*?)\};/);
+    return m ? [...m[1].matchAll(/(\w+): \['([^']+(?:\\'[^']*)?)'/g)].map(x => x[1]) : ['big', 'bars', 'lollipop', 'cols', 'line', 'area', 'donut', 'waffle', 'treemap', 'map', 'mapb', 'pts'];
+  }
+  function catalogueIA(dirId) {
+    const KINDS = g('KINDS'), DIRS = g('DIRS') || {}, CUR = g('CUR') || {}, FIXK = g('FIXK') || [];
+    if (!KINDS) return { erreur: 'catalogue du Studio introuvable' };
+    const id = dirId || CUR.dir, D = DIRS[id] || {};
+    const etat = /^dsfr/.test(id || ''), cmp = D.layout === 'cmp';
+    const blocs = {}, textes = [];
+    Object.entries(KINDS).forEach(([k, K]) => {
+      if (INTERNES.has(k)) return;
+      const dsfr = K.group === 'DSFR' || /\(DSFR\)/.test(K.label);
+      if (dsfr && !etat) return;            // réservés aux sites de l'État
+      if (K.cmp && !cmp) return;            // blocs du comparateur A / B
+      if (K.tx) { textes.push(k + ' : ' + K.label); return; }
+      const gr = GRP[K.group] || 'autres';
+      const champ = K.types && K.types.length ? K.types.map(t => TYPE[t]).join('/') : 'aucun';
+      const croise = K.cross ? ' × ' + K.cross.map(t => TYPE[t]).join('/') : '';
+      (blocs[gr] = blocs[gr] || []).push(`${k} : ${K.label} [${champ}${croise}${K.small ? ', petit' : ''}${K.needs ? ', sous condition' : ''}]`);
+    });
+    return {
+      modele: { id, nom: D.label, description: D.desc, mise_en_page: D.layout || 'standard', graphiques_preferes: D.pref || [], ajoutes_par_le_modele: D.sig || [], reserve_sites_etat: etat || undefined },
+      lecture: "type : nom [type de champ attendu × second champ, petit = format réduit, sous condition = le Studio vérifie que le champ s'y prête]",
+      blocs, textes,
+      blocs_speciaux: {
+        kpis: 'Chiffres clés : 2 à 4 indicateurs en tête de page',
+        filters: 'Barre de filtres : champs catégorie ou période proposés au lecteur',
+        chapitre: { definition: 'un indicateur × un axe (total, période, catégorie ou lieu), avec un graphique', graphiques: mxGraphs() }
+      },
+      toujours_disponibles: FIXK.filter(k => KINDS[k] && !(KINDS[k].cmp && !cmp)),
+      controle: 'Le Studio vérifie chaque bloc proposé avec ses propres règles et écarte ce qui ne passe pas.'
+    };
+  }
+  function blocsPour(nom) {
+    const P = g('P'), KINDS = g('KINDS'); if (!P || !KINDS) return [];
+    const f = P.fields.find(x => x.name === nom); if (!f) return [];
+    return Object.entries(KINDS).filter(([k, K]) => K.types.includes(f.type) && (!K.needs || K.needs(f))).map(([k]) => k);
+  }
+
+  // Catalogue compact : seulement les types de blocs, pour tenir dans le même message que le profil
+  function catalogueCompact(dirId) {
+    const c = catalogueIA(dirId); if (c.erreur) return c;
+    const ids = o => Object.fromEntries(Object.entries(o).map(([k, l]) => [k, l.map(x => x.split(' : ')[0])]));
+    return { modele: { id: c.modele.id, nom: c.modele.nom, mise_en_page: c.modele.mise_en_page, graphiques_preferes: c.modele.graphiques_preferes, reserve_sites_etat: c.modele.reserve_sites_etat },
+      blocs: ids(c.blocs), chapitre: c.blocs_speciaux.chapitre.graphiques };
+  }
+  // Message complet pour un agent : profil + catalogue compact, le tout sous 9 800 caractères
+  function messageIA(intention, opts) {
+    opts = opts || {}; const cat = opts.catalogue === false ? null : catalogueCompact(opts.modele);
+    const reserve = cat ? size({ catalogue: cat }) + 20 : 0;
+    const pr = profilIA(intention, MAX - reserve); if (pr.erreur) return pr;
+    const out = cat ? { ...pr, catalogue: cat } : pr;
+    if (size(out) > MAX) return { erreur: 'message trop long malgré la réduction (' + size(out) + ' caractères)' };
+    return out;
+  }
+  const api = { catalogueIA, catalogueCompact, profilIA, messageIA, blocsPour, _contexte: { roleOf, fit, MAX } };
+  if (window.StudioIA) Object.assign(window.StudioIA, api); else window.StudioIA = api;
+})();
+
 </script>
 </body>
 </html>
