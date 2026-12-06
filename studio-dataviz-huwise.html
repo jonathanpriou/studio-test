@@ -12181,7 +12181,7 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
     if (!SIA || !SIA.isLive || !SIA.isLive() || !P || !P.fields || !P.ds) return;
     const key = P.dom + '|' + P.ds + '|' + intention();
     if (ST.key === key) return;
-    Object.assign(ST, { key, status: 'attente', t0: Date.now(), ms: 0, rep: null, err: null, prop: null, snap: null, applied: false, hidden: false, frame: null });
+    Object.assign(ST, { reouvert: false, key, status: 'attente', t0: Date.now(), ms: 0, rep: null, err: null, prop: null, snap: null, applied: false, hidden: false, frame: null });
     const msg = SIA.messageIA(intention() || undefined);
     if (msg.erreur) { Object.assign(ST, { status: 'erreur', err: msg.erreur }); return; }
     const r = await SIA.ask(AGENT, msg, checkForme);
@@ -12295,13 +12295,13 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
   async function essayer(M, rep) {
     const S = M.S, T = traducteur(M), row = M.get('row'), ok = M.get('ok'), calc = M.get('calc'), aggLab = M.get('aggLab'), chTitle = M.get('chTitle'), ctxTxt = M.get('ctxTxt'), fmt = M.get('fmt'), api = M.get('api'), VZ = M.get('VZ'), chData = M.get('chData');
     const snap = photo(S), out = [], ecartes = [], vus = new Set();
-    if (S.cmpMode) return { prop: { chap: [], ecartes: [{ question: 'Plan de la page', raison: 'le comparateur A / B n\'utilise pas encore le plan de l\'IA : choisissez « Data story » ou « Observatoire » pour l\'utiliser' }], garde: [], perimetre: [], ctx: '', essai: photo(S) }, snap };
     // périmètre de la page (filtre commun à tous les chapitres)
-    const per = Object.entries(rep.perimetre || {}).filter(([f, v]) => (S.F || []).some(x => x.name === f) && Array.isArray(v) && v.length);
+    const perNote = S.cmpMode && rep.perimetre && Object.keys(rep.perimetre).length ? `en comparateur, le périmètre proposé par l'agent (${Object.entries(rep.perimetre).map(([f, v]) => `« ${T.lab(f)} » = ${[].concat(v).join(', ')}`).join(' ; ')}) n'est pas appliqué : ce sont les deux valeurs comparées (étape 2) qui délimitent la page` : null;
+    const per = S.cmpMode ? [] : Object.entries(rep.perimetre || {}).filter(([f, v]) => (S.F || []).some(x => x.name === f) && Array.isArray(v) && v.length);
     const perimetre = [];
     for (const [f, v] of per) { const vals = v.map(String), ex = await existe(api, f, vals, T.lit); if (ex.manque.length) ecartes.push({ question: 'Périmètre de la page', raison: `valeur(s) absente(s) du jeu pour « ${T.lab(f)} » : ${ex.manque.join(', ')}` }); const vv = vals.filter(x => !ex.manque.includes(x)); if (vv.length && (S.foc || []).some(x => x.f === f && !x.not && vv.every(y => x.vals.map(String).includes(y)))) continue; if (vv.length) { S.foc = S.foc || []; S.foc.push({ f, vals: vv, not: false, ia: 1 }); perimetre.push({ f, vals: vv }); } }
     S.cache = {};
-    const periode = [];
+    const periode = perNote ? [perNote] : [];
     if (S.per && S.per.v !== '__all' && !Array.isArray(S.per.v)) {
       const pf = S.per.f || S.per.c;
       if (T.roles[pf] === 'date_evenement') { periode.push(`la période choisie par le Studio (« ${S.per.lab} » ${S.per.v}) est une date d'événement, pas le millésime des données : le plan calcule sur toutes les dates`); S.per.v = '__all'; S.cache = {}; }
@@ -12366,6 +12366,13 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
     return { manque };
   }
 
+  function conflitCmp(M) { // un périmètre sur le champ comparé qui exclut A ou B vide la comparaison
+    const S = M && M.S; if (!S || !S.cmpMode || !S.cmp || !S.cmp.f || !S.cmp.a || !S.cmp.b) return null;
+    const f = (S.foc || []).find(x => x.f === S.cmp.f && !x.not && ![S.cmp.a, S.cmp.b].every(v => x.vals.map(String).includes(String(v))));
+    if (!f) return null; let lab = f.f; try { lab = S.lab((S.F || []).find(x => x.name === f.f)) || f.f; } catch (e) { }
+    return `Le périmètre « ${lab} » = ${f.vals.join(', ')} exclut ${[S.cmp.a, S.cmp.b].filter(v => !f.vals.map(String).includes(String(v))).join(' et ')} : la comparaison sera vide. Retirez ce périmètre (étape 2) ou comparez des valeurs qui en font partie.`;
+  }
+
   /* ---------------- 6. Appliquer ou refuser ---------------- */
   function appliquer() {
     const M = matrice(); if (!M || !ST.prop || ST.prop.S !== M.S) return;
@@ -12386,7 +12393,7 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
 
   /* ---------------- 7. Panneau « Plan proposé par l'IA » ---------------- */
   const CSS = `.sip{position:fixed;top:72px;right:16px;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 150px);overflow:auto;z-index:2147482990;background:#fff;color:#1a1d3a;border-radius:16px;box-shadow:0 16px 48px rgba(10,13,44,.28);font:13.5px/1.45 system-ui,sans-serif;padding:16px 18px;display:none}
-.sip.on{display:block}.sip h3{margin:0 0 2px;font-size:16px}.sip .m{color:#5a5f86;font-size:12px}.sip ol{margin:10px 0 0;padding:0;list-style:none;counter-reset:c}.sip li{border:1px solid #e4e6f2;border-radius:12px;padding:9px 11px;margin:0 0 8px}
+.sip.on{display:block}.sip h3{margin:0 0 2px;font:700 16px/1.3 system-ui,sans-serif;color:#1a1d3a;letter-spacing:0}.sip ol.et{margin:8px 0}.sip ol.et li{border:0;padding:2px 0;margin:0;font-size:13px}.sip .m{color:#5a5f86;font-size:12px}.sip ol{margin:10px 0 0;padding:0;list-style:none;counter-reset:c}.sip li{border:1px solid #e4e6f2;border-radius:12px;padding:9px 11px;margin:0 0 8px}
 .sip li b{display:block}.sip .c{font-size:12px;color:#38407a;background:#f2f3fb;border-radius:8px;padding:5px 8px;margin:5px 0}.sip .v{font-weight:700;color:#1a1d3a;font-size:12.5px}.sip .w{color:#9a5b00;font-size:12px}.sip .x{border-color:#f0d6d6;background:#fffafa}
 .sip .bt{display:flex;gap:8px;margin-top:12px;position:sticky;bottom:-16px;background:#fff;padding:10px 0 4px}.sip button{font:600 13px system-ui,sans-serif;border-radius:10px;padding:9px 12px;cursor:pointer;border:1px solid #d6d9ea;background:#fff;color:#1a1d3a}.sip button.p{background:#3355ff;border-color:#3355ff;color:#fff}
 .sip .cl{position:absolute;top:10px;right:12px;border:0;background:none;font-size:18px;padding:2px 6px}.sip details{margin-top:8px}.sip summary{cursor:pointer;font-weight:600}.sip .ok{color:#127a4c;font-weight:600}
@@ -12399,16 +12406,20 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
     const t = document.createElement('button'); t.id = 'sip-tab'; t.className = 'sip-tab'; t.textContent = 'Plan de l\'IA'; document.body.appendChild(t);
     t.addEventListener('click', () => { ST.hidden = false; dessiner(); });
     d.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.a === 'ok') appliquer(); if (b.dataset.a === 'non') { if (ST.applied) annuler(); ST.hidden = true; dessiner(); }
+      if (b.dataset.a === 'ok') appliquer(); if (b.dataset.a === 'court') court(); if (b.dataset.a === 'stop') { AUTO.stop = true; } if (b.dataset.a === 'non') { if (ST.applied) annuler(); ST.hidden = true; dessiner(); }
       if (b.dataset.a === 'ferme') { ST.hidden = true; dessiner(); } if (b.dataset.a === 'annule') annuler(); });
   }
   function dessiner() {
     monter(); const d = $('#sip'), t = $('#sip-tab'), M = matrice();
+    const cf = conflitCmp(M); if (cf && cf !== ST.cf) { ST.cf = cf; ST.hidden = false; } if (!cf) ST.cf = null;
+    if (AUTO.on || AUTO.fin || AUTO.err) return dessinerAuto();
     const visible = !!(M && ST.key && ST.status);
     d.classList.toggle('on', visible && !ST.hidden); t.classList.toggle('on', visible && ST.hidden);
     if (!visible || ST.hidden) return;
     const s = Math.round((ST.ms || Date.now() - ST.t0) / 1000);
     let h = `<button class="cl" data-a="ferme" aria-label="Réduire">×</button><h3>Plan proposé par l'IA</h3>`;
+    if (ST.reouvert) { d.innerHTML = h + `${ST.cf ? `<p class="w">⚠ ${esc(ST.cf)}</p>` : ''}<p class="m">La matrice reprend la page composée à partir du plan de l'IA. Modifiez ce que vous voulez, puis recomposez la page.</p><div class="bt"><button class="p" data-a="court">Composer la page</button><button data-a="ferme">Réduire</button></div>`; return; }
+    if (ST.cf) h += `<p class="w" role="alert" style="background:#fff4e5;border-radius:8px;padding:7px 9px">⚠ ${esc(ST.cf)}</p>`;
     if (ST.status === 'attente' || ST.status === 'recu' && !ST.prop) h += `<p class="att"><i></i>${ST.status === 'attente' ? 'L\'agent prépare des chapitres' : 'Le Studio calcule et contrôle chaque chapitre'}… ${s} s</p><p class="m">Vous pouvez continuer avec le plan du Studio : la proposition s'affichera ici.</p>`;
     else if (ST.status === 'erreur') h += `<p class="w">L'IA n'a pas pu proposer de plan : ${esc(ST.err)}</p><p class="m">Le plan du Studio reste en place ; tout fonctionne sans l'IA.</p><div class="bt"><button data-a="ferme">Fermer</button></div>`;
     else if (ST.prop) {
@@ -12419,11 +12430,76 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
       h += '<ol>' + P.chap.map((c, i) => `<li><b>${i + 1}. ${esc(c.q)}</b><div class="c">Calcul du Studio : ${esc(c.clair)}</div><div class="v">${esc(c.apercu)}</div>${c.pourquoi ? `<div class="m">Pourquoi : ${esc(c.pourquoi)}</div>` : ''}${[...c.alertes, ...(c.vizNote ? [c.vizNote] : [])].map(a => `<div class="w">⚠ ${esc(a)}</div>`).join('')}</li>`).join('') + '</ol>';
       if (P.ecartes.length) h += `<details ${P.chap.length ? '' : 'open'}><summary>Chapitres écartés (${P.ecartes.length})</summary><ol>${P.ecartes.map(x => `<li class="x"><b>${esc(x.question)}</b><div class="w">${esc(x.raison)}</div></li>`).join('')}</ol></details>`;
       if (P.garde.length) h += `<details><summary>Mises en garde de l'agent (${P.garde.length})</summary><ul>${P.garde.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
-      h += ST.applied ? `<p class="ok">Plan appliqué à la matrice. Vous pouvez l'ajuster dans les étapes, comme d'habitude.</p><div class="bt"><button data-a="annule">Revenir au plan du Studio</button><button data-a="ferme">Réduire</button></div>`
-        : P.chap.length ? `<div class="bt"><button class="p" data-a="ok">Utiliser ce plan</button><button data-a="non">Garder le plan du Studio</button></div>` : `<p class="m">Aucun chapitre n'a passé les contrôles : le plan du Studio reste en place.</p><div class="bt"><button data-a="ferme">Fermer</button></div>`;
+      h += ST.applied ? `<p class="ok">Plan appliqué à la matrice. Ajustez-le dans les étapes, puis « Composer la page » ou « Continuer » comme d'habitude.</p><div class="bt" style="flex-wrap:wrap"><button class="p" data-a="court">Composer la page</button><button data-a="annule">Revenir au plan du Studio</button><button data-a="ferme">Réduire</button></div>`
+        : P.chap.length ? `<div class="bt" style="flex-wrap:wrap"><button class="p" data-a="court">Utiliser ce plan et composer la page</button><button data-a="ok">Ajuster d'abord dans la matrice</button><button data-a="non">Garder le plan du Studio</button></div>` : `<p class="m">Aucun chapitre n'a passé les contrôles : le plan du Studio reste en place.</p><div class="bt"><button data-a="ferme">Fermer</button></div>`;
     }
     d.innerHTML = h;
   }
+
+  /* ---------------- 7 bis. Parcours court : le Studio passe seul les étapes de la matrice, avec ses choix par défaut ---------------- */
+  const AUTO = { on: false, stop: false, etapes: [], fin: null, err: null, t0: 0 };
+  const attendre = ms => new Promise(r => setTimeout(r, ms));
+  const vis = el => !!(el && el.offsetParent !== null && !el.disabled);
+  async function court() {
+    if (AUTO.on) return; if (!ST.applied) appliquer(); if (!ST.applied) return;
+    Object.assign(AUTO, { on: true, stop: false, etapes: [], fin: null, err: null, t0: Date.now() });
+    const note = t => { AUTO.etapes.push(t); dessinerAuto(); };
+    const limite = Date.now() + 180000;
+    try {
+      // 1. étapes de la matrice
+      let dernier = null, meme = 0;
+      while (Date.now() < limite && !AUTO.stop) {
+        const M = matrice();
+        if (!M) break; // la matrice s'est fermée : on passe à la génération
+        const doc = M.f.contentDocument, nx = doc && doc.getElementById('stnext'), CUR = M.get('CUR'), S = M.S;
+        if (S.cmpMode && CUR >= 2 && !(S.cmp && S.cmp.f && S.cmp.a && S.cmp.b && S.cmp.a !== S.cmp.b)) {
+          AUTO.err = 'Choisissez les deux valeurs à comparer (étape 2 de la matrice), puis cliquez « Composer la page ».'; break; }
+        { const cf = conflitCmp(M); if (cf) { AUTO.err = cf; break; } }
+        if (vis($('#typ-b [data-mxgen]')) || vis($('#typ-b [data-obsgen]'))) break; // la matrice a rendu la main au Studio
+        if (doc && doc.querySelector('.spin, .it-load') || !vis(nx) || /Calcul/.test(nx.textContent)) { await attendre(500); continue; }
+        const lab = nx.textContent.replace(/\s+/g, ' ').replace(/^Continuer\s*:\s*/, '').replace(/→/, '').trim();
+        if (lab === dernier && ++meme > 6) { AUTO.err = `la matrice ne passe pas l'étape « ${lab} » : terminez-la à la main`; break; }
+        if (lab !== dernier) { meme = 0; note(lab); } dernier = lab;
+        nx.click(); await attendre(900);
+      }
+      if (AUTO.stop) throw new Error('arrêté : vous reprenez la main dans la matrice');
+      if (AUTO.err) throw new Error(AUTO.err);
+      // 2. génération de la page (data story, comparateur) ou de l'observatoire
+      for (let i = 0; i < 120 && !AUTO.stop; i++) {
+        const g = $('#typ-b [data-mxgen]'), o = $('#typ-b [data-obsgen]');
+        if (vis(g)) { note('Génération de la page'); g.click(); break; }
+        if (vis(o)) { note('Plan de l\'observatoire'); o.click(); await attendre(1200);
+          for (let j = 0; j < 60; j++) { const B = [...document.querySelectorAll('#typ-b [data-obs]')]; if (B.length) { const rec = B.find(b => b.closest('.ab-g, div') && /recommand|proposé|construit/i.test((b.closest('div') || {}).textContent || '')) || B[0]; note('Modèle d\'observatoire'); rec.click(); break; } await attendre(500); }
+          break; }
+        await attendre(500);
+      }
+      // 3. fin : la fenêtre du Studio se ferme quand la page est rendue
+      for (let i = 0; i < 160 && $('#typm.open'); i++) await attendre(500);
+      if ($('#typm.open')) throw new Error('la page n\'a pas été générée dans le temps imparti : terminez à la main');
+      AUTO.fin = { s: Math.round((Date.now() - AUTO.t0) / 1000), type: (g('DOC') || {}).type };
+      window.StudioIA.log({ agent: AGENT, statut: 'page composée (parcours court)', ms: Date.now() - AUTO.t0 });
+    } catch (e) { AUTO.err = e.message; window.StudioIA.log({ agent: AGENT, statut: 'parcours court interrompu', detail: e.message }); }
+    finally { AUTO.on = false; dessinerAuto(); }
+  }
+  function ajuster() { // rouvre la matrice de la page générée, avec les choix en cours
+    const D = g('DOC') || {}; AUTO.fin = null; AUTO.err = null; dessinerAuto();
+    const b = document.querySelector('[data-oplplan]'); if (D.type === 'obs' && b) { b.click(); return; }
+    const mo = g('mxOpen'); if (typeof mo === 'function' && D.mx) mo(D.type === 'cmp' ? 'cmp' : 'story', D.mx.prof);
+  }
+  function dessinerAuto() {
+    monter(); const d = $('#sip'), t = $('#sip-tab');
+    if (!AUTO.on && !AUTO.fin && !AUTO.err) { d.classList.remove('on'); return dessiner(); }
+    d.classList.add('on'); t.classList.remove('on');
+    const s = Math.round((Date.now() - AUTO.t0) / 1000);
+    let h = `<h3>${AUTO.on ? 'Le Studio compose la page' : AUTO.fin ? 'Page composée à partir du plan de l\'IA' : 'Composition interrompue'}</h3>`;
+    h += `<ol class="et">${AUTO.etapes.map((x, i) => `<li>${i < AUTO.etapes.length - 1 || !AUTO.on ? '✓' : '<span class="att"><i></i></span>'} ${esc(x)}</li>`).join('')}</ol>`;
+    if (AUTO.on) h += `<p class="m">${s} s · chaque étape est celle de la matrice, avec ses choix par défaut.</p><div class="bt"><button data-a="stop">Arrêter et ajuster moi-même</button></div>`;
+    else if (AUTO.fin) h += `<p class="ok">Page prête en ${AUTO.fin.s} s. Les chiffres sont calculés par le Studio, comme dans le parcours habituel.</p><div class="bt"><button class="p" data-a="ajuster">Ajuster dans la matrice</button><button data-a="finok">Fermer</button></div>`;
+    else h += `<p class="w">${esc(AUTO.err)}</p><p class="m">Le plan de l'IA reste appliqué dans la matrice : vous pouvez continuer à la main.</p><div class="bt"><button data-a="finok">Fermer</button></div>`;
+    d.innerHTML = h;
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#sip button'); if (!b) return;
+    if (b.dataset.a === 'ajuster') ajuster(); if (b.dataset.a === 'finok') { AUTO.fin = null; AUTO.err = null; ST.hidden = true; dessiner(); } });
 
   /* ---------------- 8. Boucle : lancer l'appel, préparer la proposition quand la matrice est prête ---------------- */
   let busy = false;
@@ -12433,13 +12509,14 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
       const SIA = window.StudioIA; if (!SIA || !SIA.isLive || !SIA.isLive()) { const d = $('#sip'); if (d) { d.classList.remove('on'); $('#sip-tab').classList.remove('on'); } return; }
       if ($('#typm.open') || matrice()) lancer();
       const M = matrice();
-      if (M && ST.status === 'recu' && (!ST.prop || ST.prop.S !== M.S) && ST.frame !== M.S) { ST.frame = M.S; ST.prop = null; ST.applied = false; dessiner(); const { prop } = await essayer(M, ST.rep); prop.S = M.S; ST.prop = prop; window.StudioIA.log({ agent: AGENT, statut: 'plan contrôlé', detail: `${prop.chap.length} gardé(s), ${prop.ecartes.length} écarté(s)` }); }
-      dessiner();
+      if (M && ST.applied && ST.prop && ST.prop.S !== M.S && ST.frame !== M.S) { ST.frame = M.S; ST.reouvert = true; ST.hidden = false; } // matrice rouverte depuis la page : le plan y est déjà
+      else if (M && ST.status === 'recu' && !ST.reouvert && (!ST.prop || ST.prop.S !== M.S) && ST.frame !== M.S) { ST.frame = M.S; ST.prop = null; ST.applied = false; dessiner(); const { prop } = await essayer(M, ST.rep); prop.S = M.S; ST.prop = prop; window.StudioIA.log({ agent: AGENT, statut: 'plan contrôlé', detail: `${prop.chap.length} gardé(s), ${prop.ecartes.length} écarté(s)` }); }
+      if (AUTO.on) dessinerAuto(); else dessiner();
     } catch (e) { console.warn('[Studio IA · plan]', e); } finally { busy = false; }
   }
   function demarrer() { setInterval(tick, 900); }
   if (document.readyState === 'complete') demarrer(); else window.addEventListener('load', demarrer);
-  if (window.StudioIA) window.StudioIA.plan = { etat: () => ({ ...ST, rep: ST.rep, prop: ST.prop && { ...ST.prop, essai: undefined, S: undefined } }), appliquer, annuler, _test: { checkForme, essayer, matrice, traducteur } };
+  if (window.StudioIA) window.StudioIA.plan = { etat: () => ({ ...ST, rep: ST.rep, prop: ST.prop && { ...ST.prop, essai: undefined, S: undefined } }), appliquer, annuler, court, auto: () => ({ on: AUTO.on, etapes: AUTO.etapes.slice(), fin: AUTO.fin, err: AUTO.err }), _test: { checkForme, essayer, matrice, traducteur, conflitCmp } };
 })();
 
 </script>
