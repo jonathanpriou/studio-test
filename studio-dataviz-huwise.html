@@ -12863,7 +12863,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
 
   /* ---------------- 1. Interface commune ---------------- */
   const CSS = `
-body.iap-mapbloc #out .opl-map .opl-chip:not(.on){display:none!important}body.iap #typm{opacity:0!important;pointer-events:none!important}body.iap #sip,body.iap #sip-tab{display:none!important}
+#iap-banc{position:fixed;right:18px;bottom:18px;z-index:2147483000;width:440px;max-height:70vh;overflow:auto;background:#fff;border:2px solid #6d4aff;border-radius:16px;box-shadow:0 12px 40px rgba(10,13,44,.25);padding:14px 16px;font:13.5px/1.45 'Figtree',system-ui,sans-serif;color:#0b0b12}#iap-banc .bh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}#iap-banc .bh button{border:0;background:none;font-size:18px;cursor:pointer}#iap-banc .mute{color:#5b5f73;margin:0 0 8px}#iap-banc .warn{color:#b3261e}#iap-banc button.go{background:#ffff64;border:0;border-radius:99px;padding:8px 16px;font-weight:800;cursor:pointer}#iap-banc table{width:100%;border-collapse:collapse;margin-top:6px}#iap-banc td{border-top:1px solid #eceef5;padding:4px 6px;vertical-align:top}#iap-banc td:first-child{font-weight:800;width:18px}#iap-banc td:last-child{white-space:nowrap;color:#5b5f73}#iap-banc .sc{font-size:15px;margin:8px 0 0}#iap-banc .acts{display:flex;gap:8px;margin-top:10px}#iap-banc .acts button{border:1px solid #d6d9e6;background:#fff;border-radius:99px;padding:6px 12px;cursor:pointer}body.iap-mapbloc #out .opl-map .opl-chip:not(.on){display:none!important}body.iap #typm{opacity:0!important;pointer-events:none!important}body.iap #sip,body.iap #sip-tab{display:none!important}
 body.iap #sia-pill{display:none!important}#iap .ia{border:0;color:#fff;cursor:pointer}body.iap-adj #sia-pill{display:none!important}body.iap-adj #tool,body.iap-adj .mock-badge{display:none!important}
 #iap{position:fixed;inset:0;z-index:2147482990;background:#eef0f8;color:#0b0b12;font:15px/1.5 'Figtree',system-ui,sans-serif;overflow:auto;display:none}
 body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inherit;cursor:pointer}
@@ -12979,7 +12979,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function aller(n) {
     PA.etape = n; PA.max = Math.max(PA.max, n); const d = $('#iap'); d.classList.toggle('adj', n === 3); document.body.classList.toggle('iap-adj', n === 3);
     if (n !== 3) { const o = $('#out'); if (o) o.style.cssText = ''; }
-    dessiner(); d.scrollTop = 0;
+    dessiner(); d.scrollTop = 0; try { if (n === 3) bancDessiner(); else { const bx = document.getElementById('iap-banc'); if (bx) bx.remove(); } } catch (e) { }
   }
   function dessiner() {
     const d = $('#iap'); if (!d || !PA.actif) return;
@@ -13642,7 +13642,65 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   setInterval(() => { if (!PA.actif) return; if (PA.etape === 1) { if (etatPlan() === 'pret' && PA._vu1 !== ST().prop) { PA._vu1 = ST().prop; const sc = $('#iap').scrollTop; dessiner(); $('#iap').scrollTop = sc; } else { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre1(); } } else if (PA.etape === 2 && (etatPlan() !== 'pret' || PA._vu !== ST().prop)) { PA._vu = etatPlan() === 'pret' ? ST().prop : null; dessiner(); } else if (PA.etape === 2 && PA.compose) { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre2(); } }, 1000);
   if (document.readyState === 'complete') { monter(); brancher(); } else window.addEventListener('load', () => { monter(); brancher(); });
   window.StudioIA && (window.StudioIA.parcours = PA);
-  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, photoPage, restaurerPage };
+  /* ---------------- 7. Banc de retouche : la série de demandes, passée par le vrai agent sur la page affichée ----------------
+     Visible avec « ?banc » dans l'adresse du Studio, ou Alt+Maj+B. Chaque demande suit le chemin normal (agent, Studio, contrôles),
+     son résultat est vérifié sur la page, puis la page revient en arrière. La page est remise dans son état de départ à la fin. */
+  const BANC = { vis: /[?&#]banc\b/i.test(location.href), run: false, res: null };
+  function bancDemandes() { // demandes construites sur la page : un bloc Barres ajouté sert de cible aux réglages du panneau
+    const P1 = P0(), PB = Pbase(), ok = f => f.type === 'text' && !f.skip && !f.failed && f.k >= 3 && f.k <= 60 && !/code/i.test(f.name);
+    const F1 = (P1.fields || []).find(ok) || (PB.fields || []).find(ok), F2 = (PB.fields || []).find(f => ok(f) && F1 && f.name !== F1.name) || F1;
+    const NUM = (PB.fields || []).find(f => f.type === 'num' && !f.skip && !f.failed && !/^id|code|lat|lon|coord|epsg|nature|^x$|^y$/i.test(f.name));
+    return { F1, F2, NUM }; }
+  function bancListe(ctx) { const B = blocsPage(), bb = B.find(x => x._banc), TB = bb ? bb.title : '', pd = pageDesc(), L = [];
+    const chap = B.map((b, i) => ({ b, d: pd.blocs[i] })).filter(x => x.b.kind === 'mx');
+    const c9 = chap.find(x => (x.d.graphiques_possibles || []).includes('bars') && x.b.mx.viz !== 'bars'), c10 = chap[chap.length - 1], carte = chap.find(x => estCarte(x.b) && zoneDe(x.b) && zoneDe(x.b) !== 'carte');
+    const add = (c, cle, f) => L.push({ c, cle, f });
+    add('Change le titre de la page en « Tableau de bord »', 'titre', () => D0().title === 'Tableau de bord');
+    add('Change le surtitre en « Observatoire 2025 »', 'surtitre', () => D0().kicker === 'Observatoire 2025');
+    add('Mets le titre de l\'en-tête en jaune', 'couleur', () => { if (estDsfr()) return 'na'; const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(((C0().hero || {}).title) || ''); if (!m) return false; const [r, g2, b2] = [m[1], m[2], m[3]].map(x => parseInt(x, 16)); return r > 190 && g2 > 160 && b2 < 130; });
+    if (bb) { add(`Le graphique « ${TB} » : n'affiche que 5 valeurs`, 'valeurs', () => bb.topn === 5);
+      add(`Trie le graphique « ${TB} » par ordre alphabétique`, 'tri', () => bb.sort === 'alpha');
+      add(`Mets le graphique « ${TB} » sur un quart de la largeur`, 'largeur', () => bb.w === 3);
+      if (ctx.NUM) add(`Dans le graphique « ${TB} », affiche la somme de « ${ctx.NUM.label} » au lieu du nombre de lignes`, 'mesure', () => blocsPage().some(x => x.kind === 'bars' && x.on !== false && /^sum:/.test(String(x.ms || '')) && String(x.ms).includes(ctx.NUM.name)));
+      if (ctx.F2 && ctx.F2 !== ctx.F1) add(`Remplace le champ du graphique « ${TB} » par « ${ctx.F2.label} »`, 'champ', () => blocsPage().some(x => x.kind === 'bars' && x.on !== false && x.field === ctx.F2.name)); }
+    if (c9) add(`Passe le chapitre ${c9.d.numero_chapitre} en barres`, 'graphique', () => c9.b.mx.viz === 'bars');
+    if (c10) add(`Cache le chapitre ${c10.d.numero_chapitre}`, 'cacher', () => c10.b.on === false || !blocsPage().includes(c10.b));
+    if (carte) add('Mets la carte des lieux dans la grande zone de gauche', 'zone', () => zoneDe(carte.b) === 'carte');
+    add('Ajoute un intertitre « Contexte » en haut de la page', 'intertitre', () => (D0().blocks || []).some(x => x.on !== false && /Contexte/.test(String(x.tx || '') + ' ' + String(x.title || '')) && x !== bb && !x.mx));
+    add('Ajoute une rangée de chiffres avec le total', 'chiffres', () => (D0().blocks || []).some(x => x.on !== false && x.kind === 'kpis'));
+    return L; }
+  const attendre2 = ms => new Promise(r => setTimeout(r, ms));
+  async function bancLancer() { if (BANC.run) return; if (!SIA().isLive || !SIA().isLive()) { BANC.res = { err: 'IA non reliée : ouvrez le Studio depuis agents-admin (favori), puis relancez.' }; bancDessiner(); return; }
+    BANC.run = true; BANC.res = { lignes: [], t0: Date.now() }; const depart = photoPage(), ctx = bancDemandes(); bancDessiner();
+    try {
+      if (ctx.F1) { await appliquerOps([{ op: 'ajouter_bloc', type: 'bars', champ: ctx.F1.name, titre: 'Répartition par ' + ctx.F1.label.toLowerCase() }]); const nb = (D0().blocks || []).filter(x => x._ajout && x.kind === 'bars').pop(); if (nb) nb._banc = 1; rendre(); }
+      const L = bancListe(ctx); BANC.res.total = L.length;
+      for (const d of L) { BANC.res.cours = d.c; bancDessiner();
+        const ask0 = SIA().ask; let appels = 0, msAg = 0; SIA().ask = async function (a, p, ck) { const t = Date.now(); appels++; const r = await ask0.apply(this, arguments); msAg += Date.now() - t; return r; };
+        const avant = photoPage(), t0 = Date.now(); let ok = false, msg = '';
+        try { await envoyer(d.c); ok = d.f(); } catch (e) { msg = e.message; } finally { SIA().ask = ask0; }
+        const rs = document.createElement('div'); rs.innerHTML = PA.prev ? PA.prev.html : (PA.rs || ''); msg = msg || rs.textContent.replace(/\s+/g, ' ').replace(/Garder|Revenir.*$/, '').slice(0, 220);
+        BANC.res.lignes.push({ demande: d.c, cle: d.cle, ok, ms: Date.now() - t0, appels, msAgent: msAg, message: msg });
+        const u = document.querySelector('#iap [data-undo]'); if (u) { u.click(); for (let i = 0; i < 90 && (PA.prev || /class="pg"/.test(PA.rs || '')); i++) await attendre2(500); } else { PA.rs = null; restaurerPage(avant); rendre(); }
+        await attendre2(300); }
+    } finally { restaurerPage(depart); (D0().blocks || []).filter(x => x._banc).forEach(x => { const D = D0(); D.blocks.splice(D.blocks.indexOf(x), 1); }); PA.prev = null; PA.rs = null; rendre(); try { cotes(); } catch (e) { }
+      BANC.run = false; BANC.res.cours = null; BANC.res.fin = Date.now(); bancDessiner(); } }
+  function bancResume() { const R = BANC.res; if (!R || !R.lignes) return null; const L = R.lignes.filter(x => x.ok !== 'na'); return { page: D0().title, type: D0().type, modele: C0().dir, jeu: P0().ds, portail: P0().dom, date: new Date().toISOString(), reussies: L.filter(x => x.ok === true).length, sur: L.length, non_applicables: R.lignes.length - L.length, temps_moyen_s: L.length ? +(L.reduce((a, x) => a + x.ms, 0) / L.length / 1000).toFixed(1) : null, lignes: R.lignes }; }
+  function bancDessiner() { let box = document.getElementById('iap-banc'); if (!BANC.vis) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'iap-banc'; document.body.appendChild(box);
+      box.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.b === 'go') bancLancer(); if (t.dataset.b === 'x') { BANC.vis = false; bancDessiner(); }
+        if (t.dataset.b === 'cp') { const j = JSON.stringify(bancResume(), null, 1); try { navigator.clipboard.writeText(j); t.textContent = 'Copié'; } catch (x) { } }
+        if (t.dataset.b === 'dl') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(bancResume(), null, 1)], { type: 'application/json' })); a.download = 'banc-retouche-' + (P0().ds || 'page') + '.json'; a.click(); } }); }
+    const R = BANC.res, S = bancResume();
+    box.innerHTML = `<div class="bh"><b>Banc de retouche</b><button data-b="x" title="Fermer">×</button></div>
+      <p class="mute">Passe une série de demandes par le vrai agent sur cette page, vérifie chaque résultat, revient en arrière. La page est remise à l'identique à la fin.</p>
+      ${R && R.err ? `<p class="warn">${esc(R.err)}</p>` : ''}
+      ${BANC.run ? `<p><b>${(R.lignes || []).length} / ${R.total || '…'}</b> · ${esc(R.cours || 'préparation…')}</p>` : `<button class="go" data-b="go">Lancer le banc</button>`}
+      ${S ? `<p class="sc"><b>${S.reussies} / ${S.sur}</b> réussies${S.non_applicables ? ` · ${S.non_applicables} sans objet` : ''} · ${S.temps_moyen_s ?? '–'} s en moyenne</p>
+      <table>${S.lignes.map(x => `<tr><td>${x.ok === 'na' ? '–' : x.ok ? '✓' : '✗'}</td><td title="${esc(x.message)}">${esc(x.demande)}</td><td>${(x.ms / 1000).toFixed(1)} s · ${x.appels} appel${x.appels > 1 ? 's' : ''}</td></tr>`).join('')}</table>
+      ${!BANC.run ? `<div class="acts"><button data-b="cp">Copier les résultats</button><button data-b="dl">Télécharger (.json)</button></div>` : ''}` : ''}`; }
+  document.addEventListener('keydown', e => { if (e.altKey && e.shiftKey && (e.key === 'B' || e.key === 'b' || e.code === 'KeyB')) { BANC.vis = !BANC.vis; bancDessiner(); } });
+  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
 })();
 
 </script>
