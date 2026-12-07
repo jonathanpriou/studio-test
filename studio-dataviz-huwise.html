@@ -3291,11 +3291,11 @@ function blkStyle(b) { if (!b.bg) return b.pc ? ` style="${pcVars(b)}"` : ''; co
   return ` style="${pcVars(b)}background: ${b.bg}; --c-bg: ${b.bg}; --c-ink: ${v.ink}; --c-mute: ${v.mute}; --c-line: ${v.line}; --c-card: ${v.card}; color: ${v.ink}"`; }
 function applyBlkBg(sec, b) { const m = blkStyle(b).match(/style="([^"]*)"/); sec.setAttribute('style', m ? m[1] : ''); }
 /* ---------- Barre de filtres : choisir les champs filtrés et les blocs visés ---------- */
-const FILT_OK = f => !f.failed && ((f.type === 'text' && f.k >= 2 && f.k <= 300) || (f.type === 'date' && f.years && f.years.length > 1));
+const FILT_OK = f => !f.failed && ((f.type === 'text' && f.k >= 2 && f.k <= 300) || (f.type === 'date' && f.years && f.years.length > 1) || (f.type === 'num' && f.int && !f.id && f.mx > f.mn && f.mx - f.mn <= 300)); // entier à peu de valeurs (année, rang) : filtrable comme une liste
 const fltTargets = fb => DOC.blocks.filter(b => b !== fb && b.kind !== 'filters' && (fb.targets === 'all' || (fb.targets || []).includes(b.id)));
 const fltOf = b => DOC.blocks.find(x => x.kind === 'filters' && x.on && x !== b && fltTargets(x).includes(b)) || null;
 function fltWhere(fb, b) { const parts = []; (fb.filters || []).forEach(Fi => { if (b && (b.fx || []).includes(Fi.field)) return; const v = (fb.sel || {})[Fi.field]; if (!v || !v.length) return; const q = fq(Fi.field);
-  parts.push(Fi.year ? '(' + v.map(y => `year(${q}) = ${+y}`).join(' or ') + ')' : `${q} in (${v.map(ksql).join(', ')})`); }); return parts.join(' and '); }
+  const fN = fieldOf(P, Fi.field), num = fN && fN.type === 'num' && v.every(x => isFinite(+x)); parts.push(Fi.year ? '(' + v.map(y => `year(${q}) = ${+y}`).join(' or ') + ')' : `${q} in (${v.map(x => num ? String(+x) : ksql(x)).join(', ')})`); }); return parts.join(' and '); }
 const fltSummary = (fb, b) => (fb.filters || []).filter(Fi => !(b && (b.fx || []).includes(Fi.field)) && ((fb.sel || {})[Fi.field] || []).length).map(Fi => { const v = fb.sel[Fi.field], f = fieldOf(P, Fi.field); return `${f ? f.label : Fi.field} : ${v.length > 2 ? v.length + ' valeurs' : v.join(', ')}`; }).join(' · ');
 const needOf = b => [...new Set([b.field, b.field2, b.yr, b.bf && b.bf.field, DOC && DOC.pm && DOC.pm.split(':')[1], ...((typeof totRows === 'function' ? totRows() : []).map(t => t.field)), ...[b.ms, b.mx].filter(Boolean).map(k => /^(avg|sum):/.test(k) ? k.split(':')[1] : null), ...((b.items || []).map(x => x.field))].filter(Boolean))];
 const PFS = {};
@@ -3303,7 +3303,7 @@ async function filteredP(fb, need) { const W0 = fltWhere(fb), W = P.where ? `(${
   const PF = await profile(P.dom, P.ds, null, need.length ? need : ['__none__'], W, true); PF.terr = P.terr; PF.terrAuto = P.terrAuto; return PFS[key] = PF; }
 async function fltOptions(Fi) { const f = fieldOf(P, Fi.field); if (!f) return [];
   if (Fi.year) return [...f.years].sort((a, b) => b.x - a.x).map(y => ({ v: String(y.x), n: y.y }));
-  const key = 'fo:' + Fi.field; if (!P.cross[key]) { try { P.cross[key] = (await j(apiBase(P.dom, P.ds) + '/records?' + new URLSearchParams(withW({ select: `${fq(Fi.field)} as v, count(*) as n`, where: `${fq(Fi.field)} is not null`, group_by: fq(Fi.field), order_by: 'n desc', limit: 100 }, P.where)))).results.map(x => ({ v: String(x.v), n: x.n })); }
+  const key = 'fo:' + Fi.field; if (!P.cross[key]) { try { P.cross[key] = (await j(apiBase(P.dom, P.ds) + '/records?' + new URLSearchParams(withW({ select: `${fq(Fi.field)} as v, count(*) as n`, where: `${fq(Fi.field)} is not null`, group_by: fq(Fi.field), order_by: 'n desc', limit: 100 }, P.where)))).results.map(x => ({ v: String(x.v), n: x.n })); if (f.type === 'num') P.cross[key].sort((a, z) => +z.v - +a.v); }
     catch (e) { return (f.top || []).map(x => ({ v: String(x.label), n: x.value })); } } return P.cross[key]; }
 function fltDefault() { const T = P.fields.filter(f => f.type === 'text' && FILT_OK(f) && !f.skip).sort((a, b) => (a.k > 30) - (b.k > 30) || a.k - b.k), D = P.fields.find(f => f.type === 'date' && FILT_OK(f));
   return [...T.slice(0, D ? 2 : 3).map(f => ({ field: f.name })), ...(D ? [{ field: D.name, year: true }] : [])]; }
@@ -8040,7 +8040,7 @@ KINDS.mx = { label: 'Chapitre de la matrice', group: 'Synthèse', types: [], ico
     return mxViz(b._mxv || (b.mx && b.mx.snap), b) + `<p class="blk-note">Valeurs du ${esc(new Date().toLocaleDateString('fr-FR'))} (instantané : ${esc(why)}).</p>`; } };
 // ---- réglages du bloc : axe, calcul, et retour à la matrice
 { const MP = moreProps; moreProps = b => { if (b.kind !== 'mx') return MP(b); const E = MXE.get(DOC);
-  if (!E || !b._mxk) { mxEng().then(() => { if (SEL === b) editor(); }).catch(() => { }); return '<p class="hint">Lecture du profil de la matrice…</p><button type="button" class="b-out" data-mxreopen>Rouvrir la matrice</button>'; }
+  if (!E) { mxEng().then(() => { if (SEL === b) editor(); }).catch(() => { }); return '<p class="hint">Lecture du profil de la matrice…</p><button type="button" class="b-out" data-mxreopen>Rouvrir la matrice</button>'; }
   let h = ''; const m = MXE_SYNC; if (!m) return '<p class="hint">Lecture du profil de la matrice…</p>';
   const r0 = m.row(b.mx.r), r = mxRow(m, b); if (!r0) return '<p class="hint">Indicateur introuvable dans le profil.</p><button type="button" class="b-out" data-mxreopen>Rouvrir la matrice</button>';
   const C = m.state.cols.filter(c => m.ok(r, c)), A = m.aggs(r0);
@@ -13330,11 +13330,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
      Le Studio lit les contrôles des panneaux (repères data-p, identifiants e-…, couleurs d'en-tête) avec leur valeur actuelle et leurs choix,
      et les applique comme un clic : les contrôles et bornes du panneau restent ceux du Studio. Un réglage ajouté au Studio devient disponible sans code. */
   const BRUIT = /^(ptabh:|pcolh:|pcw:|hzr|x-tip|unitS$|unitP$|fadd$|kop$|kfield|kval$|x-tiplab|e-reset$|e-hz$|e-terri$|pcn:)/;
-  const ACT_EXCLUS = /^(m|pcolx|hzr|edit|mxreopen|oplplan|oplmodels|hedit|addend|opladd|opladdb|beside|opl|bw|w|k|k2|kk|ex|rsx|dl|copy|tab|pane|add|of|mos|ty|g|rg|zgo|stp|dsm|done|back|ftall|cmh|bpic|bpicset|geoterr|tm|bp|rs|gp)$/;
+  const ACT_EXCLUS = /^(fx|fu|fd|fnumadd|m|pcolx|hzr|edit|mxreopen|oplplan|oplmodels|hedit|addend|opladd|opladdb|beside|opl|bw|w|k|k2|kk|ex|rsx|dl|copy|tab|pane|add|of|mos|ty|g|rg|zgo|stp|dsm|done|back|ftall|cmh|bpic|bpicset|geoterr|tm|bp|rs|gp)$/;
   const IDS = new Set(['bid', 'id', 'c']); // attributs d'identité ou de valeur, pas de nom de réglage
-  const libDe = el => { const t0 = libDe0(el, el.closest('.f, label, .hc, .pc, details, .fbox')); return t0 || libDe0(el, el.parentElement && el.parentElement.parentElement) || el.getAttribute('aria-label') || el.title || ''; }; const libDe0 = (el, f) => { if (!f) return ''; const c = f.cloneNode(true); c.querySelectorAll('select, option, textarea, small, input, .kgrid, details > :not(summary), button').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60); };
+  const libDe = el => { const sib = el.previousElementSibling, st = sib && /^(SPAN|B|EM)$/.test(sib.tagName) ? sib.textContent.trim() : '', box = el.closest('.f'), bt = box ? [...box.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').trim() : ''; if (st && st.length < 60) return (bt ? bt + ' : ' : '') + st; const t0 = libDe0(el, el.closest('.f, label, .hc, .pc, details, .fbox')); return t0 || libDe0(el, el.parentElement && el.parentElement.parentElement) || el.getAttribute('aria-label') || el.title || ''; }; const libDe0 = (el, f) => { if (!f) return ''; const c = f.cloneNode(true); c.querySelectorAll('select, option, textarea, small, input, .kgrid, details > :not(summary), button').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60); };
   const sigDe = el => { const K = Object.keys(el.dataset).filter(k => !IDS.has(k)); if (!K.length) return null; const a = K[0], d = el.dataset; // groupe = attribut (et sa valeur si une seconde donnée porte le choix)
     return d.c != null && K.length === 1 ? { g: a + ':' + d[a], v: d.c, a, av: d[a], ca: 'c' } : { g: a, v: d[a], a, ca: null }; };
+  const ACTL = b => { const t = (b.textContent || '').trim(), ti = (b.title || '').toLowerCase(); return /^[×✕x]$/i.test(t) || /retir|suppr|enlev/.test(ti) ? 'retirer' : /^[↑▲]$/.test(t) || /monter/.test(ti) ? 'monter' : /^[↓▼]$/.test(t) || /descendre/.test(ti) ? 'descendre' : null; };
   function lireCtl(...roots) { const out = [], vus = new Set();
     roots.filter(Boolean).forEach(root => {
       const W = [...root.querySelectorAll('[data-w]')]; if (W.length && !vus.has('largeur')) { vus.add('largeur'); out.push({ cle: 'largeur', libelle: 'Largeur sur la ligne', type: 'choix', valeur: ((W.find(x => x.classList.contains('on')) || {}).dataset || {}).w || '12', choix: W.map(x => ({ v: x.dataset.w, t: x.textContent.trim() })) }); }
@@ -13350,6 +13351,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         if (el.tagName === 'SELECT') { o.type = 'choix'; o.valeur = el.value; o.choix = [...el.options].filter(x => !x.disabled).slice(0, 40).map(x => ({ v: x.value, t: x.textContent.trim().slice(0, 50) })); }
         else if (el.type === 'checkbox') { o.type = 'oui_non'; o.valeur = el.checked; } else if (el.type === 'color' || /^pch:/.test(cle)) { o.type = 'couleur'; o.valeur = el.closest('label.off, .pcl-r:not(.set)') ? 'couleur du modèle' : el.value; } else if (el.type === 'number' || el.type === 'range') { o.type = 'nombre'; o.valeur = el.value; if (el.min) o.min = el.min; if (el.max) o.max = el.max; } else { o.type = 'texte'; o.valeur = String(el.value || '').slice(0, 300); }
         out.push(o); });
+      // listes éditables (champs d'une barre de filtres, chiffres d'une rangée…) : éléments, et ce qu'on peut faire de chacun
+      root.querySelectorAll('.klist').forEach((kl, n) => { const box = kl.closest('.f'), lib = box ? [...box.childNodes].filter(x => x.nodeType === 3).map(x => x.textContent.trim()).join(' ').trim() : 'Liste';
+        const items = [...kl.querySelectorAll('.kl')].map(r => { const inp = r.querySelector('input, select'); return inp ? (inp.tagName === 'SELECT' ? (inp.selectedOptions[0] || {}).textContent : inp.value) : r.textContent.trim(); }).map(x => String(x || '').trim()).filter(Boolean);
+        const acts = new Set(); kl.querySelectorAll('.kl button:not([disabled])').forEach(b => { const a = ACTL(b); if (a) acts.add(a); });
+        const fa = box && box.querySelector('.fadd select'), cle = 'liste:' + n; if (vus.has(cle)) return; vus.add(cle);
+        out.push({ cle, libelle: lib || 'Liste', type: 'liste', valeur: items, actions: [...acts].concat(fa ? ['ajouter'] : []), ...(fa ? { choix: [...fa.options].filter(o => !o.disabled && o.value).slice(0, 40).map(o => ({ v: o.value, t: o.textContent.trim().slice(0, 60) })) } : {}), note: 'valeur : « retirer:<élément> », « monter:<élément> »' + (fa ? ', « ajouter:<v d\'un choix> »' : '') }); });
       // boutons : chaque groupe de boutons de même repère est un choix (graphique d'un chapitre, pastilles de couleur, monter / descendre…)
       const G = new Map(); root.querySelectorAll('button').forEach(el => { if (el.disabled) return; const s = sigDe(el); if (!s || ACT_EXCLUS.test(s.a) || BRUIT.test(s.g)) return; if (!G.has(s.g)) G.set(s.g, { s, L: [] }); G.get(s.g).L.push(el); });
       G.forEach(({ s, L }, g) => { if (vus.has(g)) return; vus.add(g);
@@ -13363,6 +13370,13 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function appliquerCtl(roots, cle, v) { roots = [].concat(roots).filter(Boolean); if (!roots.length) return 'panneau absent'; const q = sel => { for (const r of roots) { const x = r.querySelector(sel); if (x) return x; } return null; }, E = x => window.CSS.escape(String(x));
     if (cle === 'largeur') { const x = q(`[data-w="${E(v)}"]`); if (!x) return 'largeur impossible'; x.click(); return null; }
     if (cle === 'graphique') { const x = q(`.kgrid [data-k="${E(v)}"]`) || q(`button[data-mxv="${E(v)}"]`); if (!x || x.disabled) return 'graphique impossible pour ce bloc'; x.click(); return null; }
+    if (/^liste:/.test(cle)) { const n = +cle.slice(6), K = roots.flatMap(r => [...r.querySelectorAll('.klist')]), kl = K[n]; if (!kl) return 'liste introuvable';
+      const m = /^(retirer|monter|descendre|ajouter)\s*:\s*(.+)$/i.exec(String(v).trim()); if (!m) return 'valeur attendue : retirer:<élément>, monter:<élément> ou ajouter:<choix>';
+      const act = m[1].toLowerCase(), cible = m[2].trim().toLowerCase(), box = kl.closest('.f');
+      if (act === 'ajouter') { const fa = box && box.querySelector('.fadd select'), bt = box && box.querySelector('.fadd button'); if (!fa || !bt) return 'on ne peut rien ajouter à cette liste'; const o = [...fa.options].find(o => o.value.toLowerCase() === cible) || [...fa.options].find(o => o.textContent.toLowerCase().startsWith(cible)) || [...fa.options].find(o => o.textContent.toLowerCase().includes(cible)); if (!o) return `« ${m[2]} » n'est pas dans les choix`; fa.value = o.value; ev(fa, 'input'); ev(fa, 'change'); bt.click(); return null; }
+      const rows = [...kl.querySelectorAll('.kl')], val = r => { const i = r.querySelector('input, select'); return String(i ? (i.tagName === 'SELECT' ? (i.selectedOptions[0] || {}).textContent : i.value) : r.textContent).trim().toLowerCase(); };
+      const row = rows.find(r => val(r) === cible) || rows.find(r => val(r).startsWith(cible)) || rows.find(r => val(r).includes(cible)); if (!row) return `« ${m[2]} » n'est pas dans la liste (${rows.map(val).join(', ')})`;
+      const b = [...row.querySelectorAll('button')].find(b => ACTL(b) === act); if (!b) return `action « ${act} » impossible pour cet élément`; if (b.disabled) return `« ${m[2]} » ne peut pas ${act === 'monter' ? 'monter (déjà en tête)' : act}`; b.click(); return null; }
     if (/^radio:/.test(cle)) { const n = cle.slice(6), R = roots.flatMap(r => [...r.querySelectorAll(`input[type="radio"][name="${E(n)}"]`)]), s = String(v).toLowerCase(), x = R.find(x => x.value === String(v)) || R.find(x => ((x.closest('label') || {}).textContent || '').toLowerCase().includes(s)); if (!x) return `choix « ${v} » absent`; x.checked = true; x.click(); ev(x, 'change'); return null; }
     const el = (cle === 'onglet' ? q('select[data-oplmv]') : null) || q(`[data-p="${E(cle)}"]`) || (/^e-/.test(cle) ? q('#' + E(cle)) : null) || (/^h:/.test(cle) ? q(`[data-h="${E(cle.slice(2))}"]`) : null) || (cle.includes(':') ? q(`input[data-${cle.split(':')[0]}="${E(cle.split(':').slice(1).join(':'))}"], select[data-${cle.split(':')[0]}="${E(cle.split(':').slice(1).join(':'))}"], textarea[data-${cle.split(':')[0]}="${E(cle.split(':').slice(1).join(':'))}"]`) : null);
     if (el) {
@@ -13412,9 +13426,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (b.kind === 'mx') { if (cle === 'graphique') { const o = vizPossibles(b); if (!o.includes(v)) return 'graphique non permis pour ce chapitre'; b.mx.viz = v; return null; }
       if (cle === 'valeurs_affichees') { const n = Math.max(2, Math.round(+v || 0)); if (!(+v >= 2)) return 'nombre attendu'; b.mx.lim = n; appliquerLim(b); return null; }
       if (cle === 'recadrer') return estCarte(b) ? recadrer(b, v === true || /^(true|oui|1)$/i.test(String(v))) : 'ce chapitre n\'est pas une carte de lieux'; }
-    const p = panneauBloc(b); if (!p) return 'panneau indisponible'; const r0 = lireCtl(...p.roots).find(x => x.cle === cle); PA.libReg = r0 ? r0.libelle : null; PA.valReg = r0 && r0.choix ? ((r0.choix.find(c => c.v === String(v) || c.t.toLowerCase() === String(v).toLowerCase()) || {}).t || null) : null; const e = appliquerCtl(p.roots, cle, v); p.fin(); if (e) return e;
+    const p = panneauBloc(b); if (!p) return 'panneau indisponible'; const r0 = lireCtl(...p.roots).find(x => x.cle === cle); PA.libReg = r0 ? r0.libelle : null; PA.valReg = r0 && r0.type === 'liste' ? String(v).replace(/^retirer\s*:\s*(.+)$/i, '« $1 » retiré').replace(/^monter\s*:\s*(.+)$/i, '« $1 » monté').replace(/^descendre\s*:\s*(.+)$/i, '« $1 » descendu').replace(/^ajouter\s*:\s*(.+)$/i, (m, x) => '« ' + (((r0.choix || []).find(c => c.v === x.trim()) || {}).t || x).split(' · ')[0] + ' » ajouté') : r0 && r0.choix ? ((r0.choix.find(c => c.v === String(v) || c.t.toLowerCase() === String(v).toLowerCase()) || {}).t || null) : null; const e = appliquerCtl(p.roots, cle, v); p.fin(); if (e) return e;
     const q = panneauBloc(b), r = q ? lireCtl(...q.roots).find(x => x.cle === cle) : null; if (q) q.fin();
-    if (r && r.type !== 'texte' && r.type !== 'couleur' && String(r.valeur).toLowerCase() !== String(v).toLowerCase() && !(r.choix || []).some(c => c.v === String(r.valeur) && c.t.toLowerCase() === String(v).toLowerCase())) { const c = (r.choix || []).find(c => c.v === String(r.valeur)); PA.noteReg = `« ${r.libelle} » : le Studio a retenu ${c ? c.t : r.valeur}`; }
+    if (r && r.type !== 'texte' && r.type !== 'couleur' && r.type !== 'liste' && String(r.valeur).toLowerCase() !== String(v).toLowerCase() && !(r.choix || []).some(c => c.v === String(r.valeur) && c.t.toLowerCase() === String(v).toLowerCase())) { const c = (r.choix || []).find(c => c.v === String(r.valeur)); PA.noteReg = `« ${r.libelle} » : le Studio a retenu ${c ? c.t : r.valeur}`; }
     return null; }
   function charge(consigne, reserve) { // le message à l'agent tient sous 10 000 caractères, relance comprise : on réduit d'abord ce qui sert le moins
     const m = { consigne: String(consigne).slice(0, 600), page: pageDesc(), jeu: contexte() }, L = () => JSON.stringify(m).length, MAXC = 8600 - (reserve || 0);
@@ -13538,7 +13552,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
           if (its.length) { const nb = { ...g('mk')('kpis'), title: String(op.titre || 'Chiffres clés').slice(0, 120), items: its }; nb._ajout = 1; insererA(nb, op.position || 'debut'); out.push(`Rangée de ${its.length} chiffre${its.length > 1 ? 's' : ''} : ${its.map(x => esc(x.label)).join(' · ')}`); }
           err.forEach(no); continue; }
         if (op.op === 'ajouter_filtres') { const ok = g('FILT_OK'), F0 = (op.champs || []).map(champ).filter(Boolean), pfE = CALC.periode === '__all' && periodeChamp(), L = F0.filter(f => !ok || ok(f) || (pfE && f.name === pfE.name));
-          F0.filter(f => !L.includes(f)).forEach(f => { const un = f.type === 'date' ? (f.years || []).length <= 1 : f.k < 2; no(`filtre « ${esc(f.label)} » : ${un ? valeurUnique(f) : 'trop de valeurs pour une liste de filtre'}`); if (un) PA.altLoc = (PA.altLoc || []).concat(altUnique(f)); });
+          F0.filter(f => !L.includes(f)).forEach(f => { const un = f.type === 'date' ? (f.years || []).length <= 1 : f.type === 'num' ? f.mx === f.mn : f.k < 2; no(`filtre « ${esc(f.label)} » : ${un ? valeurUnique(f) : f.type === 'num' ? 'c\'est un nombre continu (montant, mesure) : il se filtre par tranches, pas par une liste de valeurs' : 'trop de valeurs pour une liste de filtre (' + (f.k || '?') + ')'}`); if (un) PA.altLoc = (PA.altLoc || []).concat(altUnique(f)); });
           if (!L.length) continue;
           const cib = blocsPage().filter(x => x.kind !== 'mx' && x.kind !== 'facts' && x.kind !== 'filters' && !TXT().includes(x.kind));
           if (!cib.length) { CALC.filtreVide = 1; no(`barre de filtres : elle ne filtrerait aucun bloc de cette page. Les chapitres calculés au plan ne suivent pas les filtres du lecteur (limite actuelle du Studio) ; seuls les chiffres clés et les graphiques ajoutés les suivent`);
@@ -13572,19 +13586,25 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function extras() { const V = blocsPage(); return (D0().blocks || []).filter(b => b._ajout).map(b => { const i = V.indexOf(b); return { b, avant: i > 0 ? V[i - 1]._iac || null : null, debut: i === 0 }; }); }
   function remettre(X) { const D = D0(); X.forEach(x => { if (D.blocks.includes(x.b)) return; const t = x.avant && D.blocks.find(b => b._iac === x.avant); if (t) D.blocks.splice(D.blocks.indexOf(t) + 1, 0, x.b); else if (x.debut) insererA(x.b, 'debut'); else D.blocks.push(x.b); });
     Object.entries(PA.rempl || {}).forEach(([k, kind]) => { const b = D.blocks.find(x => x._iac === k && x.kind === 'mx' && x.on); if (b) remplacer(b, kind); }); }
+  function proches(consigne) { // les blocs dont parle la demande (mots communs avec leur nature ou leur titre), et la page
+    const N = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''), V = new Set(['dans', 'pour', 'avec', 'mets', 'met', 'enleve', 'retire', 'ajoute', 'change', 'bloc', 'page', 'plus', 'moins', 'sans', 'tout', 'tous', 'toutes', 'cette', 'celui']);
+    const M = N(consigne).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !V.has(w)), d = pageDesc();
+    const sc = d.blocs.map(b => { const t = N([b.libelle, b.titre, b.type, b.champ].join(' ')); return { id: b.id, s: M.filter(w => t.includes(w.slice(0, 5))).length }; }).filter(x => x.s).sort((a, z) => z.s - a.s).slice(0, 3).map(x => x.id);
+    return sc.concat(['page']); }
   async function envoyer(txt) {
     const i = $('#iap-cmd'), consigne = (txt || (i && i.value) || '').trim(); if (!consigne) return;
     if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; }
     const t0 = Date.now(); PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div><p class="mute">« ${esc(consigne)} »</p></div>`; cotes();
     let r = await SIA().ask('studio-retouche', charge(consigne), checkRetouche);
     // l'agent peut d'abord demander au Studio de vérifier des valeurs dans le jeu (portail saisi) ; une seule fois
+    let relu = false; if (r && r.obj && !(r.obj.operations || []).length && r.obj.refus && !(r.obj.verifier || []).length && !(r.obj.details || []).length) { const pr = proches(consigne); if (pr.length) { r.obj.details = pr; relu = true; } } // refus sans avoir lu les réglages : on les lui donne
     const veut = o => o && !(o.operations || []).length && ((Array.isArray(o.verifier) && o.verifier.length) || (Array.isArray(o.details) && o.details.length));
     if (r && r.obj && veut(r.obj)) {
       PA.rs = `<div class="cd"><div class="pg"><i></i>${(r.obj.verifier || []).length ? 'Le Studio vérifie dans le jeu : ' + esc(r.obj.verifier.slice(0, 5).map(x => (x.texte || '') + ' (' + (x.champ || '?') + ')').join(', ')) : 'Le Studio lit les réglages des blocs concernés'}…</div></div>`; cotes();
       const ver = (r.obj.verifier || []).length ? await verifier(r.obj.verifier) : null; PA.ver = ver;
       let reg = (r.obj.details || []).length ? details(r.obj.details) : null;
       const tailleReg = () => JSON.stringify(reg || {}).length; if (reg) { const cut = n => Object.values(reg).forEach(L => Array.isArray(L) && L.forEach(x => { if (x.choix && x.choix.length > n) x.choix = x.choix.slice(0, n); })); if (tailleReg() > 3800) cut(20); if (tailleReg() > 3800) cut(10); if (tailleReg() > 3800) Object.keys(reg).forEach(k => Array.isArray(reg[k]) && reg[k].forEach(x => { delete x.libelle; })); }
-      const m2 = charge(consigne, JSON.stringify(ver || []).length + tailleReg() + 300); if (ver) m2.verifications = ver; if (reg) m2.reglages = reg;
+      const m2 = charge(consigne, JSON.stringify(ver || []).length + tailleReg() + 300); if (ver) m2.verifications = ver; if (reg) m2.reglages = reg; if (relu) m2.rappel = 'Tu as refusé sans lire les réglages. Les voici : si l\'un d\'eux permet la demande, utilise regler ; sinon confirme le refus.';
       r = await SIA().ask('studio-retouche', m2, o2 => { if (veut(o2)) return ['les vérifications et les réglages sont fournis (champs « verifications » et « reglages ») : réponds maintenant par des opérations ou un refus']; return checkRetouche(o2); });
     }
     if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
