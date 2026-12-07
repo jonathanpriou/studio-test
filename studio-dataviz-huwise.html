@@ -11830,7 +11830,27 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
     });
   }
   const hashKey = (agent, payload) => { const s = agent + JSON.stringify(payload); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return agent + ':' + (h >>> 0).toString(36); };
-  function parseJSON(t) { if (!t) return null; t = String(t).replace(/^```(json)?/m, '').replace(/```\s*$/m, ''); const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; } }
+  function parseJSON(t) { if (!t) return null; t = String(t).replace(/^```(json)?/m, '').replace(/```\s*$/m, ''); const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) return null; t = t.slice(a, b + 1); try { return JSON.parse(t); } catch (e) { try { return JSON.parse(reparer(t)); } catch (e2) { return null; } } }
+  /* Répare les accolades en trop ou manquantes, défaut constaté des modèles sur les objets imbriqués :
+     « …}}},"filtre":{}} » dans un tableau. Une accolade qui ferme un objet suivi d'une clé alors que le parent est un tableau est ignorée. */
+  function reparer(t) {
+    let o = '', st = [], inS = false, esc = false;
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (inS) { o += c; if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inS = false; continue; }
+      if (c === '"') { inS = true; o += c; continue; }
+      if (c === '{' || c === '[') { st.push(c); o += c; continue; }
+      if (c === '}' || c === ']') {
+        const att = c === '}' ? '{' : '[';
+        if (st[st.length - 1] !== att) continue;
+        if (c === '}' && st[st.length - 2] === '[' && /^\s*,\s*"[^"]*"\s*:/.test(t.slice(i + 1))) continue;
+        st.pop(); o += c; continue;
+      }
+      o += c;
+    }
+    while (st.length) o += st.pop() === '{' ? '}' : ']';
+    return o;
+  }
 
   /* ---------- Appel contrôlé : utilisé par les lots suivants ----------
      check(obj) renvoie la liste des erreurs ([] = accepté). Une seule relance, avec l'erreur.
@@ -12446,6 +12466,8 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     const perNote = S.cmpMode && rep.perimetre && Object.keys(rep.perimetre).length ? `en comparateur, le périmètre proposé par l'agent (${Object.entries(rep.perimetre).map(([f, v]) => `« ${T.lab(f)} » = ${[].concat(v).join(', ')}`).join(' ; ')}) n'est pas appliqué : ce sont les deux valeurs comparées (étape 2) qui délimitent la page` : null;
     const per = S.cmpMode ? [] : Object.entries(rep.perimetre || {}).filter(([f, v]) => (S.F || []).some(x => x.name === f) && Array.isArray(v) && v.length);
     const perimetre = []; REJ = [];
+    // un périmètre posé par l'agent et retiré depuis (Revenir, nouveau périmètre) ne doit pas rester dans le focus
+    if (!S.cmpMode) S.foc = (S.foc || []).filter(x => !x.ia || per.some(([f, v]) => f === x.f && v.length === x.vals.length && v.every(y => x.vals.map(String).includes(String(y)))));
     for (const [f, v] of per) { const vals = v.map(String), ex = await existe(api, f, vals, T.lit); if (ex.manque.length) ecartes.push({ question: 'Périmètre de la page', raison: `valeur(s) absente(s) du jeu pour « ${T.lab(f)} » : ${ex.manque.join(', ')}` }); const vv = vals.filter(x => !ex.manque.includes(x)); if (vv.length && (S.foc || []).some(x => x.f === f && !x.not && vv.every(y => x.vals.map(String).includes(y)))) continue; if (vv.length) {
         // le périmètre doit garder des lignes avec le focus déjà posé (ex. un code académie qui contredit le libellé choisi)
         const w = [...(S.foc || []).filter(x => x.vals && x.vals.length).map(x => `${x.not ? 'not ' : ''}(${x.f} in (${x.vals.map(y => T.lit(x.f, y)).join(', ')}))`), `${f} in (${vv.map(y => T.lit(f, y)).join(', ')})`].join(' and ');
@@ -12784,7 +12806,11 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     return null;
   }
   const estCarte = b => !!(b && b.kind === 'mx' && b.mx && b.mx.c === 'gpt');
-  function brancher() { brancherCarte();
+  function brancherStudio() { // corrections du Studio utiles au parcours IA (elles valent aussi sans IA)
+    const RO = window.roles; if (typeof RO === 'function' && !RO._iap) { const f = function (P1) { const had = P1 && P1._roles, out = RO.apply(this, arguments); if (!had && P1 && out) (P1.fields || []).forEach(x => { const r = out[x.name]; if (r && r.why === 'Contact ou adresse' && /^voie$/i.test(x.name) && x.type === 'text' && x.k && x.k <= 30) { r.role = 'cat'; r.why = null; } }); return out; }; f._iap = 1; window.roles = f; } // « voie » = filière, pas une adresse
+    const KE = window.kpiExpr; if (typeof KE === 'function' && !KE._iap) { const f = function (it) { const e = KE.apply(this, arguments); if (it && it.w) e.where = [e.where, it.w].filter(Boolean).map(x => '(' + x + ')').join(' and '); return e; }; f._iap = 1; window.kpiExpr = f; } // chiffre clé filtré
+    const KL = window.kpiLocal; if (typeof KL === 'function' && !KL._iap) { const f = function (it) { return it && it.w ? null : KL.apply(this, arguments); }; f._iap = 1; window.kpiLocal = f; } }
+  function brancher() { brancherCarte(); brancherStudio();
     const AP = window.afterProfile; if (typeof AP !== 'function' || AP._iap) return !!AP;
     const f = async function () { if (!PA.actif) return AP.apply(this, arguments); return demarrer(); }; f._iap = 1; window.afterProfile = f; return true;
   }
@@ -13099,12 +13125,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const r = z.getBoundingClientRect(), h = Math.max(200, innerHeight - r.top - 16); o.style.cssText = `top:${Math.max(0, r.top)}px;left:${r.left}px;width:${r.width}px;height:${h}px`; const sp = $('#iap .sidep'); if (sp) sp.style.maxHeight = h + 'px';
     $$('#out section.iap-sel').forEach(x => x.classList.remove('iap-sel')); if (PA.sel) { const s = $(`#out section[data-id="${window.CSS.escape(PA.sel)}"]`); if (s) s.classList.add('iap-sel'); }
   }
-  function exemples() {
-    const V = visibles(), out = [], n = b => V.indexOf(b) + 1;
-    const se = V.find(b => { const c = chOf(b); return c && c.vals && c.ord && VZx().ok(c).includes('cols'); }); if (se) out.push(`Passe le chapitre ${n(se)} en ${((se.mx && se.mx.viz) || '') === 'cols' ? 'courbe' : 'colonnes'}`);
-    const ca = V.find(b => { const c = chOf(b); return c && c.vals && !c.ord && VZx().ok(c).includes('lollipop'); }); if (ca) out.push(`Passe le chapitre ${n(ca)} en sucettes`);
-    const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story').filter(m => m.k !== C0().dir); if (D0().type !== 'obs' && L[0]) out.push(`Passe la page en style ${L[0].t.toLowerCase()}`);
-    if (V.length > 3) out.push(`Retire le chapitre ${V.length}`);
+  function exemples() { // tirés de la page et du jeu, pour qu'ils aient un sens ici
+    const V = blocsPage(), out = [], n = b => V.indexOf(b) + 1, F = P0().fields || [];
+    const se = V.find(b => b.kind === 'mx' && (chOf(b) || {}).ord && vizPossibles(b).includes('line')); if (se) out.push(`Passe le chapitre ${n(se)} en courbe`);
+    const t = F.filter(f => f.type === 'text' && !f.skip && f.k >= 2 && f.k <= 6 && f.top && f.top.length > 1).sort((a, b) => a.k - b.k)[0]; if (t) out.push(`Ajoute une rangée de chiffres : total puis ${t.top.slice(0, 2).map(x => x.label).join(' et ')}`);
+    const d = F.find(f => f.type === 'date' && f.years && f.years.length > 1) || F.find(f => f.type === 'text' && !f.skip && f.k >= 2 && f.k <= 30); if (d) out.push(`Ajoute un filtre sur « ${d.label} »`);
+    if (estDsfr()) out.push('Ajoute un encadré « À retenir » en fin de page'); else { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story').filter(m => m.k !== C0().dir && !/^dsfr/.test(m.k)); if (D0().type !== 'obs' && L[0]) out.push(`Passe la page en style ${L[0].t.toLowerCase()}`); }
     return out.slice(0, 4);
   }
   function ecran3() {
@@ -13112,126 +13138,237 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return `<div class="adjbar"><b>${esc(P0().title || '')}</b><span class="pill">${esc(D.type === 'obs' ? 'Observatoire' : D.type === 'cmp' ? 'Comparateur' : 'Data story')} · ${V.length} chapitre${V.length > 1 ? 's' : ''}${m.label ? ' · ' + esc(m.label) : ''}</span><span class="sp"></span><button class="b2" data-step="2">← Retour au plan</button><button class="go" data-fin>Générer la page →</button></div>
     <div class="adjw"><div class="ask"><span>✦</span><input id="iap-cmd" placeholder="Demandez une modification, comme à un collègue… ex. « passe le chapitre 3 en sucettes »" autocomplete="off"><button class="go" data-send>Envoyer</button></div>
     <div class="exq">Exemples :${exemples().map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-    <div class="tabs">${[[0, 'Graphiques'], [1, 'Textes'], [2, 'Ajouter un chapitre']].map(([i, t]) => `<button class="${i === PA.tab ? 'on' : ''}" data-tab="${i}">${t}</button>`).join('')}<button class="lnk" data-expert>Ouvrir dans la matrice (mode expert)</button></div></div>
+    <div class="tabs">${[[0, 'Graphiques'], [1, 'Textes'], [2, 'Ajouter un bloc']].map(([i, t]) => `<button class="${i === PA.tab ? 'on' : ''}" data-tab="${i}">${t}</button>`).join('')}<button class="lnk" data-expert>Ouvrir dans la matrice (mode expert)</button></div></div>
     <div class="adjb"><div id="iap-prev"></div><div class="sidep"><div id="iap-rs"></div><div id="iap-side"></div></div></div>`;
   }
+  function apercu(b, cls) { // aperçu réel d'un bloc (même dessin que la page), réduit
+    return `<div class="vt ${cls || ''}" data-apb="${esc(b.id || '')}"><div class="vzw pvs"></div></div>`; }
+  function dessinerApercus(root, L) { // L : [{ el, b }] dessinés par le Studio (feuille de style de la page)
+    try { const pc = document.getElementById('pvcss'); if (pc) pc.textContent = g('PAGE_CSS')(C0().dir, '.pvs'); } catch (e) { }
+    L.forEach(({ el, b }) => { try { g('drawBlock')(el, b); } catch (e) { el.innerHTML = ''; } }); }
   function cotes() { // panneau de droite
     const rs = $('#iap-rs'), sd = $('#iap-side'); if (!sd) return;
-    rs.innerHTML = PA.prev ? PA.prev.html : (PA.rs || ''); const D = D0(), K = g('KINDS') || {};
+    rs.innerHTML = PA.prev ? PA.prev.html : (PA.rs || ''); const D = D0(), K = KK(), VZ = VZx(), todo = [];
     if (PA.tab === 0) {
       const b = (D.blocks || []).find(x => x.id === PA.sel && x.on);
-      if (!b) { PA.sel = null; sd.innerHTML = `<div class="cd"><h4>Graphiques</h4><p class="mute">Cliquez un chapitre dans la page pour changer son graphique ou sa place. Recliquez-le (ou Échap) pour le désélectionner.</p></div>`; placer(); return; }
-      const ch = chOf(b), o = b.kind === 'mx' && ch ? (() => { try { return VZx().ok(ch).filter(t => !['map', 'mapb', 'maplab', 'zoom', 'pts'].includes(t)); } catch (e) { return []; } })() : [];
-      const cur = b.kind === 'mx' ? (typeof g('mxVizT') === 'function' ? g('mxVizT')(b) : (b.mx.viz || o[0])) : null, VZ = VZx();
-      sd.innerHTML = `<div class="cd"><div class="cdh"><h4>${esc(b.title || (K[b.kind] || {}).label || 'Bloc')}</h4><button class="x" data-desel title="Désélectionner">×</button></div><p class="mute">Les chiffres ne changent pas.</p>
-      ${o.length ? `<style>${VZ.CSS || ''}</style><div class="vr">${o.slice(0, 10).map(t => { let h = ''; try { h = VZ.html(t, ch, {}); } catch (e) { } return `<button class="vc ${t === cur ? 'on' : ''}" data-v="${t}"><div class="vt"><div class="vzw">${h}</div></div><span>${esc(libelleVz(t))}</span></button>`; }).join('')}</div>` : b.kind === 'iaq' ? '<p class="mute">Requête libre : graphique fixé par sa forme.</p>' : ''}
-      ${estCarte(b) ? `<div class="chips"><button class="chip ${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? 'on' : ''}" data-crop>${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? '✓ Carte recadrée sur les zones avec des données' : 'Recadrer la carte sur les zones avec des données'}</button></div>` : ''}
-      <div class="chips">${b._iac ? '<button class="chip" data-mv="-1">↑ Monter</button><button class="chip" data-mv="1">↓ Descendre</button><button class="chip" data-off>Retirer ce chapitre</button>' : '<span class="mute">Bloc du modèle de page : réglable dans l\'éditeur après « Générer la page ».</span>'}</div></div>`;
+      if (!b) { PA.sel = null; sd.innerHTML = `<div class="cd"><h4>Graphiques</h4><p class="mute">Cliquez un bloc dans la page pour changer son graphique, son texte ou sa place. Recliquez-le (ou Échap) pour le désélectionner.</p></div>`; placer(); return; }
+      let h = `<div class="cd"><div class="cdh"><h4>${esc(b.title || (K[b.kind] || {}).label || 'Bloc')}</h4><button class="x" data-desel title="Désélectionner">×</button></div><p class="mute">${esc(b.kind === 'mx' ? 'Chapitre calculé' : (K[b.kind] || {}).label || '')} · les chiffres ne changent pas.</p>`;
+      if (b.kind === 'mx') { const ch = chOf(b), o = vizPossibles(b), cur = g('mxVizT') ? g('mxVizT')(b) : b.mx.viz;
+        if (o.length) h += `<style>${VZ.CSS || ''}</style><div class="vr">${o.slice(0, 12).map(t => { let x = ''; try { x = VZ.html(t, ch, {}); } catch (e) { } return `<button class="vc ${t === cur ? 'on' : ''}" data-v="${t}"><div class="vt"><div class="vzw">${x}</div></div><span>${esc(libelleVz(t))}</span></button>`; }).join('')}</div>`;
+        const f = champ(String(b.mx.c || '')), kf = g('kindsFor'), alt = f && kf && (b.mx.r === 'n' || champ(b.mx.r)) ? catalogueBlocs().filter(c => kf(f).includes(c.k) && (estDsfr() ? dsfrK(c.k) : false) && (b.mx.r === 'n' || MSK().includes(c.k))) : [];
+        if (alt.length) { h += `<h4 style="margin-top:14px;font-size:14px">Graphiques du modèle ${estDsfr() ? 'DSFR' : ''}</h4><p class="mute">Même champ, même mesure.</p><div class="vr">${alt.slice(0, 8).map(c => { const nb = { ...g('mk')(c.k, f), id: 'pv' + c.k, ...(b.mx.r !== 'n' ? { ms: 'sum:' + b.mx.r + ':' } : {}) }; todo.push(nb); return `<button class="vc" data-rk="${c.k}">${apercu(nb)}<span>${esc(K[c.k].label)}</span></button>`; }).join('')}</div>`; }
+        if (estCarte(b)) h += `<div class="chips"><button class="chip ${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? 'on' : ''}" data-crop>${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? '✓ Carte recadrée sur les zones avec des données' : 'Recadrer la carte sur les zones avec des données'}</button></div>`;
+      } else {
+        const o = vizPossibles(b).filter(k => k !== b.kind);
+        if (o.length) { h += `<div class="vr">${[b.kind, ...o].slice(0, 10).map(k => { const nb = { ...b, kind: k, id: 'pv' + k }; todo.push(nb); return `<button class="vc ${k === b.kind ? 'on' : ''}" data-kk="${k}">${apercu(nb)}<span>${esc((K[k] || {}).label || k)}</span></button>`; }).join('')}</div>`; }
+        if (TXT().includes(b.kind)) { const Dd = ((g('TXD') || {})[b.kind]) || ((g('DSXD') || {})[b.kind]) || {}, L = Dd.L || ['Texte', 'Sur-titre ou source']; h += `<label class="lbl">${esc(L[0])}</label><textarea data-tx="tx" rows="4">${esc(b.tx || '')}</textarea>${L[1] ? `<label class="lbl">${esc(L[1])}</label><input data-tx="tx2" value="${esc(b.tx2 || '')}">` : ''}${L[2] ? `<label class="lbl">${esc(L[2])}</label><input data-tx="tx3" value="${esc(b.tx3 || '')}">` : ''}`; }
+        if (b.kind === 'kpis') h += `<p class="mute" style="margin-top:8px">${(b.items || []).map(it => esc(it.label || '')).join(' · ')}</p><p class="mute">Pour changer les chiffres, demandez-le dans la barre ✦ (ex. « ajoute le taux de la voie professionnelle »).</p>`;
+      }
+      h += `<div class="chips"><button class="chip" data-mv="-1">↑ Monter</button><button class="chip" data-mv="1">↓ Descendre</button><button class="chip" data-off>Retirer ce bloc</button></div></div>`;
+      sd.innerHTML = h;
     }
     if (PA.tab === 1) {
-      const V = chapitres().filter(x => x.on);
+      const V = blocsPage().filter(x => x.title != null && !TXT().includes(x.kind));
       sd.innerHTML = `<div class="cd"><h4>Titre et introduction</h4><p class="mute">Ce que vous écrivez s'affiche aussitôt dans la page.</p>
       <label class="lbl">Titre</label><input data-t="title" value="${esc(D.title || '')}"><label class="lbl">Introduction</label><textarea data-t="lead" rows="3">${esc(D.lead || '')}</textarea>
       <h4 style="margin-top:14px;font-size:14px">Ou demandez une proposition au Studio</h4><div class="chips">${['élus et direction', 'grand public', 'presse'].map(p => `<button class="chip ${PA.pub === p ? 'on' : ''}" data-pub="${p}">${p}</button>`).join('')}</div><div id="iap-redac">${PA.redac || ''}</div></div>
-      <div class="cd"><h4>Titres des chapitres</h4><p class="mute">Modifiés en direct dans la page.</p>${V.map((b, i) => `<label class="lbl">${String(i + 1).padStart(2, '0')}</label><input data-cl="${esc(b.id)}" value="${esc(b.title || '')}">`).join('')}</div>`;
+      <div class="cd"><h4>Titres des blocs</h4><p class="mute">Modifiés en direct dans la page.</p>${V.map((b, i) => `<label class="lbl">${String(i + 1).padStart(2, '0')}</label><input data-cl="${esc(b.id)}" value="${esc(b.title || '')}">`).join('')}</div>`;
     }
     if (PA.tab === 2) {
-      const off = chapitres().filter(x => !x.on), VZ = VZx();
-      sd.innerHTML = `<div class="cd"><h4>Ajouter un chapitre</h4><p class="mute">Les chapitres décochés dans le plan restent prêts : un clic les ajoute. Pour un autre calcul, ouvrez la matrice (mode expert).</p>${off.map(b => { const ch = chOf(b); let h = ''; try { h = ch && b.kind === 'mx' ? VZ.html(g('mxVizT') ? g('mxVizT')(b) : 'bars', ch, {}) : ''; } catch (e) { } return `<button class="rb" data-add="${esc(b.id)}"><div class="vc" style="border:0;padding:0"><div class="vt"><div class="vzw">${h}</div></div></div><b>${esc(b.title || '')}</b><small>Cliquez pour l'ajouter à la fin de la page</small></button>`; }).join('') || '<p class="mute">Tous les chapitres sont déjà dans la page.</p>'}${off.length ? `<style>${VZ.CSS || ''}</style>` : ''}</div>`;
+      const off = chapitres().filter(x => !x.on && !x._iacR), cat = catalogueBlocs(), tx = TXT(), Kc = cat.filter(c => ['kpis', 'filters', 'facts', 'pull'].includes(c.k)), Gc = cat.filter(c => !['kpis', 'filters', 'facts', 'pull'].includes(c.k));
+      const carte = (c, i) => { const nb = { ...((g('cardBlock') || (x => g('mk')(x.k, x.f, x.f2)))(c)), id: 'pa' + i }; if (!c.go) todo.push(nb); return `<button class="rb" data-cat="${i}">${c.go ? '' : apercu(nb)}<b>${esc(c.t || (K[c.k] || {}).label)}</b><small>${esc((K[c.k] || {}).label)}${c.f ? ' · ' + esc(c.f.label) + (c.f2 ? ' × ' + esc(c.f2.label) : '') : c.s ? ' · ' + esc(c.s) : ''}</small></button>`; };
+      PA.cat = cat;
+      sd.innerHTML = `<div class="cd"><h4>Ajouter un bloc</h4><p class="mute">Ce que ${estDsfr() ? 'le modèle DSFR' : 'cette page'} peut recevoir avec ce jeu. Un clic l'ajoute à la fin de la page ; pour un autre calcul, demandez-le dans la barre ✦.</p></div>
+      ${off.length ? `<div class="cd"><h4>Chapitres décochés au plan</h4>${off.map(b => { const ch = chOf(b); let x = ''; try { x = ch ? VZ.html(g('mxVizT') ? g('mxVizT')(b) : 'bars', ch, {}) : ''; } catch (e) { } return `<button class="rb" data-add="${esc(b.id)}"><div class="vt"><div class="vzw">${x}</div></div><b>${esc(b.title || '')}</b></button>`; }).join('')}<style>${VZ.CSS || ''}</style></div>` : ''}
+      <div class="cd"><h4>Chiffres clés et filtres</h4>${Kc.map(c => carte(c, cat.indexOf(c))).join('')}</div>
+      <div class="cd"><h4>${estDsfr() ? 'Composants DSFR et textes' : 'Textes'}</h4>${tx.map(k => `<button class="rb" data-txk="${k}"><b>${esc((K[k] || {}).label || k)}</b><small>${esc((((g('TXD') || {})[k]) || ((g('DSXD') || {})[k]) || {}).d || '')}</small></button>`).join('')}</div>
+      <div class="cd"><h4>${estDsfr() ? 'Graphiques DSFR et graphiques du jeu' : 'Graphiques pour ce jeu'}</h4>${Gc.map(c => carte(c, cat.indexOf(c))).join('')}</div>`;
     }
+    const L = todo.map(b => ({ b, el: sd.querySelector(`[data-apb="${CSS_(b.id)}"] .vzw`) })).filter(x => x.el);
+    if (L.length) { const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; io.unobserve(e.target); const x = L.find(y => y.el === e.target); if (x) dessinerApercus(sd, [x]); }), { root: sd.closest('.sidep'), rootMargin: '150px' }); L.forEach(x => io.observe(x.el)); }
     placer();
   }
+  const CSS_ = s => window.CSS && window.CSS.escape ? window.CSS.escape(s) : s;
   function deplacer(b, sens) {
-    const D = D0(), V = chapitres().filter(x => x.on), i = V.indexOf(b), j = i + sens; if (j < 0 || j >= V.length) return;
+    const D = D0(), V = blocsPage(), i = V.indexOf(b), j = i + sens; if (j < 0 || j >= V.length) return;
     const a = D.blocks.indexOf(b), z = D.blocks.indexOf(V[j]); [D.blocks[a], D.blocks[z]] = [D.blocks[z], D.blocks[a]];
   }
 
-  /* ---------------- 5. Retouche par l'agent « studio-retouche » ---------------- */
-  const forme = ch => !ch || ch.vals == null ? 'chiffre_choc' : ch.ord ? 'evolution' : 'repartition';
+
+  /* ---------------- 5. Retouche par l'agent « studio-retouche » : tous les blocs et graphiques de la page ---------------- */
+  const KK = () => g('KINDS') || {};
+  const estDsfr = () => /^dsfr/.test(C0().dir || '');
+  const blocsPage = () => (D0().blocks || []).filter(b => b.on && KK()[b.kind]);
+  const idDe = b => 'c' + (blocsPage().indexOf(b) + 1);
+  const blocDe = id => { const n = +String(id || '').replace(/\D/g, ''); return n ? blocsPage()[n - 1] : null; };
+  const champ = n => (P0().fields || []).find(f => f.name === n);
+  const PARTS = ['donut', 'waffle', 'units', 'stack', 'treemap', 'ring', 'punits', 'pmille', 'vspie', 'vsdonut', 'vswaffle', 'dshare'];
+  function vizPossibles(b) { // graphiques d'un bloc existant : variantes du chapitre (matrice), ou types de blocs compatibles avec ses champs
+    if (b.kind === 'mx') { const ch = chOf(b); try { return ch ? VZx().ok(ch).filter(t => !['map', 'mapb', 'maplab', 'zoom', 'pts'].includes(t)) : []; } catch (e) { return []; } }
+    const f = champ(b.field), kf = g('kindsFor'); if (!f || !kf) return [];
+    return kf(f).filter(k => !b.field2 === !(KK()[k] || {}).cross && (estDsfr() || !dsfrK(k)));
+  }
+  const dsfrK = k => /\(DSFR\)/.test((KK()[k] || {}).label || '') || ((g('KOBJ') || {}).dsfr || []).includes(k);
+  const MSK = () => [...(g('CATK') || []), ...(g('TIMEK') || [])]; // blocs qui savent faire une somme ou une moyenne (les autres comptent les lignes)
+  const TXT = () => [...new Set([...(g('TXK') || []), ...(g('DSX') || [])])].filter(k => KK()[k] && !(KK()[k].tx && /^df/.test(k)) && (estDsfr() || !dsfrK(k)));
+  function catalogueBlocs() { // ce que la page peut recevoir : catalogue du Studio, filtré par le modèle (DSFR seulement en modèle DSFR)
+    let C = []; try { C = g('kCatalog')(); } catch (e) { }
+    const vus = new Set(), out = [];
+    C.filter(c => !c.off && KK()[c.k] && !/^df/.test(c.k) && !(g('TXK') || []).includes(c.k) && !(g('DSX') || []).includes(c.k) && (estDsfr() || !dsfrK(c.k))).forEach(c => { if (vus.has(c.k)) return; vus.add(c.k); out.push(c); });
+    if (estDsfr()) out.sort((a, b) => dsfrK(b.k) - dsfrK(a.k));
+    return out;
+  }
+  const mesureDe = b => { if (b.kind === 'mx' && b.mx) return b.mx.r === 'n' ? 'nombre_lignes' : champ(b.mx.r) ? 'somme_' + b.mx.r : 'calcul_du_plan'; const m = String(b.ms || ''); const [t, f] = m.split(':'); return !m || t === 'count' ? 'nombre_lignes' : ({ sum: 'somme_', avg: 'moyenne_', median: 'mediane_', min: 'minimum_', max: 'maximum_' }[t] || t + '_') + f; };
   function pageDesc() {
-    const V = chapitres().filter(b => b.on), S = ST();
-    return { style: C0().dir, blocs: V.map((b, i) => { const ch = chOf(b), c = S.prop && S.prop.chap.find(x => x.k === b._iac); return { id: 'c' + (i + 1), numero: i + 1, type: b.kind === 'iaq' ? 'requete_libre' : forme(ch), indicateur: c ? c.clair.split(' — ')[0] : '', champ_groupe: null, filtres: {}, variante: b.kind === 'mx' ? (g('mxVizT') ? g('mxVizT')(b) : b.mx.viz) : null, titre: b.title || '' }; }) };
+    const S = ST(), rep = S.rep || {};
+    return { type: D0().type, modele: C0().dir, perimetre: (S.prop && S.prop.ctx) || '', titre_page: D0().title || '', chapeau: D0().lead || '',
+      blocs: blocsPage().map(b => { const K = KK()[b.kind] || {}, c = S.prop && S.prop.chap.find(x => x.k === b._iac), o = vizPossibles(b);
+        return { id: idDe(b), ...(b.kind === 'mx' ? { numero_chapitre: blocsPage().filter(x => x.kind === 'mx').indexOf(b) + 1 } : {}), type: b.kind === 'mx' ? 'chapitre' : b.kind, libelle: b.kind === 'mx' ? 'Chapitre calculé' : K.label, titre: String(b.title || '').slice(0, 90),
+          graphique: b.kind === 'mx' ? (g('mxVizT') ? g('mxVizT')(b) : b.mx.viz) : b.kind, graphiques_possibles: o.slice(0, 14),
+          champ: b.kind === 'mx' ? (b.mx.c === 'tot' ? null : String(b.mx.c).replace(/^y:/, '')) : b.field || null, champ2: b.field2 || null, mesure: mesureDe(b),
+          ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true } : {}) }; }) };
   }
-  function catalogue() {
-    let ev = [], rp = []; try { ev = VZx().ok({ vals: [['2020', 1], ['2021', 2], ['2022', 3]], ord: 1, n: 3 }); rp = VZx().ok({ vals: [['a', 3], ['b', 2], ['c', 1]], n: 3, add: 1 }); } catch (e) { }
-    const F = (P0().fields || []).filter(f => !f.skip && !f.failed), txt = F.filter(f => f.type === 'text' && f.k >= 2 && f.k <= 500), num = F.filter(f => ['num', 'int', 'double'].includes(f.type));
-    const mod = {}; txt.forEach(f => { if (f.top) mod[f.name] = f.top.map(t => String(t.label != null ? t.label : t.k)).filter(Boolean).slice(0, 25); });
-    return { types_de_blocs: ['chiffre_choc', 'evolution', 'repartition'], variantes: { chiffre_choc: ['big'], evolution: ev, repartition: rp }, proprietes_affichage: { recadrer_carte: 'true : la carte de lieux ne garde que les zones qui contiennent des données (enlève les autres formes) et zoome dessus ; false : fond complet' }, styles: D0().type === 'obs' ? [] : modeles(D0().type === 'cmp' ? 'cmp' : 'story').map(m => m.k),
-      champs: [...F.filter(f => f.type === 'date').map(f => f.name), ...txt.map(f => f.name)], modalites: mod, indicateurs: ['nombre_lignes', ...num.flatMap(f => ['somme_' + f.name, 'moyenne_' + f.name])],
-      chapitres_disponibles: chapitres().filter(b => !b.on).map(b => b.title),
-      regles: 'Un filtre demandé pour toute la page (ex. « toutes les cartes sur le 15e ») s\'écrit comme un filtre sur chaque bloc concerné : le Studio en fait le périmètre de la page. Les filtres, indicateurs et champs de groupe recalculent les chiffres.' };
+  function contexte() { // le jeu et ce que le Studio sait ajouter, en restant sous la limite de 10 000 caractères du message
+    const F = (P0().fields || []).filter(f => !f.failed && f.type !== 'geo' && !(f.skip && f.mskip && /Technique|Coordonn|Contact|Identifiant|Date de gestion/.test(f.mskip)));
+    const champs = F.map(f => ({ nom: f.name, libelle: f.label, type: f.type, ...(f.type === 'text' ? { nb_valeurs: f.k, valeurs: (f.top || []).map(t => String(t.label != null ? t.label : t.k)).filter(Boolean).slice(0, 12).map(x => x.slice(0, 40)) } : {}), ...(f.type === 'date' && f.years ? { annees: f.years.map(y => y.x).slice(-12) } : {}) }));
+    const blocs = catalogueBlocs().map(c => `${c.k} : ${(KK()[c.k] || {}).label}${['kpis', 'filters', 'facts', 'pull'].includes(c.k) ? '' : MSK().includes(c.k) ? ' [somme ou moyenne possible]' : ' [compte les lignes]'}${c.f ? ` (ex. sur « ${c.f.name} »${c.f2 ? ' × « ' + c.f2.name + ' »' : ''})` : ''}`);
+    const textes = TXT().map(k => { const D = ((g('TXD') || {})[k]) || ((g('DSXD') || {})[k]) || {}; return `${k} : ${D.label || (KK()[k] || {}).label}${D.L ? ' [' + D.L.join(' | ') + ']' : ''}`; });
+    const mods = modeles(D0().type === 'cmp' ? 'cmp' : D0().type === 'obs' ? 'obs' : 'story').map(m => `${m.k} : ${m.t}`);
+    const o = { champs, blocs_disponibles: blocs, composants_texte: textes, modeles: D0().type === 'obs' ? [] : mods, dsfr: estDsfr() };
+    const taille = () => JSON.stringify(o).length;
+    while (taille() > 6200 && o.champs.some(c => c.valeurs && c.valeurs.length > 4)) o.champs.forEach(c => { if (c.valeurs && c.valeurs.length > 4) c.valeurs = c.valeurs.slice(0, c.valeurs.length - 2); });
+    while (taille() > 6200 && o.blocs_disponibles.length > 20) o.blocs_disponibles.pop();
+    return o;
   }
+  const OPS = ['graphique', 'titre', 'texte_page', 'supprimer', 'deplacer', 'modele', 'perimetre', 'filtrer', 'ajouter_chapitre', 'ajouter_chiffres', 'ajouter_filtres', 'ajouter_bloc', 'ajouter_texte', 'recadrer_carte'];
   function checkRetouche(o) {
-    const e = [], V = chapitres().filter(b => b.on), ids = V.map((b, i) => 'c' + (i + 1));
-    if (!o || !Array.isArray(o.operations)) return ['champ « operations » absent'];
-    o.operations = o.operations.filter(op => op && op.op !== 'refus');
-    o.operations.forEach(op => { const n = String(op.bloc || '').match(/^(?:bloc|chapitre)?\s*(\d+)$/i); if (n && !ids.includes(op.bloc)) op.bloc = 'c' + n[1]; });
-    o.operations.forEach((op, i) => { const p = op.proprietes || {};
-      if (!['modifier', 'ajouter', 'supprimer', 'deplacer', 'style'].includes(op.op)) e.push(`opération ${i + 1} inconnue`);
-      if (['modifier', 'supprimer', 'deplacer'].includes(op.op) && !ids.includes(op.bloc)) e.push(`bloc inconnu « ${op.bloc} »`);
-      if (p.titre && /\d/.test(p.titre) && !/\b\d{1,2}(e|er|ème|eme)\b/i.test(p.titre)) e.push('titre avec un chiffre écrit à la main');
-      if (p.filtres) Object.keys(p.filtres).forEach(k => { if (!(P0().fields || []).some(f => f.name === k)) e.push(`filtre sur un champ inconnu « ${k} »`); }); });
+    const e = []; if (!o || !Array.isArray(o.operations)) return ['champ « operations » absent'];
+    o.operations = o.operations.filter(op => op && op.op).flatMap(op => { // ancien format (studio-ia-test) : traduit, pour ne rien perdre si les consignes de l'agent n'ont pas été mises à jour
+      const p = op.proprietes || {}; if (op.op === 'style') return [{ op: 'modele', modele: p.style }];
+      if (op.op === 'modifier') return [p.variante && { op: 'graphique', bloc: op.bloc, graphique: p.variante }, p.titre && { op: 'titre', bloc: op.bloc, titre: p.titre }, p.filtres && { op: 'filtrer', bloc: op.bloc, filtres: p.filtres }, p.recadrer_carte != null && { op: 'recadrer_carte', bloc: op.bloc, actif: !!p.recadrer_carte }].filter(Boolean);
+      // un bloc qui compte les lignes ne sait pas faire une somme : la demande devient un chapitre calculé par le Studio (classement par le champ)
+      if (op.op === 'ajouter_bloc' && op.mesure && op.mesure.champ && op.champ && !MSK().includes(op.type) && champ(op.champ))
+        return [{ op: 'ajouter_chapitre', question: op.titre || ((op.mesure.calcul === 'moyenne' ? 'Moyenne' : 'Total') + ' de « ' + (champ(op.mesure.champ).label || op.mesure.champ) + ' » par « ' + (champ(op.champ).label || op.champ) + ' »'), indicateur: { calcul: op.mesure.calcul === 'moyenne' ? 'moyenne' : 'somme', champ: op.mesure.champ }, axe: op.champ, ...(op.filtre ? { filtre: op.filtre } : {}), position: op.position, _converti: op.type }];
+      return [op]; });
+    const tauxF = k => /taux|pourcent|ratio|^part_|_part$|^pct|_pct/i.test(String(k || ''));
+    const indics = op => [op.indicateur, op.mesure, ...((op.chiffres || []).map(c => c && c.indicateur))].filter(Boolean);
+    o.alternatives = (o.alternatives || []).map(a => String(a).replace(/la moyenne du taux/gi, 'le taux').replace(/\(c\d+\)/g, '').replace(/\s{2,}/g, ' ').trim());
+    o.operations.forEach((op, i) => {
+      indics(op).forEach(x => { if (x.calcul === 'moyenne' && tauxF(x.champ)) e.push(`la moyenne de « ${(champ(x.champ) || {}).label || x.champ} » serait fausse (moyenne de taux) : utiliser un ratio somme ÷ somme, ex. admis ÷ présents (champ ${x.champ})`); });
+      if (!OPS.includes(op.op)) e.push(`opération ${i + 1} inconnue « ${op.op} » (permises : ${OPS.join(', ')})`);
+      if (['graphique', 'titre', 'supprimer', 'deplacer', 'filtrer', 'recadrer_carte'].includes(op.op) && !blocDe(op.bloc)) e.push(`bloc inconnu « ${op.bloc} »`);
+      const fs = { ...(op.filtres || {}), ...(op.filtre || {}) }; Object.keys(fs).forEach(k => { if (!champ(k)) e.push(`filtre sur un champ inconnu « ${k} »`); });
+      [op.champ, op.champ2, ...(op.champs || [])].filter(Boolean).forEach(k => { if (!champ(k)) e.push(`champ inconnu « ${k} »`); });
+    });
     return e;
   }
-  function photoPage() { const D = D0(); return { order: D.blocks.slice(), st: D.blocks.map(b => ({ b, on: b.on, title: b.title, viz: b.mx ? b.mx.viz : undefined, by: b.mx ? b.mx.vizBy : undefined })), dir: C0().dir }; }
-  function restaurerPage(p) { const D = D0(); D.blocks.splice(0, D.blocks.length, ...p.order); p.st.forEach(x => { x.b.on = x.on; x.b.title = x.title; if (x.b.mx) { x.b.mx.viz = x.viz; x.b.mx.vizBy = x.by; } }); if (C0().dir !== p.dir) styler(p.dir); }
-  function restaurerOrdre(p) { const D = D0(), t = p.st.map(x => x.b.title); chapitres().forEach(b => { const x = p.st.find(y => y.b._iac === b._iac || y.title === b.title); if (x) { b.on = x.on; b.title = x.title; if (b.mx && x.viz) { b.mx.viz = x.viz; b.mx.vizBy = x.by; } } }); if (C0().dir !== p.dir) styler(p.dir); }
+  function photoPage() { const D = D0(); return { order: D.blocks.slice(), st: D.blocks.map(b => ({ b, iac: b._iac, on: b.on, title: b.title, kind: b.kind, bf: b.bf, viz: b.mx ? b.mx.viz : undefined, by: b.mx ? b.mx.vizBy : undefined, snap: b.mx ? b.mx.snap : undefined })), dir: C0().dir, title: D.title, lead: D.lead }; }
+  function restaurerPage(p) { const D = D0(); D.blocks.splice(0, D.blocks.length, ...p.order); p.st.forEach(x => { if (x.iac) x.b._iac = x.iac; else delete x.b._iac; x.b.on = x.on; x.b.title = x.title; x.b.kind = x.kind; x.b.bf = x.bf; if (x.b.mx) { x.b.mx.viz = x.viz; x.b.mx.vizBy = x.by; x.b.mx.snap = x.snap; } }); D.title = p.title; D.lead = p.lead; if (C0().dir !== p.dir) styler(p.dir); }
+  function restaurerOrdre(p) { chapitres().forEach(b => { const x = p.st.find(y => y.b._iac === b._iac || y.title === b.title); if (x) { b.on = x.on; b.title = x.title; if (b.mx && x.viz) { b.mx.viz = x.viz; b.mx.vizBy = x.by; } } }); if (C0().dir !== p.dir) styler(p.dir); }
   function styler(d) { try { new Function('v', 'CUR.dir = v; if (typeof dirPal === "function") dirPal();')(d); } catch (e) { } }
-  const indAgent = s => { if (!s) return null; if (s === 'nombre_lignes') return { calcul: 'nombre_lignes' }; const m = String(s).match(/^(somme|moyenne|minimum|maximum|nombre_distinct)_(.+)$/); return m && (P0().fields || []).some(f => f.name === m[2]) ? { calcul: m[1], champ: m[2] } : null; };
   const filtreAgent = f => f ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'annee' && k !== 'periode').map(([k, v]) => [k, [].concat(v).map(String)])) : null;
-  let CALC = { modifs: [], ajouts: [] };
+  const qv = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const whereDe = f => Object.entries(f || {}).map(([k, v]) => { const c = champ(k); if (c && c.type === 'date') return `year(\`${k}\`) in (${v.map(x => +String(x).slice(0, 4)).join(', ')})`; return v.length === 1 ? `\`${k}\` = ${qv(v[0])}` : `\`${k}\` in (${v.map(qv).join(', ')})`; }).join(' and ');
+  function insererA(b, pos) { const D = D0(), V = blocsPage(); let i = D.blocks.length;
+    if (pos === 'debut') i = V.length ? D.blocks.indexOf(V[0]) : 0;
+    else { const m = String(pos || '').match(/^(avant|apres):(c\d+)$/), t = m && blocDe(m[2]); if (t) i = D.blocks.indexOf(t) + (m[1] === 'apres' ? 1 : 0); else if (V.length) i = D.blocks.indexOf(V[V.length - 1]) + 1; }
+    D.blocks.splice(i, 0, b); if (b.kind !== 'filters' && b.kind !== 'mx') D.blocks.filter(x => x.kind === 'filters' && Array.isArray(x.targets)).forEach(x => x.targets.push(b.id)); }
+  function kpiItem(x) { // un chiffre de la rangée : même langage d'indicateur que l'agent du plan
+    const I = x.indicateur || {}, f = filtreAgent(x.filtre) || {}, n = Object.keys(f).length, lab = String(x.libelle || '').slice(0, 60);
+    const w = n ? whereDe(f) : null, avecW = it => (w ? { ...it, w, val: it.val != null ? it.val : 'w:' + w } : it);
+    if (I.calcul === 'nombre_lignes') { if (!n) return { op: 'count', label: lab }; const [k, v] = Object.entries(f)[0]; if (n === 1 && v.length === 1 && champ(k).type === 'text') return { op: 'eq', field: k, val: v[0], label: lab }; return { err: 'un comptage avec plusieurs filtres n\'est pas possible dans une rangée de chiffres' }; }
+    const AG = { somme: 'sum', moyenne: 'avg', minimum: 'min', maximum: 'max', nombre_distinct: 'distinct', mediane: 'med' };
+    if (AG[I.calcul]) { if (!champ(I.champ)) return { err: `champ inconnu « ${I.champ} »` }; return avecW({ op: AG[I.calcul], field: I.champ, label: lab }); }
+    if (I.calcul === 'ratio') { const a = I.numerateur || I.numerator || {}, d = I.denominateur || I.denominator || {}; if (a.calcul !== 'somme' || d.calcul !== 'somme' || !champ(a.champ) || !champ(d.champ)) return { err: 'un taux de la rangée doit être somme ÷ somme de deux champs du jeu' }; return avecW({ op: 'ratio', field: a.champ, field2: d.champ, label: lab }); }
+    return { err: `calcul « ${I.calcul} » non disponible dans une rangée de chiffres` };
+  }
+  function pourquoiPas(b, t) { // le refus d'un graphique, expliqué, avec ce qui est possible
+    const ch = chOf(b), o = vizPossibles(b), alt = o.filter(x => x !== t).slice(0, 4).map(libelleVz).join(', ');
+    let r = 'non adapté à ces valeurs'; if (PARTS.includes(t) && ch && ch.vals && !ch.add) r = 'ces valeurs sont des taux ou des moyennes : elles ne forment pas un tout, un graphique de parts les additionnerait'; else if (ch && ch.vals == null) r = 'ce chapitre est un seul chiffre';
+    return `graphique « ${esc(libelleVz(t))} » : ${r}${alt ? '. Possibles : ' + esc(alt) : ''}`;
+  }
+  let CALC = { modifs: [], ajouts: [], perim: null };
   async function appliquerOps(ops) {
-    CALC = { modifs: [], ajouts: [] };
-    const out = [], V = chapitres().filter(b => b.on), B = id => V[+String(id).replace(/\D/g, '') - 1];
-    for (const op of ops) {
-      const p = op.proprietes || {}, b = B(op.bloc);
-      if (op.op === 'style') { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story'); const m = L.find(x => x.k === p.style || x.t.toLowerCase() === String(p.style || '').toLowerCase()); if (m && D0().type !== 'obs') { styler(m.k); out.push('Style de page : ' + esc(m.t)); } else out.push(`<span class="warn">Style « ${esc(p.style)} » indisponible pour ce type de page</span>`); continue; }
-      if (op.op === 'supprimer' && b) { b.on = false; out.push('Retiré : ' + esc(b.title)); continue; }
-      if (op.op === 'deplacer' && b) { const m = String(op.position || '').match(/^(avant|apres):(\w+)$/), t = m && B(m[2]); if (t && t !== b) { const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 1); D.blocks.splice(D.blocks.indexOf(t) + (m[1] === 'apres' ? 1 : 0), 0, b); out.push('Déplacé : ' + esc(b.title)); } else out.push('<span class="warn">Déplacement non compris</span>'); continue; }
-      if (op.op === 'ajouter') { const off = chapitres().filter(x => !x.on), w = String(p.titre || p.champ_groupe || '').toLowerCase(), c = off.find(x => w && (x.title || '').toLowerCase().includes(w)) || off.find(x => p.champ_groupe && (x._iac || '').includes(p.champ_groupe));
-        if (c) { c.on = true; out.push('Rajouté : ' + esc(c.title)); continue; }
-        const I = indAgent(p.indicateur); if (!I) { out.push(`<span class="warn">Non fait : indicateur « ${esc(p.indicateur || '?')} » inconnu</span>`); continue; }
-        CALC.ajouts.push({ question: p.titre || 'Nouveau chapitre', pourquoi: 'Ajouté à votre demande', indicateur: I, axe: p.type === 'chiffre_choc' || !p.champ_groupe ? (p.type === 'evolution' ? 'periode' : 'total') : p.champ_groupe, filtre: filtreAgent(p.filtres), graphique: p.variante || null });
-        out.push('À calculer : ' + esc(p.titre || p.champ_groupe || 'nouveau chapitre')); continue; }
-      if (op.op === 'modifier' && b) { const did = [], no = [];
-        if (p.variante) { const ch = chOf(b); let ok = []; try { ok = b.kind === 'mx' && ch ? VZx().ok(ch) : []; } catch (e) { } if (ok.includes(p.variante)) { b.mx.viz = p.variante; b.mx.vizBy = 'u'; did.push('graphique ' + esc(libelleVz(p.variante))); } else no.push(`graphique « ${esc(libelleVz(p.variante))} » non adapté à ces valeurs`); }
-        if (p.titre) { b.title = p.titre; b._titreU = 1; did.push('titre'); }
-        if (p.recadrer_carte != null) { if (estCarte(b)) { const e = recadrer(b, !!p.recadrer_carte); if (e) no.push('recadrage : ' + e); else did.push(p.recadrer_carte ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'); } else no.push('recadrage : ce chapitre n\'est pas une carte de lieux'); }
-        if (p.decimales != null) no.push('décimales : réglables dans l\'éditeur après « Générer la page »');
-        if (p.filtres || p.indicateur || p.type || p.champ_groupe) { const c = (ST().prop || { chap: [] }).chap.find(x => x.k === b._iac), ch = c && (ST().rep.chapitres || []).find(x => x.question === c.q);
-          if (!ch) no.push('ce chapitre vient du Studio : son calcul se change dans la matrice (mode expert)');
-          else { CALC.modifs.push({ q: c.q, b, filtres: p.filtres || null, indicateur: indAgent(p.indicateur), axe: p.type === 'chiffre_choc' ? 'total' : p.type === 'evolution' ? 'periode' : p.champ_groupe || null }); did.push('__CALC__'); } }
-        if (did.length === 1 && did[0] === '__CALC__' && !no.length) continue; const did2 = did.filter(x => x !== '__CALC__'); if (did.length > did2.length) did2.push('recalculé');
-        out.push(`${esc(b.title)} : ${did2.join(' · ') || 'aucun changement'}${no.length ? ` <span class="warn">Non fait : ${no.join(' ; ')}</span>` : ''}`); }
+    CALC = { modifs: [], ajouts: [], perim: null }; const out = [], K = KK(), no = t => out.push(`<span class="warn">Non fait : ${t}</span>`);
+    const ref = ops.map(op => ({ op, b: blocDe(op.bloc), t: op.position && String(op.position).match(/c\d+/) ? blocDe(String(op.position).match(/c\d+/)[0]) : null })); // blocs repérés avant tout déplacement
+    for (const { op, b } of ref) {
+      const nom = b ? `« ${esc(String(b.title || (K[b.kind] || {}).label || '').slice(0, 70))} »` : '';
+      try {
+        if (op.op === 'graphique' && b) { const t = op.graphique; const o = vizPossibles(b);
+          if (b.kind === 'mx') { if (o.includes(t)) { b.mx.viz = t; b.mx.vizBy = 'u'; out.push(`${nom} : ${esc(libelleVz(t))}`); } else if (K[t] && remplacer(b, t)) out.push(`${nom} : ${esc(K[t].label)}`); else no(pourquoiPas(b, t)); }
+          else if (o.includes(t)) { b.kind = t; out.push(`${nom} : ${esc((K[t] || {}).label || t)}`); } else no(`${nom} : « ${esc((K[t] || {}).label || t)} » ne s'applique pas à ce bloc${o.length ? '. Possibles : ' + o.slice(0, 5).map(k => esc((K[k] || {}).label || k)).join(', ') : ''}`); continue; }
+        if (op.op === 'titre' && b) { b.title = String(op.titre || '').slice(0, 160); b._titreU = 1; out.push(`Nouveau titre : « ${esc(b.title)} »`); continue; }
+        if (op.op === 'texte_page') { const D = D0(); if (op.titre) D.title = String(op.titre).slice(0, 200); if (op.chapeau != null) D.lead = String(op.chapeau).slice(0, 600); out.push('Titre et chapeau de la page'); continue; }
+        if (op.op === 'supprimer' && b) { b.on = false; out.push(`Retiré : ${nom}`); continue; }
+        if (op.op === 'deplacer' && b) { const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 1); insererA(b, op.position || 'fin'); out.push(`Déplacé : ${nom}`); continue; }
+        if (op.op === 'modele') { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story'), m = L.find(x => x.k === op.modele || x.t.toLowerCase() === String(op.modele || '').toLowerCase()); if (m && D0().type !== 'obs') { styler(m.k); out.push('Modèle de page : ' + esc(m.t)); } else no(`modèle « ${esc(op.modele)} » indisponible pour ce type de page`); continue; }
+        if (op.op === 'recadrer_carte' && b) { if (!estCarte(b)) { no(`${nom} n'est pas une carte de lieux`); continue; } const e = recadrer(b, op.actif !== false); if (e) no('recadrage : ' + esc(e)); else out.push(`${nom} : ${op.actif !== false ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'}`); continue; }
+        if (op.op === 'perimetre') { CALC.perim = filtreAgent(op.filtres) || {}; continue; }
+        if (op.op === 'filtrer' && b) { const f = filtreAgent(op.filtres || op.filtre) || {}, c = ST().prop && ST().prop.chap.find(x => x.k === b._iac), rc = c && ((ST().rep || {}).chapitres || []).find(x => x.question === c.q);
+          if (rc) { CALC.modifs.push({ q: c.q, filtres: f }); continue; }
+          const E = Object.entries(f); if (b.kind !== 'mx' && E.length === 1 && E[0][1].length === 1) { b.bf = { field: E[0][0], v: E[0][1][0] }; out.push(`${nom} : filtré sur ${esc(E[0][0])} = ${esc(E[0][1][0])}`); continue; }
+          no(`${nom} : ${b.kind === 'mx' ? 'ce chapitre vient du Studio ; pour le filtrer, ajoutez un chapitre filtré ou filtrez toute la page' : 'un bloc se filtre sur une seule valeur d\'un champ'}`); continue; }
+        if (op.op === 'ajouter_chapitre') { CALC.ajouts.push({ question: String(op.question || op.titre || 'Nouveau chapitre').slice(0, 200), pourquoi: 'Ajouté à votre demande', indicateur: op.indicateur, axe: op.axe || 'total', filtre: filtreAgent(op.filtre) || undefined, graphique: op.graphique || undefined, _pos: op.position }); continue; }
+        if (op.op === 'ajouter_chiffres') { const its = [], err = []; (op.chiffres || []).slice(0, 6).forEach(x => { const it = kpiItem(x); if (it.err) err.push(`« ${esc(x.libelle || '?')} » : ${esc(it.err)}`); else its.push(it); });
+          if (its.length) { const nb = { ...g('mk')('kpis'), title: String(op.titre || 'Chiffres clés').slice(0, 120), items: its }; nb._ajout = 1; insererA(nb, op.position || 'debut'); out.push(`Rangée de ${its.length} chiffre${its.length > 1 ? 's' : ''} : ${its.map(x => esc(x.label)).join(' · ')}`); }
+          err.forEach(no); continue; }
+        if (op.op === 'ajouter_filtres') { const ok = g('FILT_OK'), F0 = (op.champs || []).map(champ).filter(Boolean), L = F0.filter(f => !ok || ok(f));
+          F0.filter(f => !L.includes(f)).forEach(f => { const un = f.type === 'date' ? (f.years || []).length <= 1 : f.k < 2; no(`filtre « ${esc(f.label)} » : ${un ? `la page est calculée sur une seule ${f.type === 'date' ? 'période' : 'valeur'}${f.type === 'date' && f.years && f.years[0] ? ' (' + esc(f.years[0].x) + ')' : ''}, le filtre n'aurait qu'un choix` : 'trop de valeurs pour une liste de filtre'}`); if (un && f.type === 'date') PA.altLoc = (PA.altLoc || []).concat([`Ajoute un chapitre : évolution par ${f.label.toLowerCase()}`]); });
+          if (!L.length) continue;
+          const nb = g('newFilterBlock')(); nb.filters = L.map(f => f.type === 'date' ? { field: f.name, year: true } : { field: f.name }); nb.targets = blocsPage().filter(x => x.kind !== 'mx' && x.kind !== 'facts' && x.kind !== 'filters').map(x => x.id); if (op.titre) nb.title = String(op.titre).slice(0, 120); nb._ajout = 1; insererA(nb, op.position || 'debut'); out.push(`Barre de filtres : ${L.map(f => esc(f.label)).join(', ')} <span class="warn">(elle filtre les chiffres clés et les graphiques ajoutés ; les chapitres calculés au plan gardent leur périmètre : pour filtrer toute la page, demandez « restreins la page à … »)</span>`); continue; }
+        if (op.op === 'ajouter_bloc') { const k = op.type, Kk = K[k], cat = catalogueBlocs(); if (!Kk || !cat.some(c => c.k === k)) { no(`bloc « ${esc(k)} » non disponible sur cette page`); continue; }
+          const f = champ(op.champ), f2 = champ(op.champ2), kf = g('kindsFor'); if (Kk.types && Kk.types.length && !(f && kf && kf(f).includes(k))) { no(`« ${esc(Kk.label)} » ne s'applique pas au champ « ${esc(op.champ || '?')} »`); continue; }
+          if (op.mesure && op.mesure.calcul && op.mesure.calcul !== 'nombre_lignes' && !MSK().includes(k)) { no(`« ${esc(Kk.label)} » compte les lignes du jeu : il ne sait pas faire « ${esc(op.mesure.calcul)} de ${esc(op.mesure.champ || '')} »`); PA.altLoc = (PA.altLoc || []).concat([`Ajoute un chapitre : ${op.mesure.calcul} de « ${(champ(op.mesure.champ) || {}).label || op.mesure.champ} » par « ${(f || {}).label || op.champ} »`]); continue; }
+          const nb = cat.find(c => c.k === k && c.go === 'filters') ? g('newFilterBlock')() : g('mk')(k, f, f2); if (op.titre) nb.title = String(op.titre).slice(0, 160);
+          const I = op.mesure || {}, ms = I.calcul === 'somme' && champ(I.champ) ? 'sum:' + I.champ + ':' : I.calcul === 'moyenne' && champ(I.champ) ? 'avg:' + I.champ + ':' : null; if (ms) nb.ms = ms;
+          const F2 = Object.entries(filtreAgent(op.filtre) || {}); if (F2.length === 1 && F2[0][1].length === 1) nb.bf = { field: F2[0][0], v: F2[0][1][0] };
+          nb._ajout = 1; insererA(nb, op.position || 'fin'); out.push(`Ajouté : ${esc(Kk.label)}${f ? ' sur « ' + esc(f.label) + ' »' : ''}${ms ? ' (' + esc(ms.split(':')[0] === 'sum' ? 'somme' : 'moyenne') + ' de « ' + esc(champ(I.champ).label) + ' »)' : ''}`); continue; }
+        if (op.op === 'ajouter_texte') { const k = op.type; if (!TXT().includes(k)) { no(`composant « ${esc(k)} » non disponible sur cette page`); continue; }
+          const nb = g('mk')(k); let d = {}; try { d = (g('txDefault') || (() => ({})))(k) || {}; } catch (e) { } Object.assign(nb, d, { title: (K[k] || {}).label }); if (op.texte) nb.tx = String(op.texte).slice(0, 2000); if (op.texte2 != null) nb.tx2 = String(op.texte2).slice(0, 300); if (op.texte3 != null) nb.tx3 = String(op.texte3).slice(0, 300);
+          nb._ajout = 1; insererA(nb, op.position || 'fin'); out.push(`Ajouté : ${esc((K[k] || {}).label)}${/\d{2,}/.test((op.texte || '') + (op.texte2 || '')) ? ' <span class="warn">(chiffres écrits à la main : ils ne suivront pas les données)</span>' : ''}`); continue; }
+        no(`opération « ${esc(op.op)} » incomplète`);
+      } catch (e) { no(`« ${esc(op.op)} » : ${esc(e.message)}`); }
     }
     return out;
   }
+  function remplacer(b, k) { // un chapitre de la matrice remplacé par un bloc du modèle (ex. composant DSFR) sur le même champ et la même mesure
+    const c = String(b.mx.c || ''), f = champ(c), kf = g('kindsFor'); if (!f || !kf || !kf(f).includes(k) || !catalogueBlocs().some(x => x.k === k)) return false;
+    if (b.mx.r !== 'n' && !(champ(b.mx.r) && MSK().includes(k))) return false; const nb = g('mk')(k, f); nb.title = b.title; if (b.mx.r !== 'n') nb.ms = 'sum:' + b.mx.r + ':';
+    (PA.rempl = PA.rempl || {})[b._iac] = k; nb._iac = b._iac; nb._remplace = b.id; const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 0, nb); b.on = false; b._iacR = b._iac; delete b._iac; return true;
+  }
+
+  function extras() { const V = blocsPage(); return (D0().blocks || []).filter(b => b._ajout).map(b => { const i = V.indexOf(b); return { b, avant: i > 0 ? V[i - 1]._iac || null : null, debut: i === 0 }; }); }
+  function remettre(X) { const D = D0(); X.forEach(x => { if (D.blocks.includes(x.b)) return; const t = x.avant && D.blocks.find(b => b._iac === x.avant); if (t) D.blocks.splice(D.blocks.indexOf(t) + 1, 0, x.b); else if (x.debut) insererA(x.b, 'debut'); else D.blocks.push(x.b); });
+    Object.entries(PA.rempl || {}).forEach(([k, kind]) => { const b = D.blocks.find(x => x._iac === k && x.kind === 'mx' && x.on); if (b) remplacer(b, kind); }); }
   async function envoyer(txt) {
     const i = $('#iap-cmd'), consigne = (txt || (i && i.value) || '').trim(); if (!consigne) return;
     if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; }
     const t0 = Date.now(); PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div><p class="mute">« ${esc(consigne)} »</p></div>`; cotes();
-    const r = await SIA().ask('studio-retouche', { consigne, page: pageDesc(), catalogue: catalogue() }, checkRetouche);
+    const r = await SIA().ask('studio-retouche', { consigne, page: pageDesc(), jeu: contexte() }, checkRetouche);
     if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
-    const o = r.obj; if (!o.operations.length) { PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p></div>`; cotes(); return; }
-    const snap = photoPage(), lignes = await appliquerOps(o.operations); rendre();
-    let avant = null, perim = null;
-    if (CALC.modifs.length || CALC.ajouts.length) {
-      const fs = CALC.modifs.filter(m => m.filtres && !m.indicateur && !m.axe), cle = m => JSON.stringify(filtreAgent(m.filtres)), V = chapitres().filter(b => b.on);
-      if (fs.length >= 2 && fs.every(m => cle(m) === cle(fs[0]))) perim = filtreAgent(fs[0].filtres); // même filtre sur plusieurs blocs : c'est le périmètre de la page
-      PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio recalcule la page${perim ? ' sur ' + esc(Object.entries(perim).map(([k, v]) => k + ' = ' + v.join(', ')).join(' ; ')) : ''}…</div><p class="mute">« ${esc(consigne)} » · 15 à 40 s</p></div>`; cotes();
+    PA.altLoc = []; const o = r.obj;
+    if (!o.operations.length) { const alt = (o.alternatives || []).slice(0, 4); PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p>${alt.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; cotes(); return; }
+    const snap = photoPage(), lignes = await appliquerOps(o.operations); rendre(); const alt = [...new Set([...(o.alternatives || []), ...(PA.altLoc || [])])].slice(0, 4);
+    let avant = null;
+    if (CALC.perim || CALC.modifs.length || CALC.ajouts.length) {
+      const P = CALC.perim, txtP = P && Object.keys(P).length ? Object.entries(P).map(([k, v]) => k + ' = ' + v.join(', ')).join(' ; ') : null;
+      PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio recalcule ${CALC.ajouts.length && !P ? 'le nouveau chapitre' : 'la page'}${txtP ? ' sur ' + esc(txtP) : ''}…</div><p class="mute">« ${esc(consigne)} » · 15 à 40 s</p></div>`; cotes();
+      const X = extras(), T = { title: D0().title, lead: D0().lead };
       try {
         avant = await recomposer(rep => { rep.chapitres = rep.chapitres || [];
-          if (perim) rep.perimetre = { ...(rep.perimetre || {}), ...perim };
-          CALC.modifs.filter(m => !(perim && fs.includes(m))).forEach(m => { const c = rep.chapitres.find(x => x.question === m.q); if (!c) return; if (m.filtres) c.filtre = { ...(c.filtre || {}), ...filtreAgent(m.filtres) }; if (m.indicateur) c.indicateur = m.indicateur; if (m.axe) c.axe = m.axe; });
-          CALC.ajouts.forEach(a => rep.chapitres.push(a)); });
-        const P = ST().prop, ref = (P.ecartes || []).filter(x => x.question === 'Périmètre de la page' || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
-        if (perim) { let n = 0; chapitres().filter(estCarte).forEach(b => { if (!recadrer(b, true)) n++; }); if (n) { rendre(); lignes.push(`${n} carte${n > 1 ? 's' : ''} recadrée${n > 1 ? 's' : ''} sur les zones avec des données`); } }
-        lignes.push(perim ? `Périmètre de la page : ${esc(Object.entries(perim).map(([k, v]) => k + ' = ' + v.join(', ')).join(' ; '))}` : 'Chiffres recalculés');
+          if (P) { if (Object.keys(P).length) rep.perimetre = { ...(rep.perimetre || {}), ...P }; else delete rep.perimetre; }
+          CALC.modifs.forEach(m => { const c = rep.chapitres.find(x => x.question === m.q); if (c && m.filtres) c.filtre = { ...(c.filtre || {}), ...m.filtres }; });
+          CALC.ajouts.forEach(a => { const { _pos, ...c } = a; rep.chapitres.push(c); }); });
+        remettre(X); const D = D0(); if (T.title) D.title = T.title; if (T.lead) D.lead = T.lead;
+        const pr = ST().prop, ref = (pr.ecartes || []).filter(x => x.question === 'Périmètre de la page' || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
+        CALC.ajouts.filter(a => !ref.some(x => x.question === a.question)).forEach(a => lignes.push('Chapitre ajouté : ' + esc(a.question)));
+        if (P) { let n = 0; chapitres().filter(estCarte).forEach(b => { if (!recadrer(b, !!txtP)) n++; }); if (n && txtP) lignes.push(`${n} carte${n > 1 ? 's' : ''} recadrée${n > 1 ? 's' : ''} sur les zones avec des données`); lignes.push(txtP ? `Périmètre de la page : ${esc(txtP)}` : 'Périmètre de la page retiré'); }
+        CALC.modifs.forEach(m => { if (!ref.some(x => x.question === m.q)) lignes.push(`« ${esc(m.q)} » : filtré et recalculé`); });
         ref.forEach(x => lignes.push(`<span class="warn">Non fait : « ${esc(x.question)} » : ${esc(x.raison)}</span>`));
-        dessiner();
+        rendre(); dessiner();
       } catch (e) { lignes.push(`<span class="warn">Recalcul impossible : ${esc(e.message)}</span>`); }
     }
-    PA.rs = null; PA.prev = { snap, html: `<div class="cd hl"><h4>✦ Modification proposée</h4><p class="mute">« ${esc(consigne)} » · ${((r.ms || Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s</p><ul class="ops">${lignes.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}<p class="mute">La page à gauche montre le résultat.${avant ? ' Les chiffres ont été recalculés par le Studio.' : ' Les chiffres ne changent pas.'}</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir${avant ? ' (recalcule)' : ''}</button></div></div>`, avant };
+    PA.rs = null; PA.prev = { snap, html: `<div class="cd hl"><h4>✦ Modification proposée</h4><p class="mute">« ${esc(consigne)} » · ${((r.ms || Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s</p><ul class="ops">${lignes.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}${alt.length ? `<div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}<p class="mute">La page à gauche montre le résultat.${avant ? ' Les chiffres ont été recalculés par le Studio.' : ''}</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir${avant ? ' (recalcule)' : ''}</button></div></div>`, avant };
     if (i) i.value = ''; dessiner();
   }
 
@@ -13264,6 +13401,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   let tR = null; const rendreTard = () => { clearTimeout(tR); tR = setTimeout(rendre, 350); };
   function saisie(e) { const t = e.target, D = D0();
     if (t.dataset.t) { D[t.dataset.t] = t.value; rendreTard(); }
+    if (t.dataset.tx) { const b = (D.blocks || []).find(x => x.id === PA.sel); if (b) { b[t.dataset.tx] = t.value; rendreTard(); } }
     if (t.dataset.cl) { const b = (D.blocks || []).find(x => x.id === t.dataset.cl); if (b) { b.title = t.value; b._titreU = 1; rendreTard(); } } }
   function change(e) { const t = e.target; if (!t.dataset.iapcmp) return;
     const M = PL().matrice && PL().matrice(); if (!M) return; const k = t.dataset.iapcmp, el = M.f.contentDocument && M.f.contentDocument.getElementById('cmp' + k);
@@ -13290,6 +13428,11 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const b = (D0().blocks || []).find(x => x.id === PA.sel);
     if (d.v && b && b.mx) { b.mx.viz = d.v; b.mx.vizBy = 'u'; rendre(); cotes(); return; }
     if (d.mv && b) { deplacer(b, +d.mv); rendre(); cotes(); return; }
+    if (d.rk && b && b.kind === 'mx') { const snap = photoPage(); if (remplacer(b, d.rk)) { const nb = (D0().blocks || []).find(x => x._remplace === b.id && x.on); PA.sel = nb ? nb.id : null; PA.prev = { snap, html: `<div class="cd hl"><h4>Graphique du modèle</h4><p class="mute">${esc((KK()[d.rk] || {}).label)} à la place du chapitre.</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir</button></div></div>` }; } rendre(); dessiner(); return; }
+    if (d.kk && b) { b.kind = d.kk; rendre(); cotes(); return; }
+    if (d.cat != null && PA.cat) { const c = PA.cat[+d.cat]; if (!c) return; let nb; if (c.go === 'filters') nb = g('newFilterBlock')(); else if (c.k === 'kpis') { const F = (P0().fields || []).filter(f => f.type === 'num' && !f.skip).slice(0, 2); nb = { ...g('mk')('kpis'), title: 'Chiffres clés', items: [{ op: 'count' }, ...F.map(f => ({ op: 'sum', field: f.name }))] }; } else nb = (g('cardBlock') || (x => g('mk')(x.k, x.f, x.f2)))(c);
+      nb._ajout = 1; insererA(nb, 'fin'); PA.sel = nb.id; PA.tab = 0; rendre(); dessiner(); const s0 = $(`#out section[data-id="${CSS_(nb.id)}"]`); if (s0) s0.scrollIntoView({ block: 'center' }); return; }
+    if (d.txk) { const nb = g('mk')(d.txk); let x = {}; try { x = g('txDefault')(d.txk) || {}; } catch (e) { } Object.assign(nb, x, { title: (KK()[d.txk] || {}).label }); nb._ajout = 1; insererA(nb, 'fin'); PA.sel = nb.id; PA.tab = 0; rendre(); dessiner(); const s0 = $(`#out section[data-id="${CSS_(nb.id)}"]`); if (s0) s0.scrollIntoView({ block: 'center' }); return; }
     if (d.crop !== undefined && b) { const on = !(b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0), e = recadrer(b, on); if (e) SIA().toast && SIA().toast('Recadrage impossible : ' + e); rendre(); cotes(); return; }
     if (d.off !== undefined && b) { b.on = false; PA.sel = null; rendre(); dessiner(); return; }
     if (d.add) { const x = (D0().blocks || []).find(y => y.id === d.add); if (x) { const D = D0(), V = chapitres().filter(y => y.on); D.blocks.splice(D.blocks.indexOf(x), 1); D.blocks.splice(V.length ? D.blocks.indexOf(V[V.length - 1]) + 1 : D.blocks.length, 0, x); x.on = true; } rendre(); dessiner(); return; }
@@ -13316,7 +13459,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   setInterval(() => { if (!PA.actif) return; if (PA.etape === 1) { if (etatPlan() === 'pret' && PA._vu1 !== ST().prop) { PA._vu1 = ST().prop; const sc = $('#iap').scrollTop; dessiner(); $('#iap').scrollTop = sc; } else { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre1(); } } else if (PA.etape === 2 && (etatPlan() !== 'pret' || PA._vu !== ST().prop)) { PA._vu = etatPlan() === 'pret' ? ST().prop : null; dessiner(); } else if (PA.etape === 2 && PA.compose) { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre2(); } }, 1000);
   if (document.readyState === 'complete') { monter(); brancher(); } else window.addEventListener('load', () => { monter(); brancher(); });
   window.StudioIA && (window.StudioIA.parcours = PA);
-  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, modeles, etatPlan };
+  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs };
 })();
 
 </script>
