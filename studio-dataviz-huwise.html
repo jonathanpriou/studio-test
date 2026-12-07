@@ -13265,21 +13265,42 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const actif = () => tabs.find(t => t.id === pl._act) || tabs[0];
     let m;
     if (pos === 'zone:carte') { const ancien = Z.map; retirer(); if (ancien && !ks.includes(ancien) && actif()) actif().blocks.unshift(ancien);
-      const c = pl.chapters && pl.chapters[b.pk]; Z.map = c && ['carte', 'map', 'mapb', 'zoom', 'maplab'].includes(c.v) && c.spec && c.spec.by && c.spec.by === pl.filterField ? b.pk : 'b:' + b.id; b.on = true; return 'dans la grande zone de gauche'; }
+      const c = pl.chapters && pl.chapters[b.pk]; Z.map = c && ['carte', 'map', 'mapb', 'zoom', 'maplab'].includes(c.v) && c.spec && c.spec.by && c.spec.by === pl.filterField ? b.pk : 'b:' + b.id; b.on = true; return 'dans la grande zone de la carte'; }
     if (pos === 'zone:entete') { if ((Z.head || []).length >= 4 && ou !== 'entete') return null; retirer(); Z.head.push(b.pk && pl.chapters[b.pk] && ['chiffre', 'big', 'gauge', 'ring', 'units', 'pmille'].includes(pl.chapters[b.pk].v) ? b.pk : 'b:' + b.id); return 'dans les chiffres de l\'en-tête'; }
     if ((m = pos.match(/^onglet:(\d+)$/))) { const t = tabs[+m[1] - 1]; if (!t) return null; retirer(); t.blocks.push(key); pl._act = t.id; return `dans l'onglet « ${t.title} »`; }
     if ((m = pos.match(/^(avant|apres):(c\d+)$/))) { const cible = blocDe(m[2]); if (!cible) return null; const zc = zoneDe(cible); if (zc === 'carte') return obsDeplacer(b, 'zone:carte');
-      retirer(); const L = zc === 'entete' ? Z.head : (tabs[(+String(zc).split(':')[1] || 1) - 1] || actif()).blocks, kc = [cible.pk, 'b:' + cible.id], i = L.findIndex(k => kc.includes(k)); L.splice(i < 0 ? L.length : i + (m[1] === 'apres' ? 1 : 0), 0, key); return 'à côté de « ' + (cible.title || '') + ' »'; }
+      retirer(); const L = zc === 'entete' ? Z.head : (tabs[(+String(zc).split(':')[1] || 1) - 1] || actif()).blocks, kc = [cible.pk, 'b:' + cible.id, cleObs(cible)].filter(Boolean), i = L.findIndex(k => kc.includes(k)); L.splice(i < 0 ? L.length : i + (m[1] === 'apres' ? 1 : 0), 0, key); return (m[1] === 'apres' ? 'après' : 'avant') + ' « ' + (cible.title || '') + ' »'; }
     const t = ou && ou.startsWith('onglet:') ? tabs[+ou.split(':')[1] - 1] : actif(); if (!t) return null; retirer(); if (pos === 'debut') t.blocks.unshift(key); else t.blocks.push(key); return pos === 'debut' ? 'en tête de son onglet' : 'en fin de son onglet'; }
   function zonesObs() { const pl = planObs(); if (!pl) return null; const Z = pl.zones; return { carte: Z.map ? 'occupée' : 'vide', entete: (Z.head || []).length + ' bloc(s) sur 4', onglets: (Z.tabs || []).map((t, i) => (i + 1) + ' : ' + t.title) }; }
+  function positions(parBloc) { // où chaque bloc apparaît à l'écran, lu sur la page rendue (quel que soit le modèle) : gauche / droite, ligne, voisins, onglet caché
+    const out = document.getElementById('out'); if (!out) return {}; const R0 = out.getBoundingClientRect(); if (!R0.width) return {};
+    const L = blocsPage().map(b => { const s = out.querySelector(`section[data-id="${window.CSS.escape(String(b.id))}"]`); if (!s) return { b, cache: true };
+      const r = s.getBoundingClientRect(), vis = r.width > 2 && r.height > 2 && getComputedStyle(s).visibility !== 'hidden'; if (!vis) { const pn = s.closest('[data-pane], .opl-pn, [role="tabpanel"]'); return { b, cache: true, onglet: pn ? (pn.getAttribute('aria-label') || pn.dataset.pane || '') : '' }; }
+      return { b, x: (r.left - R0.left) / R0.width, w: r.width / R0.width, y: r.top - R0.top + scrollY * 0, h: r.height, top: r.top + scrollY }; });
+    const V = L.filter(x => !x.cache).sort((a, b) => a.top - b.top || a.x - b.x), lignes = [];
+    V.forEach(x => { const l = lignes.find(l => l.some(y => x.top < y.top + y.h - 8 && y.top < x.top + x.h - 8)); l ? l.push(x) : lignes.push([x]); });
+    const o = {}, M = new Map(); lignes.forEach((l, i) => { l.sort((a, b) => a.x - b.x); l.forEach((x, j) => { const c = x.x + x.w / 2;
+      M.set(x.b, { ligne: i + 1, col: j + 1, n: l.length, w: Math.round(x.w * 100), voisins: l.filter(y => y !== x).map(y => y.b) }); o[idDe(x.b)] = { ligne: i + 1, colonne: l.length > 1 ? `${j + 1} sur ${l.length}` : 'seul sur la ligne', cote: x.w > .8 ? 'pleine largeur' : c < .4 ? 'à gauche' : c > .6 ? 'à droite' : 'au centre', largeur: Math.round(x.w * 100) + ' %', ...(l.length > 1 ? { a_cote_de: l.filter(y => y !== x).map(y => idDe(y.b)) } : {}) }; }); });
+    L.filter(x => x.cache).forEach(x => { M.set(x.b, { cache: true }); o[idDe(x.b)] = { visible: false, ...(x.onglet ? { onglet: x.onglet } : {}) }; });
+    return parBloc ? M : o; }
+  function controleEcran(cibles, avant) { // ce que l'utilisateur voit après la retouche : on ne dit pas « déplacé » si l'écran n'a pas bougé comme demandé
+    const ap = positions(true), W = [], nom = b => `« ${esc(String(b.title || '').slice(0, 60))} »`;
+    cibles.forEach(({ op, b, t }) => { if (!b) return; const a = ap.get(b), a0 = avant.get(b); if (!a) return;
+      if (op.op === 'deplacer' && !/^(zone|onglet):/.test(String(op.position || ''))) { const pos = String(op.position || ''), tp = t && ap.get(t);
+        if (a.cache) { W.push(`${nom(b)} n'est pas visible à l'écran dans ce modèle de page`); return; }
+        if (/^apres:|^avant:/.test(pos) && tp && !tp.cache) { const apres = /^apres/.test(pos), ok = (a.ligne === tp.ligne && (apres ? a.col > tp.col : a.col < tp.col)) || (apres ? a.ligne === tp.ligne + 1 && a.col === 1 : a.ligne === tp.ligne - 1 && a.col === a.n);
+          if (!ok) W.push(`${nom(b)} : ce modèle de page l'affiche ligne ${a.ligne}, pas ${apres ? 'après' : 'avant'} ${nom(t)} (ligne ${tp.ligne}) ; l'ordre est enregistré pour le code Huwise, mais l'aperçu dispose les blocs à sa façon`); }
+        if (pos === 'debut' && a.ligne > 1 && [...ap.values()].some(x => !x.cache && x.ligne < a.ligne && x !== a)) { const n = [...ap.entries()].filter(([y, x]) => !x.cache && x.ligne < a.ligne).length; if (n) W.push(`${nom(b)} reste ligne ${a.ligne} : ce modèle de page place d'autres blocs au-dessus`); } }
+      if (op.op === 'regler' && op.reglage === 'largeur' && a0 && !a0.cache && !a.cache && a.w === a0.w) W.push(`${nom(b)} : la largeur ne change pas à l'écran dans ce modèle de page (${a.w} %)`); });
+    return W.map(w => `<span class="warn">Effet non visible : ${w}</span>`); }
   function pageDesc() {
     const S = ST(), rep = S.rep || {};
     return { type: D0().type, modele: C0().dir, perimetre: (S.prop && S.prop.ctx) || '', titre_page: D0().title || '', chapeau: D0().lead || '', ...(planObs() ? { zones: zonesObs() } : {}),
-      blocs: blocsPage().map(b => { const K = KK()[b.kind] || {}, c = S.prop && S.prop.chap.find(x => x.k === b._iac), o = vizPossibles(b);
+      blocs: (() => { const POS = positions(); return blocsPage().map(b => { const K = KK()[b.kind] || {}, c = S.prop && S.prop.chap.find(x => x.k === b._iac), o = vizPossibles(b);
         return { id: idDe(b), ...(b.kind === 'mx' ? { numero_chapitre: blocsPage().filter(x => x.kind === 'mx').indexOf(b) + 1 } : {}), type: b.kind === 'mx' ? 'chapitre' : b.kind, libelle: b.kind === 'mx' ? 'Chapitre calculé' : K.label, titre: String(b.title || '').slice(0, 90),
           graphique: b.kind === 'mx' ? (g('mxVizT') ? g('mxVizT')(b) : b.mx.viz) : b.kind, graphiques_possibles: o.slice(0, 14),
           champ: b.kind === 'mx' ? (b.mx.c === 'tot' ? null : String(b.mx.c).replace(/^y:/, '')) : b.field || null, champ2: b.field2 || null, mesure: mesureDe(b), ...(((chOf(b) || {}).vals || []).length > 1 || b.topn ? { valeurs_affichees: b.kind === 'mx' ? (b.mx.lim || ((chOf(b) || {}).vals || []).length) : (b.topn || null) } : {}),
-          ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true, recadree: !!(((b.mx && b.mx.snap) || {}).frame || {}).vb0 } : {}), ...(planObs() ? { zone: zoneDe(b) } : {}) }; }) };
+          ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true, recadree: !!(((b.mx && b.mx.snap) || {}).frame || {}).vb0 } : {}), ...(planObs() ? { zone: zoneDe(b) } : {}), ...(POS[idDe(b)] ? { position: POS[idDe(b)] } : {}) }; }); })() };
   }
   const Pbase = () => { const p = P0(); return p.where ? (p.P0 || p) : p; }; // profil du jeu entier (P est recalculé sur le périmètre de la page)
   const champBase = n => (Pbase().fields || []).find(f => f.name === n);
@@ -13308,30 +13329,70 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   /* ---------------- 6. Réglages génériques : ce que le panneau Édition et le panneau Page savent faire, l'agent le voit et le fait ----------------
      Le Studio lit les contrôles des panneaux (repères data-p, identifiants e-…, couleurs d'en-tête) avec leur valeur actuelle et leurs choix,
      et les applique comme un clic : les contrôles et bornes du panneau restent ceux du Studio. Un réglage ajouté au Studio devient disponible sans code. */
-  const BRUIT = /^(x-tip|unitS$|unitP$|fadd$|kop$|kfield|kval$|x-tiplab|e-reset$|e-hz$|e-terri$)/;
-  const libDe = el => { const f = el.closest('.f, label, .hc'); if (!f) return ''; const c = f.cloneNode(true); c.querySelectorAll('select, option, textarea, small, input, .kgrid, details, button').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60); };
-  function lireCtl(root) { const out = [], vus = new Set(); if (!root) return out;
-    const W = [...root.querySelectorAll('[data-w]')]; if (W.length) out.push({ cle: 'largeur', libelle: 'Largeur sur la ligne', type: 'choix', valeur: ((W.find(x => x.classList.contains('on')) || {}).dataset || {}).w || '12', choix: W.map(x => ({ v: x.dataset.w, t: x.textContent.trim() })) });
-    const K = [...root.querySelectorAll('.kgrid [data-k]')].filter(x => !x.disabled); if (K.length) out.push({ cle: 'graphique', libelle: 'Graphique', type: 'choix', valeur: ((K.find(x => x.classList.contains('on')) || {}).dataset || {}).k || '', choix: K.map(x => ({ v: x.dataset.k, t: ((KK()[x.dataset.k] || {}).label || x.textContent.trim()).slice(0, 40) })) });
-    root.querySelectorAll('[data-p], input[id^="e-"], select[id^="e-"], textarea[id^="e-"], [data-h]').forEach(el => {
-      const cle = el.dataset.p || (el.dataset.h ? 'h:' + el.dataset.h : el.id); if (!cle || vus.has(cle) || BRUIT.test(cle) || el.type === 'hidden' || el.tagName === 'BUTTON') return; vus.add(cle);
-      const o = { cle, libelle: (/^x-bf/.test(cle) ? 'Filtre du bloc : ' : /^h:/.test(cle) ? 'Couleur de l\'en-tête : ' : '') + (libDe(el) || cle) }; if (el.tagName === 'SELECT') { o.type = 'choix'; o.valeur = el.value; o.choix = [...el.options].slice(0, 40).map(x => ({ v: x.value, t: x.textContent.trim().slice(0, 50) })); }
-      else if (el.type === 'checkbox') { o.type = 'oui_non'; o.valeur = el.checked; } else if (el.type === 'color') { o.type = 'couleur'; o.valeur = el.value; } else if (el.type === 'number' || el.type === 'range') { o.type = 'nombre'; o.valeur = el.value; if (el.min) o.min = el.min; if (el.max) o.max = el.max; } else { o.type = 'texte'; o.valeur = String(el.value || '').slice(0, 300); }
-      out.push(o); });
-    return out; }
+  const BRUIT = /^(ptabh:|pcolh:|pcw:|hzr|x-tip|unitS$|unitP$|fadd$|kop$|kfield|kval$|x-tiplab|e-reset$|e-hz$|e-terri$|pcn:)/;
+  const ACT_EXCLUS = /^(m|pcolx|hzr|edit|mxreopen|oplplan|oplmodels|hedit|addend|opladd|opladdb|beside|opl|bw|w|k|k2|kk|ex|rsx|dl|copy|tab|pane|add|of|mos|ty|g|rg|zgo|stp|dsm|done|back|ftall|cmh|bpic|bpicset|geoterr|tm|bp|rs|gp)$/;
+  const IDS = new Set(['bid', 'id', 'c']); // attributs d'identité ou de valeur, pas de nom de réglage
+  const libDe = el => { const t0 = libDe0(el, el.closest('.f, label, .hc, .pc, details, .fbox')); return t0 || libDe0(el, el.parentElement && el.parentElement.parentElement) || el.getAttribute('aria-label') || el.title || ''; }; const libDe0 = (el, f) => { if (!f) return ''; const c = f.cloneNode(true); c.querySelectorAll('select, option, textarea, small, input, .kgrid, details > :not(summary), button').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60); };
+  const sigDe = el => { const K = Object.keys(el.dataset).filter(k => !IDS.has(k)); if (!K.length) return null; const a = K[0], d = el.dataset; // groupe = attribut (et sa valeur si une seconde donnée porte le choix)
+    return d.c != null && K.length === 1 ? { g: a + ':' + d[a], v: d.c, a, av: d[a], ca: 'c' } : { g: a, v: d[a], a, ca: null }; };
+  function lireCtl(...roots) { const out = [], vus = new Set();
+    roots.filter(Boolean).forEach(root => {
+      const W = [...root.querySelectorAll('[data-w]')]; if (W.length && !vus.has('largeur')) { vus.add('largeur'); out.push({ cle: 'largeur', libelle: 'Largeur sur la ligne', type: 'choix', valeur: ((W.find(x => x.classList.contains('on')) || {}).dataset || {}).w || '12', choix: W.map(x => ({ v: x.dataset.w, t: x.textContent.trim() })) }); }
+      const K = [...root.querySelectorAll('.kgrid [data-k]')].filter(x => !x.disabled); if (K.length && !vus.has('graphique')) { vus.add('graphique'); out.push({ cle: 'graphique', libelle: 'Graphique', type: 'choix', valeur: ((K.find(x => x.classList.contains('on')) || {}).dataset || {}).k || '', choix: K.map(x => ({ v: x.dataset.k, t: ((KK()[x.dataset.k] || {}).label || x.textContent.trim()).slice(0, 40) })) }); }
+      // champs (saisie, liste, case, couleur)
+      const RG = {}; root.querySelectorAll('input[type="radio"]').forEach(el => { if (el.disabled || !el.name) return; (RG[el.name] = RG[el.name] || []).push(el); });
+      Object.entries(RG).forEach(([n, L]) => { const cle = 'radio:' + n; if (vus.has(cle)) return; vus.add(cle); const t = el => { const l = el.closest('label'); const b = l && l.querySelector('b'); return ((b || l || el).textContent || el.value).replace(/\s+/g, ' ').trim().slice(0, 50); };
+        const lg = L[0].closest('[role="radiogroup"]'); out.push({ cle, libelle: (lg && lg.getAttribute('aria-label')) || libDe(L[0].closest('label').parentElement) || n, type: 'choix', valeur: (L.find(x => x.checked) || {}).value, choix: L.map(x => ({ v: x.value, t: t(x) })) }); });
+      root.querySelectorAll('input, select, textarea').forEach(el => { if (el.type === 'hidden' || el.type === 'radio' || el.disabled) return;
+        const d = el.dataset, a = Object.keys(d).filter(k => !IDS.has(k))[0], cle = a === 'oplmv' ? 'onglet' : d.p || (d.h ? 'h:' + d.h : el.id && /^e-/.test(el.id) ? el.id : a ? a + ':' + d[a] : null);
+        if (!cle || vus.has(cle) || BRUIT.test(cle)) return; vus.add(cle);
+        const o = { cle, libelle: (/^x-bf/.test(cle) ? 'Filtre du bloc : ' : /^h:/.test(cle) ? 'Couleur de l\'en-tête : ' : /^pch:/.test(cle) ? 'Couleur du graphique : ' : cle === 'onglet' ? 'Place du bloc (en-tête ou onglet) : ' : /^ptab:/.test(cle) ? 'Couleur de l\'onglet : ' : '') + ((el.closest('.pcr') && ((el.closest('.pcr').querySelector('.pct b') || {}).textContent || '') + ' (' + ((el.closest('.pcr').querySelector('.pct small') || {}).textContent || '') + ')' || '').replace(/\s+/g, ' ').trim() || libDe(el).replace(/(page|modèle|auto)$/, '') || cle) };
+        if (el.tagName === 'SELECT') { o.type = 'choix'; o.valeur = el.value; o.choix = [...el.options].filter(x => !x.disabled).slice(0, 40).map(x => ({ v: x.value, t: x.textContent.trim().slice(0, 50) })); }
+        else if (el.type === 'checkbox') { o.type = 'oui_non'; o.valeur = el.checked; } else if (el.type === 'color' || /^pch:/.test(cle)) { o.type = 'couleur'; o.valeur = el.closest('label.off, .pcl-r:not(.set)') ? 'couleur du modèle' : el.value; } else if (el.type === 'number' || el.type === 'range') { o.type = 'nombre'; o.valeur = el.value; if (el.min) o.min = el.min; if (el.max) o.max = el.max; } else { o.type = 'texte'; o.valeur = String(el.value || '').slice(0, 300); }
+        out.push(o); });
+      // boutons : chaque groupe de boutons de même repère est un choix (graphique d'un chapitre, pastilles de couleur, monter / descendre…)
+      const G = new Map(); root.querySelectorAll('button').forEach(el => { if (el.disabled) return; const s = sigDe(el); if (!s || ACT_EXCLUS.test(s.a) || BRUIT.test(s.g)) return; if (!G.has(s.g)) G.set(s.g, { s, L: [] }); G.get(s.g).L.push(el); });
+      G.forEach(({ s, L }, g) => { if (vus.has(g)) return; vus.add(g);
+        const hd = (x => x && /^(P|H\d|B|STRONG|SMALL)$/.test(x.tagName) && x.textContent.trim().length < 50 ? x.textContent.trim() : '')(L[0].parentElement && L[0].parentElement.previousElementSibling); const lib = hd ? hd : g === 'm' ? 'Actions sur le bloc' : g === 'mxv' ? 'Graphique' : /^pcw:/.test(g) ? 'Couleur du graphique (pastilles) : ' + (libDe(L[0]) || s.av) : (libDe(L[0]) || g);
+        const on = L.find(x => x.classList.contains('on') || x.getAttribute('aria-pressed') === 'true' || x.classList.contains('sel'));
+        out.push({ cle: g === 'mxv' ? 'graphique' : g, libelle: lib, type: 'choix', ...(on ? { valeur: s.ca ? on.dataset[s.ca] : on.dataset[s.a] } : {}), choix: L.slice(0, 40).map(x => ({ v: s.ca ? x.dataset[s.ca] : x.dataset[s.a], t: ((x.querySelector('b') && x.textContent.trim() !== x.querySelector('b').textContent.trim() ? x.textContent.replace(x.querySelector('b').textContent, '') : x.textContent).trim() || x.title || '').replace(/^Aabbcc|^42/, '').slice(0, 40) || (s.ca ? x.dataset[s.ca] : '') })) }); });
+    });
+    // « graphique » lu deux fois (tuiles du catalogue, boutons des chapitres) : on garde le premier
+    return out.filter((x, i, a) => a.findIndex(y => y.cle === x.cle) === i); }
   const ev = (el, t) => el.dispatchEvent(new Event(t, { bubbles: true }));
-  function appliquerCtl(root, cle, v) { if (!root) return 'panneau absent';
-    if (cle === 'largeur') { const x = root.querySelector(`[data-w="${window.CSS.escape(String(v))}"]`); if (!x) return 'largeur possible : ' + [...root.querySelectorAll('[data-w]')].map(y => y.dataset.w).join(', '); x.click(); return null; }
-    if (cle === 'graphique') { const x = root.querySelector(`.kgrid [data-k="${window.CSS.escape(String(v))}"]`); if (!x || x.disabled) return 'graphique impossible pour ce champ'; x.click(); return null; }
-    const el = root.querySelector(`[data-p="${window.CSS.escape(cle)}"]`) || (/^e-/.test(cle) ? root.querySelector('#' + window.CSS.escape(cle)) : null) || (/^h:/.test(cle) ? root.querySelector(`[data-h="${window.CSS.escape(cle.slice(2))}"]`) : null);
-    if (!el) return `réglage « ${cle} » absent`;
-    if (el.tagName === 'SELECT') { const s = String(v).toLowerCase(), O = [...el.options], o = O.find(x => x.value === String(v)) || O.find(x => x.textContent.trim().toLowerCase() === s) || O.find(x => x.textContent.toLowerCase().includes(s)); if (!o) return `valeur « ${v} » absente des choix`; el.value = o.value; }
-    else if (el.type === 'checkbox') el.checked = v === true || /^(true|oui|1|vrai)$/i.test(String(v));
-    else el.value = String(v);
-    ev(el, 'input'); ev(el, 'change'); return null; }
+  function appliquerCtl(roots, cle, v) { roots = [].concat(roots).filter(Boolean); if (!roots.length) return 'panneau absent'; const q = sel => { for (const r of roots) { const x = r.querySelector(sel); if (x) return x; } return null; }, E = x => window.CSS.escape(String(x));
+    if (cle === 'largeur') { const x = q(`[data-w="${E(v)}"]`); if (!x) return 'largeur impossible'; x.click(); return null; }
+    if (cle === 'graphique') { const x = q(`.kgrid [data-k="${E(v)}"]`) || q(`button[data-mxv="${E(v)}"]`); if (!x || x.disabled) return 'graphique impossible pour ce bloc'; x.click(); return null; }
+    if (/^radio:/.test(cle)) { const n = cle.slice(6), R = roots.flatMap(r => [...r.querySelectorAll(`input[type="radio"][name="${E(n)}"]`)]), s = String(v).toLowerCase(), x = R.find(x => x.value === String(v)) || R.find(x => ((x.closest('label') || {}).textContent || '').toLowerCase().includes(s)); if (!x) return `choix « ${v} » absent`; x.checked = true; x.click(); ev(x, 'change'); return null; }
+    const el = (cle === 'onglet' ? q('select[data-oplmv]') : null) || q(`[data-p="${E(cle)}"]`) || (/^e-/.test(cle) ? q('#' + E(cle)) : null) || (/^h:/.test(cle) ? q(`[data-h="${E(cle.slice(2))}"]`) : null) || (cle.includes(':') ? q(`input[data-${cle.split(':')[0]}="${E(cle.split(':').slice(1).join(':'))}"], select[data-${cle.split(':')[0]}="${E(cle.split(':').slice(1).join(':'))}"], textarea[data-${cle.split(':')[0]}="${E(cle.split(':').slice(1).join(':'))}"]`) : null);
+    if (el) {
+      if (el.tagName === 'SELECT') { const s = String(v).toLowerCase(), O = [...el.options], o = O.find(x => x.value === String(v)) || O.find(x => x.textContent.trim().toLowerCase() === s) || O.find(x => x.textContent.toLowerCase().includes(s)); if (!o) return `valeur « ${v} » absente des choix`; el.value = o.value; }
+      else if (el.type === 'checkbox') el.checked = v === true || /^(true|oui|1|vrai)$/i.test(String(v));
+      else el.value = String(v);
+      ev(el, 'input'); ev(el, 'change'); return null; }
+    // groupe de boutons
+    const [a, av] = cle.split(':'); const bt = av != null ? q(`button[data-${a}="${E(av)}"][data-c="${E(v)}"]`) || [...roots.flatMap(r => [...r.querySelectorAll(`button[data-${a}="${E(av)}"]`)])].find(x => (x.textContent.trim() || x.title || '').toLowerCase() === String(v).toLowerCase())
+      : q(`button[data-${a}="${E(v)}"]`) || [...roots.flatMap(r => [...r.querySelectorAll(`button[data-${a}]`)])].find(x => x.textContent.trim().toLowerCase() === String(v).toLowerCase());
+    if (!bt) return `réglage « ${cle} » ou valeur « ${v} » absent`; bt.click(); return null; }
   const setSEL = b => { try { new Function('b', 'SEL = b;')(b); } catch (e) { } };
-  function panneauBloc(b) { const old = g('SEL'); setSEL(b); try { g('props')(); } catch (e) { setSEL(old); return null; } return { root: document.getElementById('p-body'), fin: () => setSEL(old) }; }
-  function panneauPage() { const old = g('SEL'); setSEL(null); try { g('editor')(); } catch (e) { } const root = document.querySelector('section[data-pane="page"]'); return { root, fin: () => setSEL(old) }; }
+  function edition(on) { const ed = document.body.classList.contains('editing'); if (on && !ed) { document.body.classList.add('editing'); try { g('render')(); } catch (e) { } return () => { document.body.classList.remove('editing'); try { g('render')(); } catch (e) { } }; } return () => { }; }
+  function panneauBloc(b) { const old = g('SEL'), fin0 = edition(true); setSEL(b); try { g('props')(); } catch (e) { setSEL(old); fin0(); return null; } const sec = document.querySelector(`#out section[data-id="${window.CSS.escape(b.id)}"]`);
+    return { root: document.getElementById('p-body'), roots: [document.getElementById('p-body'), sec], fin: () => { setSEL(old); fin0(); } }; }
+  function panneauPage() { const old = g('SEL'), fin0 = edition(true); setSEL(null); try { g('editor')(); } catch (e) { } const root = document.querySelector('section[data-pane="page"]');
+    return { root, roots: [root], fin: () => { setSEL(old); fin0(); } }; }
+  function modelesPage() { // le modèle de page est un réglage comme un autre : mêmes blocs, autre disposition
+    const D = g('DOC') || {}, P1 = D.plan;
+    if (P1 && P1.zones && g('isPlanObs') && g('isPlanObs')()) { const M = g('OBS_MODELS') || [], V = g('OPL_VAR') || {};
+      return [{ cle: 'modele', libelle: 'Modèle de page (observatoire)', type: 'choix', valeur: P1.model || 'A', choix: M.filter(m => m[0][0] !== 'C' || P1.zones.map).map(([k, t, d]) => ({ v: k, t: (V[k] || t) + ' — ' + d })), note: P1.zones.map ? '' : 'Les modèles « Carte-socle » demandent une carte-filtre dans le plan.' }]; }
+    const DI = g('DIRS') || {}, ok = g('DIR_OK'), cur = (g('CUR') || {}).dir;
+    const L = Object.keys(DI).filter(d => !ok || ok(D.type, d)); if (L.length < 2) return [];
+    return [{ cle: 'modele', libelle: 'Modèle de page (habillage et disposition)', type: 'choix', valeur: cur, choix: L.map(d => ({ v: d, t: DI[d].label })) }]; }
+  function reglerModele(v) { const D = g('DOC') || {}, P1 = D.plan, r = modelesPage()[0]; if (!r) return 'aucun autre modèle pour cette page';
+    const c = r.choix.find(x => x.v === String(v) || x.t.toLowerCase().startsWith(String(v).toLowerCase())) || r.choix.find(x => x.t.toLowerCase().includes(String(v).toLowerCase()));
+    if (!c) return `modèle « ${v} » indisponible pour cette page` + (r.note ? ' (' + r.note + ')' : '');
+    PA.libReg = r.libelle; PA.valReg = c.t.split(' — ')[0];
+    if (P1 && P1.zones && g('isPlanObs')()) { P1.model = c.v; g('render')(); return null; }
+    new Function('d', 'CUR.dir = d;')(c.v); try { g('dirPal')(); } catch (e) { } try { g('swapRender')(); } catch (e) { g('render')(); } try { g('strip')(); } catch (e) { } return null; }
   function reglagesChapitre(b) { // les chapitres se règlent hors du panneau : réglages décrits une fois
     const K = KK(), o = vizPossibles(b), cur = g('mxVizT') ? g('mxVizT')(b) : b.mx.viz, R = [];
     R.push({ cle: 'graphique', libelle: 'Graphique', type: 'choix', valeur: cur, choix: o.map(k => { const t = ((g('VZ') || {}).T || {})[k]; return { v: k, t: Array.isArray(t) ? t[0] : (t && (t.l || t.label)) || k }; }) });
@@ -13340,19 +13401,19 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return R; }
   function details(ids) { const out = {};
     (ids || []).slice(0, 4).forEach(id => { try {
-      if (id === 'page') { const p = panneauPage(); out.page = lireCtl(p.root).filter(x => !(estDsfr() && /^h:/.test(x.cle))); p.fin(); return; } // DSFR : couleurs de l'en-tête fixées par la charte de l'État
-      const b = blocDe(id); if (!b) { out[id] = 'bloc inconnu'; return; } const p = panneauBloc(b); let L = p ? lireCtl(p.root) : []; if (p) p.fin();
+      if (id === 'page') { const p = panneauPage(); out.page = lireCtl(...p.roots).concat(modelesPage()).filter(x => !(estDsfr() && /^h:/.test(x.cle))); p.fin(); return; } // DSFR : couleurs de l'en-tête fixées par la charte de l'État
+      const b = blocDe(id); if (!b) { out[id] = 'bloc inconnu'; return; } const p = panneauBloc(b); let L = p ? lireCtl(...p.roots) : []; if (p) p.fin();
       if (b.kind === 'mx') L = reglagesChapitre(b).concat(L.filter(x => !['graphique'].includes(x.cle)));
       out[id] = L; } catch (e) { out[id] = 'lecture impossible : ' + e.message; } });
     return out; }
   function regler(b, id, cle, v) { // renvoie null si appliqué, sinon la raison
-    if (id === 'page') { if (estDsfr() && /^h:/.test(cle)) return 'les couleurs de l\'en-tête sont fixées par la charte de l\'État dans ce modèle'; const p = panneauPage(); const L = lireCtl(p.root), r = L.find(x => x.cle === cle); const e = appliquerCtl(p.root, cle, v); p.fin(); PA.libReg = r ? r.libelle : null; PA.valReg = r && r.choix ? ((r.choix.find(c => c.v === String(v) || c.t.toLowerCase() === String(v).toLowerCase()) || {}).t || null) : null; return e; }
+    if (id === 'page') { if (cle === 'modele') return reglerModele(v); if (estDsfr() && /^h:/.test(cle)) return 'les couleurs de l\'en-tête sont fixées par la charte de l\'État dans ce modèle'; const p = panneauPage(); const L = lireCtl(...p.roots), r = L.find(x => x.cle === cle); const e = appliquerCtl(p.roots, cle, v); p.fin(); PA.libReg = r ? r.libelle : null; PA.valReg = r && r.choix ? ((r.choix.find(c => c.v === String(v) || c.t.toLowerCase() === String(v).toLowerCase()) || {}).t || null) : null; return e; }
     if (!b) return 'bloc inconnu';
     if (b.kind === 'mx') { if (cle === 'graphique') { const o = vizPossibles(b); if (!o.includes(v)) return 'graphique non permis pour ce chapitre'; b.mx.viz = v; return null; }
       if (cle === 'valeurs_affichees') { const n = Math.max(2, Math.round(+v || 0)); if (!(+v >= 2)) return 'nombre attendu'; b.mx.lim = n; appliquerLim(b); return null; }
       if (cle === 'recadrer') return estCarte(b) ? recadrer(b, v === true || /^(true|oui|1)$/i.test(String(v))) : 'ce chapitre n\'est pas une carte de lieux'; }
-    const p = panneauBloc(b); if (!p) return 'panneau indisponible'; const r0 = lireCtl(p.root).find(x => x.cle === cle); PA.libReg = r0 ? r0.libelle : null; PA.valReg = r0 && r0.choix ? ((r0.choix.find(c => c.v === String(v) || c.t.toLowerCase() === String(v).toLowerCase()) || {}).t || null) : null; const e = appliquerCtl(p.root, cle, v); p.fin(); if (e) return e;
-    const q = panneauBloc(b), r = q ? lireCtl(q.root).find(x => x.cle === cle) : null; if (q) q.fin();
+    const p = panneauBloc(b); if (!p) return 'panneau indisponible'; const r0 = lireCtl(...p.roots).find(x => x.cle === cle); PA.libReg = r0 ? r0.libelle : null; PA.valReg = r0 && r0.choix ? ((r0.choix.find(c => c.v === String(v) || c.t.toLowerCase() === String(v).toLowerCase()) || {}).t || null) : null; const e = appliquerCtl(p.roots, cle, v); p.fin(); if (e) return e;
+    const q = panneauBloc(b), r = q ? lireCtl(...q.roots).find(x => x.cle === cle) : null; if (q) q.fin();
     if (r && r.type !== 'texte' && r.type !== 'couleur' && String(r.valeur).toLowerCase() !== String(v).toLowerCase() && !(r.choix || []).some(c => c.v === String(r.valeur) && c.t.toLowerCase() === String(v).toLowerCase())) { const c = (r.choix || []).find(c => c.v === String(r.valeur)); PA.noteReg = `« ${r.libelle} » : le Studio a retenu ${c ? c.t : r.valeur}`; }
     return null; }
   function charge(consigne, reserve) { // le message à l'agent tient sous 10 000 caractères, relance comprise : on réduit d'abord ce qui sert le moins
@@ -13409,13 +13470,13 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return e;
   }
   function photoPage() { const D = D0(), C = C0(); let cur = null; try { cur = JSON.parse(JSON.stringify(C)); } catch (e) { }
-    return { zones: D.plan && D.plan.zones ? JSON.parse(JSON.stringify(D.plan.zones)) : null, act: D.plan && D.plan._act, order: D.blocks.slice(), doc: Object.fromEntries(Object.entries(D).filter(([k, v]) => v == null || typeof v !== 'object')), cur, dir: C.dir,
+    return { zones: D.plan && D.plan.zones ? JSON.parse(JSON.stringify(D.plan.zones)) : null, act: D.plan && D.plan._act, model: D.plan && D.plan.model, order: D.blocks.slice(), doc: Object.fromEntries(Object.entries(D).filter(([k, v]) => v == null || typeof v !== 'object')), cur, dir: C.dir,
       st: D.blocks.map(b => ({ b, p: { ...b }, mx: b.mx ? { ...b.mx } : null, items: Array.isArray(b.items) ? JSON.parse(JSON.stringify(b.items)) : null, filters: Array.isArray(b.filters) ? JSON.parse(JSON.stringify(b.filters)) : null, targets: Array.isArray(b.targets) ? b.targets.slice() : b.targets })) }; }
   function restaurerPage(p) { const D = D0(), C = C0(); // retour complet : chaque bloc, la page, son style
     D.blocks.splice(0, D.blocks.length, ...p.order);
     p.st.forEach(x => { Object.keys(x.b).forEach(k => { if (!(k in x.p)) delete x.b[k]; }); Object.assign(x.b, x.p); if (x.mx) { x.b.mx = x.p.mx; Object.keys(x.b.mx).forEach(k => { if (!(k in x.mx)) delete x.b.mx[k]; }); Object.assign(x.b.mx, x.mx); } if (x.items) x.b.items = x.items; if (x.filters) x.b.filters = x.filters; x.b.targets = x.targets; });
     Object.entries(p.doc || {}).forEach(([k, v]) => { D[k] = v; }); Object.keys(D).forEach(k => { const v = D[k]; if ((v == null || typeof v !== 'object') && !(k in (p.doc || {}))) delete D[k]; });
-    if (p.zones && D.plan) { D.plan.zones = JSON.parse(JSON.stringify(p.zones)); D.plan._act = p.act; }
+    if (p.zones && D.plan) { D.plan.zones = JSON.parse(JSON.stringify(p.zones)); D.plan._act = p.act; D.plan.model = p.model; }
     if (p.cur) { Object.keys(C).forEach(k => { if (!(k in p.cur)) delete C[k]; }); Object.assign(C, JSON.parse(JSON.stringify(p.cur))); try { g('applyStyle')(); } catch (e) { } } else if (C.dir !== p.dir) styler(p.dir); }
   function restaurerOrdre(p) { chapitres().forEach(b => { const x = p.st.find(y => y.p._iac === b._iac || y.p.title === b.title); if (x) { b.on = x.p.on; b.title = x.p.title; if (b.mx && x.mx && x.mx.viz) { b.mx.viz = x.mx.viz; b.mx.vizBy = x.mx.vizBy; if (x.mx.lim) { b.mx.lim = x.mx.lim; appliquerLim(b); } } } }); if (p.cur) { const C = C0(); Object.assign(C, JSON.parse(JSON.stringify(p.cur))); try { g('applyStyle')(); } catch (e) { } } else if (C0().dir !== p.dir) styler(p.dir); }
   function styler(d) { try { new Function('v', 'CUR.dir = v; if (typeof dirPal === "function") dirPal();')(d); } catch (e) { } }
@@ -13425,7 +13486,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function insererA(b, pos) { const D = D0(), V = blocsPage(); let i = D.blocks.length;
     if (pos === 'debut') i = V.length ? D.blocks.indexOf(V[0]) : 0;
     else { const m = String(pos || '').match(/^(avant|apres):(c\d+)$/), t = m && blocDe(m[2]); if (t) i = D.blocks.indexOf(t) + (m[1] === 'apres' ? 1 : 0); else if (V.length) i = D.blocks.indexOf(V[V.length - 1]) + 1; }
-    D.blocks.splice(i, 0, b); if (b.kind !== 'filters' && b.kind !== 'mx') D.blocks.filter(x => x.kind === 'filters' && Array.isArray(x.targets)).forEach(x => x.targets.push(b.id)); }
+    D.blocks.splice(i, 0, b); if (b.kind !== 'filters' && b.kind !== 'mx') D.blocks.filter(x => x.kind === 'filters' && Array.isArray(x.targets)).forEach(x => x.targets.push(b.id));
+    if (planObs() && b.kind !== 'mx' && b.kind !== 'filters') try { if (zoneDe(b) === 'hors_plan') { const pl = planObs(), T = pl.zones.tabs || [], ia = Math.max(0, T.findIndex(t => t.id === pl._act)); const r = obsDeplacer(b, /^(zone|onglet|avant|apres):/.test(String(pos || '')) ? pos : 'onglet:' + (ia + 1)); if (!r && T.length) obsDeplacer(b, 'onglet:' + (ia + 1)); } } catch (e) { } } // observatoire : un bloc ajouté va dans l'onglet ouvert, jamais hors du plan (invisible)
   function kpiItem(x) { // un chiffre de la rangée : même langage d'indicateur que l'agent du plan
     const I = x.indicateur || {}, f = filtreAgent(x.filtre) || {}, n = Object.keys(f).length, lab = String(x.libelle || '').slice(0, 60);
     const w = n ? whereDe(f) : null, avecW = it => (w ? { ...it, w, val: it.val != null ? it.val : 'w:' + w } : it);
@@ -13528,6 +13590,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
     PA.altLoc = []; const o = r.obj;
     if (!o.operations.length) { const alt = (o.alternatives || []).slice(0, 4); PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p>${alt.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; cotes(); return; }
+    const posAv = positions(true), cibles = o.operations.map(op => ({ op, b: op.bloc && op.bloc !== 'page' ? blocDe(op.bloc) : null, t: op.position && /c\d+/.test(String(op.position)) ? blocDe(String(op.position).match(/c\d+/)[0]) : null }));
     const snap = photoPage(), lignes = await appliquerOps(o.operations); rendre();
     if (lignes.length && lignes.every(l => /^<span class="warn">Non fait/.test(l)) && !(CALC.perim || CALC.modifs.length || CALC.ajouts.length || CALC.periode)) { restaurerPage(snap); rendre(); const alt0 = [...new Set([...(PA.altLoc || []), ...(o.alternatives || [])])].slice(0, 4);
       PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p>${lignes.map(l => `<p class="mute">→ ${l.replace(/<span class="warn">Non fait : /, '').replace(/<\/span>$/, '')}</p>`).join('')}${alt0.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt0.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; cotes(); return; } const alt = [...new Set([...(o.alternatives || []), ...(PA.altLoc || [])])].slice(0, 4);
@@ -13552,6 +13615,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         rendre(); dessiner();
       } catch (e) { lignes.push(`<span class="warn">Recalcul impossible : ${esc(e.message)}</span>`); }
     }
+    try { await attendre2(400); controleEcran(cibles, posAv).forEach(l => lignes.push(l)); } catch (e) { }
     PA.rs = null; PA.prev = { snap, html: `<div class="cd hl"><h4>✦ Modification proposée</h4><p class="mute">« ${esc(consigne)} » · ${((Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s</p><ul class="ops">${lignes.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}${alt.length ? `<div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}<p class="mute">La page à gauche montre le résultat.${avant ? ' Les chiffres ont été recalculés par le Studio.' : ''}</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir${avant ? ' (recalcule)' : ''}</button></div></div>`, avant };
     if (i) i.value = ''; dessiner();
   }
@@ -13659,11 +13723,19 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     add('Change le titre de la page en « Tableau de bord »', 'titre', () => D0().title === 'Tableau de bord');
     add('Change le surtitre en « Observatoire 2025 »', 'surtitre', () => D0().kicker === 'Observatoire 2025');
     add('Mets le titre de l\'en-tête en jaune', 'couleur', () => { if (estDsfr()) return 'na'; const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(((C0().hero || {}).title) || ''); if (!m) return false; const [r, g2, b2] = [m[1], m[2], m[3]].map(x => parseInt(x, 16)); return r > 190 && g2 > 160 && b2 < 130; });
+    const w0bb = bb ? (positions(true).get(bb) || {}).w : null; // le modèle de page ignore-t-il les largeurs ? (alors largeur et « côte à côte » sont sans objet)
     if (bb) { add(`Le graphique « ${TB} » : n'affiche que 5 valeurs`, 'valeurs', () => bb.topn === 5);
       add(`Trie le graphique « ${TB} » par ordre alphabétique`, 'tri', () => bb.sort === 'alpha');
-      add(`Mets le graphique « ${TB} » sur un quart de la largeur`, 'largeur', () => bb.w === 3);
+      add(`Mets le graphique « ${TB} » sur un quart de la largeur`, 'largeur', () => bb.w !== 3 ? false : (w0bb != null && (positions(true).get(bb) || {}).w === w0bb) ? 'na' : true);
       if (ctx.NUM) add(`Dans le graphique « ${TB} », affiche la somme de « ${ctx.NUM.label} » au lieu du nombre de lignes`, 'mesure', () => blocsPage().includes(bb) && bb.on !== false && /^sum:/.test(String(bb.ms || '')) && String(bb.ms).includes(ctx.NUM.name));
       if (ctx.F2 && ctx.F2 !== ctx.F1) add(`Remplace le champ du graphique « ${TB} » par « ${ctx.F2.label} »`, 'champ', () => blocsPage().includes(bb) && bb.on !== false && bb.field === ctx.F2.name); }
+    const rgb = h => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(h || '')); return m ? [m[1], m[2], m[3]].map(x => parseInt(x, 16)) : null; }, rouge = h => { const c = rgb(h); return !!c && c[0] > 170 && c[1] < 100 && c[2] < 100; }, vert = h => { const c = rgb(h); return !!c && c[1] > 100 && c[1] > c[0] + 40 && c[1] > c[2] + 20; };
+    const ch1 = (planObs() && bb ? chap.find(x => zoneDe(x.b) === zoneDe(bb)) : null) || chap[0], chN = chap.length > 1 ? chap[chap.length - 1] : null;
+    if (bb && ch1) add(`Place le graphique « ${TB} » à droite du chapitre ${ch1.d.numero_chapitre}, côte à côte`, 'position', () => { const P2 = positions(), a = P2[idDe(bb)], c = P2[idDe(ch1.b)], w1 = (positions(true).get(bb) || {}).w; if (!(a && c && (a.a_cote_de || []).includes(idDe(ch1.b))) && w0bb != null && w1 === w0bb) return 'na'; return !!(a && c && (a.a_cote_de || []).includes(idDe(ch1.b)) && /^2|^3|^4/.test(a.colonne) && a.ligne === c.ligne && parseInt(a.colonne) > parseInt(c.colonne)); });
+    if (chN) add(`Mets le chapitre ${chN.d.numero_chapitre} tout en haut de la page`, 'haut', () => { const P2 = positions(), a = P2[idDe(chN.b)]; return !!(a && a.ligne === 1) || (planObs() && zoneDe(chN.b) === 'entete') ? true : false; });
+    if (bb) add(`Mets le graphique « ${TB} » en rouge`, 'couleur_graphique', () => Object.values(bb.pc || {}).some(rouge) || rouge(bb.cc));
+    add('Mets tous les graphiques de la page en vert', 'couleur_page', () => vert(C0().chartC));
+    { const M = modelesPage()[0], alt = M && M.choix.find(c => c.v !== M.valeur && !/dsfr/i.test(c.v + c.t)); if (alt) add(`Change le modèle de page : « ${alt.t.split(' — ')[0]} »`, 'modele', () => (planObs() ? (D0().plan || {}).model : C0().dir) === alt.v); }
     if (c9) add(`Passe le chapitre ${c9.d.numero_chapitre} en barres`, 'graphique', () => c9.b.mx.viz === 'bars');
     if (c10) add(`Cache le chapitre ${c10.d.numero_chapitre}`, 'cacher', () => c10.b.on === false || !blocsPage().includes(c10.b));
     if (carte) add('Mets la carte des lieux dans la grande zone de gauche', 'zone', () => zoneDe(carte.b) === 'carte');
@@ -13701,7 +13773,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       <table>${S.lignes.map(x => `<tr><td>${x.ok === 'na' ? '–' : x.ok ? '✓' : '✗'}</td><td title="${esc(x.message)}">${esc(x.demande)}</td><td>${(x.ms / 1000).toFixed(1)} s · ${x.appels} appel${x.appels > 1 ? 's' : ''}</td></tr>`).join('')}</table>
       ${!BANC.run ? `<div class="acts"><button data-b="cp">Copier les résultats</button><button data-b="dl">Télécharger (.json)</button></div>` : ''}` : ''}`; }
   document.addEventListener('keydown', e => { if (e.altKey && e.shiftKey && (e.key === 'B' || e.key === 'b' || e.code === 'KeyB')) { e.preventDefault(); BANC.vis = !BANC.vis; bancDessiner(); } }); // Mac : Option (⌥) + Maj + B
-  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
+  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, positions, modelesPage, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
 })();
 
 </script>
