@@ -12821,7 +12821,8 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     const RO = window.roles; if (typeof RO === 'function' && !RO._iap) { const f = function (P1) { const had = P1 && P1._roles, out = RO.apply(this, arguments); if (!had && P1 && out) (P1.fields || []).forEach(x => { const r = out[x.name]; if (r && r.why === 'Contact ou adresse' && /^voie$/i.test(x.name) && x.type === 'text' && x.k && x.k <= 30) { r.role = 'cat'; r.why = null; } }); return out; }; f._iap = 1; window.roles = f; } // « voie » = filière, pas une adresse
     const KE = window.kpiExpr; if (typeof KE === 'function' && !KE._iap) { const f = function (it) { const e = KE.apply(this, arguments); if (it && it.w) e.where = [e.where, it.w].filter(Boolean).map(x => '(' + x + ')').join(' and '); return e; }; f._iap = 1; window.kpiExpr = f; } // chiffre clé filtré
     const KL = window.kpiLocal; if (typeof KL === 'function' && !KL._iap) { const f = function (it) { return it && it.w ? null : KL.apply(this, arguments); }; f._iap = 1; window.kpiLocal = f; }
-    const GH = window.genHuwise; if (typeof GH === 'function' && !GH._iap) { const f = function (P1, DOC1) { const out = GH.apply(this, arguments); try { limiterExport(out, DOC1); } catch (e) { } return out; }; f._iap = 1; window.genHuwise = f; }
+    const GH = window.genHuwise; if (typeof GH === 'function' && !GH._iap) { const f = function (P1, DOC1) { const out = GH.apply(this, arguments); try { limiterExport(out, DOC1); } catch (e) { } try { if (DOC1 && DOC1.plan && DOC1.plan.zones && String(DOC1.plan.zones.map || '').startsWith('b:') && typeof out.html === 'string') out.html = out.html.replace(/<p class="opl-chip" ng-if="!ob\.z">[^<]*<\/p>/g, ''); } catch (e) { } return out; }; f._iap = 1; window.genHuwise = f; }
+    const OL = window.oplLayout; if (typeof OL === 'function' && !OL._iap) { const f = function () { const out = OL.apply(this, arguments); try { const pl = (window.DOC || g('DOC') || {}).plan; document.body.classList.toggle('iap-mapbloc', !!(pl && pl.zones && String(pl.zones.map || '').startsWith('b:'))); } catch (e) { } return out; }; f._iap = 1; window.oplLayout = f; } // un bloc placé dans la zone carte ne filtre pas : pas d'invitation à cliquer
     const MV = window.mxViz; if (typeof MV === 'function' && !MV._iap) { const f = function (ch, b) { return MV.call(this, limiterCh(ch, b), b); }; f._iap = 1; window.mxViz = f; } }
   function limiterExport(out, DOC1) { // code Huwise : le nombre de valeurs affichées d'un chapitre limité (les listes du code exporté ont leur propre plafond)
     if (!out || typeof out.html !== 'string') return; let h = out.html;
@@ -12862,7 +12863,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
 
   /* ---------------- 1. Interface commune ---------------- */
   const CSS = `
-body.iap #typm{opacity:0!important;pointer-events:none!important}body.iap #sip,body.iap #sip-tab{display:none!important}
+body.iap-mapbloc #out .opl-map .opl-chip:not(.on){display:none!important}body.iap #typm{opacity:0!important;pointer-events:none!important}body.iap #sip,body.iap #sip-tab{display:none!important}
 body.iap #sia-pill{display:none!important}#iap .ia{border:0;color:#fff;cursor:pointer}body.iap-adj #sia-pill{display:none!important}body.iap-adj #tool,body.iap-adj .mock-badge{display:none!important}
 #iap{position:fixed;inset:0;z-index:2147482990;background:#eef0f8;color:#0b0b12;font:15px/1.5 'Figtree',system-ui,sans-serif;overflow:auto;display:none}
 body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inherit;cursor:pointer}
@@ -13251,14 +13252,33 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return out;
   }
   const mesureDe = b => { if (b.kind === 'mx' && b.mx) return b.mx.r === 'n' ? 'nombre_lignes' : champ(b.mx.r) ? 'somme_' + b.mx.r : 'calcul_du_plan'; const m = String(b.ms || ''); const [t, f] = m.split(':'); return !m || t === 'count' ? 'nombre_lignes' : ({ sum: 'somme_', avg: 'moyenne_', median: 'mediane_', min: 'minimum_', max: 'maximum_' }[t] || t + '_') + f; };
+  // observatoire : la page est disposée par zones (carte à gauche, chiffres d'en-tête, onglets) ; déplacer un bloc, c'est changer sa zone
+  const planObs = () => { const pl = D0().plan; return D0().type === 'obs' && pl && pl.zones ? pl : null; };
+  const cleObs = b => b.pk || ('b:' + b.id);
+  function zoneDe(b) { const pl = planObs(); if (!pl) return null; const Z = pl.zones, ks = [b.pk, 'b:' + b.id].filter(Boolean);
+    if (ks.includes(Z.map)) return 'carte'; if ((Z.head || []).some(k => ks.includes(k))) return 'entete';
+    const i = (Z.tabs || []).findIndex(t => (t.blocks || []).some(k => ks.includes(k))); return i >= 0 ? 'onglet:' + (i + 1) : 'hors_plan'; }
+  function obsDeplacer(b, pos) { const pl = planObs(), Z = pl.zones, ks = [b.pk, 'b:' + b.id].filter(Boolean), key = cleObs(b); pos = String(pos || 'fin');
+    const ou = zoneDe(b), tabs = Z.tabs || [];
+    const retirer = () => { Z.head = (Z.head || []).filter(k => !ks.includes(k)); tabs.forEach(t => { t.blocks = (t.blocks || []).filter(k => !ks.includes(k)); }); if (ks.includes(Z.map)) Z.map = null; };
+    const actif = () => tabs.find(t => t.id === pl._act) || tabs[0];
+    let m;
+    if (pos === 'zone:carte') { const ancien = Z.map; retirer(); if (ancien && !ks.includes(ancien) && actif()) actif().blocks.unshift(ancien);
+      const c = pl.chapters && pl.chapters[b.pk]; Z.map = c && ['carte', 'map', 'mapb', 'zoom', 'maplab'].includes(c.v) && c.spec && c.spec.by && c.spec.by === pl.filterField ? b.pk : 'b:' + b.id; b.on = true; return 'dans la grande zone de gauche'; }
+    if (pos === 'zone:entete') { if ((Z.head || []).length >= 4 && ou !== 'entete') return null; retirer(); Z.head.push(b.pk && pl.chapters[b.pk] && ['chiffre', 'big', 'gauge', 'ring', 'units', 'pmille'].includes(pl.chapters[b.pk].v) ? b.pk : 'b:' + b.id); return 'dans les chiffres de l\'en-tête'; }
+    if ((m = pos.match(/^onglet:(\d+)$/))) { const t = tabs[+m[1] - 1]; if (!t) return null; retirer(); t.blocks.push(key); pl._act = t.id; return `dans l'onglet « ${t.title} »`; }
+    if ((m = pos.match(/^(avant|apres):(c\d+)$/))) { const cible = blocDe(m[2]); if (!cible) return null; const zc = zoneDe(cible); if (zc === 'carte') return obsDeplacer(b, 'zone:carte');
+      retirer(); const L = zc === 'entete' ? Z.head : (tabs[(+String(zc).split(':')[1] || 1) - 1] || actif()).blocks, kc = [cible.pk, 'b:' + cible.id], i = L.findIndex(k => kc.includes(k)); L.splice(i < 0 ? L.length : i + (m[1] === 'apres' ? 1 : 0), 0, key); return 'à côté de « ' + (cible.title || '') + ' »'; }
+    const t = ou && ou.startsWith('onglet:') ? tabs[+ou.split(':')[1] - 1] : actif(); if (!t) return null; retirer(); if (pos === 'debut') t.blocks.unshift(key); else t.blocks.push(key); return pos === 'debut' ? 'en tête de son onglet' : 'en fin de son onglet'; }
+  function zonesObs() { const pl = planObs(); if (!pl) return null; const Z = pl.zones; return { carte: Z.map ? 'occupée' : 'vide', entete: (Z.head || []).length + ' bloc(s) sur 4', onglets: (Z.tabs || []).map((t, i) => (i + 1) + ' : ' + t.title) }; }
   function pageDesc() {
     const S = ST(), rep = S.rep || {};
-    return { type: D0().type, modele: C0().dir, perimetre: (S.prop && S.prop.ctx) || '', titre_page: D0().title || '', chapeau: D0().lead || '',
+    return { type: D0().type, modele: C0().dir, perimetre: (S.prop && S.prop.ctx) || '', titre_page: D0().title || '', chapeau: D0().lead || '', ...(planObs() ? { zones: zonesObs() } : {}),
       blocs: blocsPage().map(b => { const K = KK()[b.kind] || {}, c = S.prop && S.prop.chap.find(x => x.k === b._iac), o = vizPossibles(b);
         return { id: idDe(b), ...(b.kind === 'mx' ? { numero_chapitre: blocsPage().filter(x => x.kind === 'mx').indexOf(b) + 1 } : {}), type: b.kind === 'mx' ? 'chapitre' : b.kind, libelle: b.kind === 'mx' ? 'Chapitre calculé' : K.label, titre: String(b.title || '').slice(0, 90),
           graphique: b.kind === 'mx' ? (g('mxVizT') ? g('mxVizT')(b) : b.mx.viz) : b.kind, graphiques_possibles: o.slice(0, 14),
           champ: b.kind === 'mx' ? (b.mx.c === 'tot' ? null : String(b.mx.c).replace(/^y:/, '')) : b.field || null, champ2: b.field2 || null, mesure: mesureDe(b), ...(((chOf(b) || {}).vals || []).length > 1 || b.topn ? { valeurs_affichees: b.kind === 'mx' ? (b.mx.lim || ((chOf(b) || {}).vals || []).length) : (b.topn || null) } : {}),
-          ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true } : {}) }; }) };
+          ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true, recadree: !!(((b.mx && b.mx.snap) || {}).frame || {}).vb0 } : {}), ...(planObs() ? { zone: zoneDe(b) } : {}) }; }) };
   }
   const Pbase = () => { const p = P0(); return p.where ? (p.P0 || p) : p; }; // profil du jeu entier (P est recalculé sur le périmètre de la page)
   const champBase = n => (Pbase().fields || []).find(f => f.name === n);
@@ -13336,8 +13356,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     });
     return e;
   }
-  function photoPage() { const D = D0(); return { order: D.blocks.slice(), st: D.blocks.map(b => ({ b, iac: b._iac, on: b.on, title: b.title, kind: b.kind, bf: b.bf, viz: b.mx ? b.mx.viz : undefined, by: b.mx ? b.mx.vizBy : undefined, snap: b.mx ? b.mx.snap : undefined, lim: b.mx ? b.mx.lim : undefined, topn: b.topn })), dir: C0().dir, title: D.title, lead: D.lead }; }
-  function restaurerPage(p) { const D = D0(); D.blocks.splice(0, D.blocks.length, ...p.order); p.st.forEach(x => { if (x.iac) x.b._iac = x.iac; else delete x.b._iac; x.b.on = x.on; x.b.title = x.title; x.b.kind = x.kind; x.b.bf = x.bf; if (x.b.mx) { x.b.mx.viz = x.viz; x.b.mx.vizBy = x.by; x.b.mx.snap = x.snap; if (x.lim) x.b.mx.lim = x.lim; else delete x.b.mx.lim; } if (x.topn != null) x.b.topn = x.topn; else delete x.b.topn; }); D.title = p.title; D.lead = p.lead; if (C0().dir !== p.dir) styler(p.dir); }
+  function photoPage() { const D = D0(); return { zones: D.plan && D.plan.zones ? JSON.parse(JSON.stringify(D.plan.zones)) : null, act: D.plan && D.plan._act, order: D.blocks.slice(), st: D.blocks.map(b => ({ b, iac: b._iac, on: b.on, title: b.title, kind: b.kind, bf: b.bf, viz: b.mx ? b.mx.viz : undefined, by: b.mx ? b.mx.vizBy : undefined, snap: b.mx ? b.mx.snap : undefined, lim: b.mx ? b.mx.lim : undefined, topn: b.topn })), dir: C0().dir, title: D.title, lead: D.lead }; }
+  function restaurerPage(p) { const D = D0(); if (p.zones && D.plan) { D.plan.zones = JSON.parse(JSON.stringify(p.zones)); D.plan._act = p.act; } D.blocks.splice(0, D.blocks.length, ...p.order); p.st.forEach(x => { if (x.iac) x.b._iac = x.iac; else delete x.b._iac; x.b.on = x.on; x.b.title = x.title; x.b.kind = x.kind; x.b.bf = x.bf; if (x.b.mx) { x.b.mx.viz = x.viz; x.b.mx.vizBy = x.by; x.b.mx.snap = x.snap; if (x.lim) x.b.mx.lim = x.lim; else delete x.b.mx.lim; } if (x.topn != null) x.b.topn = x.topn; else delete x.b.topn; }); D.title = p.title; D.lead = p.lead; if (C0().dir !== p.dir) styler(p.dir); }
   function restaurerOrdre(p) { chapitres().forEach(b => { const x = p.st.find(y => y.b._iac === b._iac || y.title === b.title); if (x) { b.on = x.on; b.title = x.title; if (b.mx && x.viz) { b.mx.viz = x.viz; b.mx.vizBy = x.by; } } }); if (C0().dir !== p.dir) styler(p.dir); }
   function styler(d) { try { new Function('v', 'CUR.dir = v; if (typeof dirPal === "function") dirPal();')(d); } catch (e) { } }
   const filtreAgent = f => f ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'annee' && k !== 'periode').map(([k, v]) => [k, [].concat(v).map(String)])) : null;
@@ -13374,7 +13394,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         if (op.op === 'titre' && b) { b.title = String(op.titre || '').slice(0, 160); b._titreU = 1; out.push(`Nouveau titre : « ${esc(b.title)} »`); continue; }
         if (op.op === 'texte_page') { const D = D0(); if (op.titre) D.title = String(op.titre).slice(0, 200); if (op.chapeau != null) D.lead = String(op.chapeau).slice(0, 600); out.push('Titre et chapeau de la page'); continue; }
         if (op.op === 'supprimer' && b) { b.on = false; out.push(`Retiré : ${nom}`); continue; }
-        if (op.op === 'deplacer' && b) { const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 1); insererA(b, op.position || 'fin'); out.push(`Déplacé : ${nom}`); continue; }
+        if (op.op === 'deplacer' && b) { if (planObs()) { const ou = obsDeplacer(b, op.position); if (ou) { (PA.deplObs = PA.deplObs || []).push({ titre: b.title, pos: op.position }); out.push(`Déplacé ${ou} : ${nom}`); } else no(`${nom} : place « ${esc(op.position)} » impossible dans cet observatoire`); continue; }
+          if (/^(zone|onglet):/.test(String(op.position))) { no('cette page n\'a pas de zones : seul l\'ordre des blocs change'); continue; }
+          const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 1); insererA(b, op.position || 'fin'); out.push(`Déplacé : ${nom}`); continue; }
         if (op.op === 'modele') { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story'), m = L.find(x => x.k === op.modele || x.t.toLowerCase() === String(op.modele || '').toLowerCase()); if (m && D0().type !== 'obs') { styler(m.k); out.push('Modèle de page : ' + esc(m.t)); } else no(`modèle « ${esc(op.modele)} » indisponible pour ce type de page`); continue; }
         if (op.op === 'recadrer_carte' && b) { if (!estCarte(b)) { no(`${nom} n'est pas une carte de lieux`); continue; } const e = recadrer(b, op.actif !== false); if (e) no('recadrage : ' + esc(e)); else out.push(`${nom} : ${op.actif !== false ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'}`); continue; }
         if (op.op === 'perimetre') { CALC.perim = filtreAgent(op.filtres) || {}; continue; }
@@ -13456,7 +13478,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
           if (CALC.periode) rep.periode_page = CALC.periode;
           CALC.modifs.forEach(m => { const c = rep.chapitres.find(x => x.question === m.q); if (c && m.filtres) c.filtre = { ...(c.filtre || {}), ...m.filtres }; });
           CALC.ajouts.forEach(a => { const { _pos, ...c } = a; rep.chapitres.push(c); }); });
-        remettre(X); const D = D0(); if (T.title) D.title = T.title; if (T.lead) D.lead = T.lead;
+        remettre(X); if (planObs()) (PA.deplObs || []).forEach(x => { const b = blocsPage().find(y => y.title === x.titre); if (b) try { obsDeplacer(b, x.pos); } catch (e) { } }); const D = D0(); if (T.title) D.title = T.title; if (T.lead) D.lead = T.lead;
         const pr = ST().prop, ref = (pr.ecartes || []).filter(x => (x.question === 'Périmètre de la page' && P && Object.values(P).flat().some(v => String(x.raison || '').includes(String(v)))) || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
         CALC.ajouts.filter(a => !ref.some(x => x.question === a.question)).forEach(a => lignes.push('Chapitre ajouté : ' + esc(a.question)));
         if (CALC.periode) lignes.push(CALC.periode === '__all' ? 'Page calculée sur toutes les périodes du jeu <span class="warn">(les chapitres sans évolution additionnent les périodes ; vérifiez leurs titres)</span>' : 'Page calculée sur ' + esc(CALC.periode));
