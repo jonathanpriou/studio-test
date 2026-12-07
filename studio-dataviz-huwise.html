@@ -12330,6 +12330,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const g = n => { try { return new Function(`return typeof ${n} === 'undefined' ? undefined : ${n}`)(); } catch (e) { return undefined; } };
   let REJ = []; // périmètres écartés : leurs filtres répétés dans les chapitres sont écartés aussi
+  const PER0 = {};
   const ST = { key: null, status: null, t0: 0, ms: 0, rep: null, err: null, frame: null, prop: null, snap: null, applied: false, hidden: false };
 
   /* ---------------- 1. Contrôle de forme de la réponse (avant tout calcul) ---------------- */
@@ -12462,6 +12463,13 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
   async function essayer(M, rep) {
     const S = M.S, T = traducteur(M), row = M.get('row'), ok = M.get('ok'), calc = M.get('calc'), aggLab = M.get('aggLab'), chTitle = M.get('chTitle'), ctxTxt = M.get('ctxTxt'), fmt = M.get('fmt'), api = M.get('api'), VZ = M.get('VZ'), chData = M.get('chData');
     const snap = photo(S), out = [], ecartes = [], vus = new Set();
+    // lieu ou valeur nommé dans l'intention (« académie de Versailles »), trouvé par le Studio dans les valeurs du jeu : il fait foi face au périmètre proposé par l'agent
+    if (!S.cmpMode && window.StudioIA && StudioIA.plan && StudioIA.plan.focIntention) { let FI = null; try { FI = await Promise.race([StudioIA.plan.focIntention, new Promise(r => setTimeout(() => r(null), 9000))]); } catch (e) { }
+      if (FI && FI.f && FI.vals && FI.vals.length && !(S.foc || []).some(x => x.f === FI.f)) { S.foc = S.foc || []; S.foc.push({ f: FI.f, vals: FI.vals.slice(), not: false, intention: 1 }); S.cache = {}; } }
+    // période de la page : choisie à la retouche (« toutes les sessions »), sinon celle du Studio
+    if (S.per) { const cle = (g('P') || {}).ds + '|' + S.type; if (PER0.cle !== cle) { PER0.cle = cle; PER0.v = undefined; }
+      if (rep.periode_page != null) { if (PER0.v === undefined) PER0.v = JSON.parse(JSON.stringify(S.per.v)); S.per.v = rep.periode_page === '__all' ? '__all' : (typeof PER0.v === 'number' ? +rep.periode_page : String(rep.periode_page)); S.cache = {}; }
+      else if (PER0.v !== undefined) { S.per.v = PER0.v; PER0.v = undefined; S.cache = {}; } }
     // périmètre de la page (filtre commun à tous les chapitres)
     const perNote = S.cmpMode && rep.perimetre && Object.keys(rep.perimetre).length ? `en comparateur, le périmètre proposé par l'agent (${Object.entries(rep.perimetre).map(([f, v]) => `« ${T.lab(f)} » = ${[].concat(v).join(', ')}`).join(' ; ')}) n'est pas appliqué : ce sont les deux valeurs comparées (étape 2) qui délimitent la page` : null;
     const per = S.cmpMode ? [] : Object.entries(rep.perimetre || {}).filter(([f, v]) => (S.F || []).some(x => x.name === f) && Array.isArray(v) && v.length);
@@ -12476,7 +12484,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
         S.foc = S.foc || []; S.foc.push({ f, vals: vv, not: false, ia: 1 }); perimetre.push({ f, vals: vv }); } }
     S.cache = {};
     const periode = perNote ? [perNote] : [];
-    if (S.per && S.per.v !== '__all' && !Array.isArray(S.per.v)) {
+    if (S.per && S.per.v !== '__all' && !Array.isArray(S.per.v) && rep.periode_page == null) {
       const pf = S.per.f || S.per.c;
       if (T.roles[pf] === 'date_evenement') { periode.push(`la période choisie par le Studio (« ${S.per.lab} » ${S.per.v}) est une date d'événement, pas le millésime des données : le plan calcule sur toutes les dates`); S.per.v = '__all'; S.cache = {}; }
       else { try { const pc = S.cols.find(x => x.key === S.per.c), Rn = pc ? await calc(row('n'), pc) : []; const n = Rn.filter(x => x.k != null && x.v != null).map(x => ({ k: x.k, v: x.v })); const cur = n.find(x => String(x.k) === String(S.per.v)), autres = n.filter(x => x !== cur).map(x => x.v).sort((a, b) => a - b), med = autres.length ? autres[Math.floor(autres.length / 2)] : null;
@@ -12817,11 +12825,19 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
   async function demarrer() {
     try { await g('detectTotals')(); } catch (e) { }
     try { new Function('t', 'DOC.intent = t; DOC.scope = null; DOC.inds = null; DOC.heroInd = null; REF = null;')(PA.intent); } catch (e) { }
+    // ce que l'intention nomme (« académie de Versailles ») : cherché par le Studio dans les valeurs du jeu, comme à l'écran « Ce que le Studio a compris »
+    PA.focInt = null; if (window.StudioIA && StudioIA.plan) StudioIA.plan.focIntention = PA.intent ? focusIntention(PA.intent).then(x => (PA.focInt = x)) : null;
     let rec = 'story'; try { const pi = g('parseIntent'); if (PA.intent && pi) rec = pi(PA.intent).type; } catch (e) { }
     if (!['story', 'cmp', 'obs'].includes(rec)) rec = 'story'; if (!typeOK(rec)) rec = 'story';
     PA.rec = rec; PA.type = rec; PA.dir = modeles(rec)[0] && modeles(rec)[0].k;
     monter(); document.body.classList.add('iap'); aller(1); ouvrir(rec);
   }
+  async function focusIntention(txt) {
+    try { const pi = g('parseIntent'), fs = g('findScope'); if (!pi || !fs) return null; const it = pi(txt); if (!it || !it.terms || !it.terms.length) return null;
+      const sc = await fs(it.terms), s = (sc || [])[0]; if (!s || !(s.best >= 1)) return null;
+      const f = (P0().fields || []).find(x => x.name === s.field); if (!f || f.type !== 'text' || !(f.k >= 3)) return null;
+      const vals = s.vals.filter(x => x.hit.length === s.best && x.hit.some(t => String(t).length >= 4)).map(x => x.v).slice(0, 3);
+      return vals.length && vals.length <= 3 ? { f: s.field, vals } : null; } catch (e) { return null; } }
   const typeOK = k => { try { return g('typeOK')(k); } catch (e) { return true; } };
   function ouvrir(k) { // la matrice du type choisi, invisible : l'agent et le Studio y préparent le plan
     const S0 = ST(); S0.sansOff = k === 'obs';
@@ -13228,19 +13244,31 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
           champ: b.kind === 'mx' ? (b.mx.c === 'tot' ? null : String(b.mx.c).replace(/^y:/, '')) : b.field || null, champ2: b.field2 || null, mesure: mesureDe(b),
           ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true } : {}) }; }) };
   }
+  const Pbase = () => { const p = P0(); return p.where ? (p.P0 || p) : p; }; // profil du jeu entier (P est recalculé sur le périmètre de la page)
+  const champBase = n => (Pbase().fields || []).find(f => f.name === n);
+  function periodeChamp() { const S = ST(), M = S.M || null; let n = null; try { const sc = D0().scope; const d = sc && (sc.multi || []).find(x => x.date); if (d) n = d.field; } catch (e) { } const f = n && (champBase(n) || champ(n)); return f || null; }
+  function perimPage() { const sc = D0().scope, o = {}; ((sc && sc.multi) || []).filter(x => !x.not && x.values && x.values.length).forEach(x => { o[x.field] = x.values.map(String); }); return o; }
+  function valeurUnique(f) { // une seule valeur dans la page, alors que le jeu en a d'autres : le dire, et proposer d'élargir
+    const fb = champBase(f.name) || f, tout = f.type === 'date' ? (fb.years || []).map(y => String(y.x)) : (fb.top || []).map(t => String(t.label != null ? t.label : t.k));
+    const page = perimPage()[f.name] || (f.type === 'date' ? (f.years || []).map(y => String(y.x)) : (f.top || []).map(t => String(t.label != null ? t.label : t.k)));
+    if (tout.length > 1) return `la page est calculée sur « ${esc(f.label)} » = ${esc(page.join(', '))} ; le jeu en contient ${tout.length} (${esc(tout.slice(0, 8).join(', '))}${tout.length > 8 ? '…' : ''}). Pour un filtre, il faut d'abord calculer la page sur toutes les valeurs`;
+    return `le jeu n'a qu'une valeur pour « ${esc(f.label)} »${page[0] ? ' (' + esc(page[0]) + ')' : ''}, le filtre n'aurait qu'un choix`; }
+  function altUnique(f) { const fb = champBase(f.name) || f, n = f.type === 'date' ? (fb.years || []).length : fb.k || 0; if (n <= 1) return [];
+    const lab = f.label.toLowerCase(), pf = periodeChamp();
+    return pf && pf.name === f.name ? [`Calcule la page sur toutes les ${lab.split(' ')[0] === 'année' ? 'années' : 'périodes'} et ajoute un filtre sur « ${f.label} »`, `Ajoute un chapitre : évolution par ${lab}`] : [`Retire le filtre « ${f.label} » de la page et ajoute une barre de filtres sur ce champ`]; }
   function contexte() { // le jeu et ce que le Studio sait ajouter, en restant sous la limite de 10 000 caractères du message
-    const F = (P0().fields || []).filter(f => !f.failed && f.type !== 'geo' && !(f.skip && f.mskip && /Technique|Coordonn|Contact|Identifiant|Date de gestion/.test(f.mskip)));
+    const F = (Pbase().fields || []).filter(f => !f.failed && f.type !== 'geo' && !(f.skip && f.mskip && /Technique|Coordonn|Contact|Identifiant|Date de gestion/.test(f.mskip)));
     const champs = F.map(f => ({ nom: f.name, libelle: f.label, type: f.type, ...(f.type === 'text' ? { nb_valeurs: f.k, valeurs: (f.top || []).map(t => String(t.label != null ? t.label : t.k)).filter(Boolean).slice(0, 12).map(x => x.slice(0, 40)) } : {}), ...(f.type === 'date' && f.years ? { annees: f.years.map(y => y.x).slice(-12) } : {}) }));
     const blocs = catalogueBlocs().map(c => `${c.k} : ${(KK()[c.k] || {}).label}${['kpis', 'filters', 'facts', 'pull'].includes(c.k) ? '' : MSK().includes(c.k) ? ' [somme ou moyenne possible]' : ' [compte les lignes]'}${c.f ? ` (ex. sur « ${c.f.name} »${c.f2 ? ' × « ' + c.f2.name + ' »' : ''})` : ''}`);
     const textes = TXT().map(k => { const D = ((g('TXD') || {})[k]) || ((g('DSXD') || {})[k]) || {}; return `${k} : ${D.label || (KK()[k] || {}).label}${D.L ? ' [' + D.L.join(' | ') + ']' : ''}`; });
     const mods = modeles(D0().type === 'cmp' ? 'cmp' : D0().type === 'obs' ? 'obs' : 'story').map(m => `${m.k} : ${m.t}`);
-    const o = { champs, blocs_disponibles: blocs, composants_texte: textes, modeles: D0().type === 'obs' ? [] : mods, dsfr: estDsfr() };
+    const pp = perimPage(), pf = periodeChamp(), o = { perimetre_page: { filtres: pp, ...(pf ? { champ_periode: pf.name, periode: (pp[pf.name] || ['toutes']).join(', ') } : {}) }, champs, blocs_disponibles: blocs, composants_texte: textes, modeles: D0().type === 'obs' ? [] : mods, dsfr: estDsfr() };
     const taille = () => JSON.stringify(o).length;
     while (taille() > 6200 && o.champs.some(c => c.valeurs && c.valeurs.length > 4)) o.champs.forEach(c => { if (c.valeurs && c.valeurs.length > 4) c.valeurs = c.valeurs.slice(0, c.valeurs.length - 2); });
     while (taille() > 6200 && o.blocs_disponibles.length > 20) o.blocs_disponibles.pop();
     return o;
   }
-  const OPS = ['graphique', 'titre', 'texte_page', 'supprimer', 'deplacer', 'modele', 'perimetre', 'filtrer', 'ajouter_chapitre', 'ajouter_chiffres', 'ajouter_filtres', 'ajouter_bloc', 'ajouter_texte', 'recadrer_carte'];
+  const OPS = ['graphique', 'titre', 'texte_page', 'supprimer', 'deplacer', 'modele', 'perimetre', 'filtrer', 'ajouter_chapitre', 'ajouter_chiffres', 'ajouter_filtres', 'ajouter_bloc', 'ajouter_texte', 'recadrer_carte', 'periode'];
   function checkRetouche(o) {
     const e = []; if (!o || !Array.isArray(o.operations)) return ['champ « operations » absent'];
     o.operations = o.operations.filter(op => op && op.op).flatMap(op => { // ancien format (studio-ia-test) : traduit, pour ne rien perdre si les consignes de l'agent n'ont pas été mises à jour
@@ -13287,9 +13315,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     let r = 'non adapté à ces valeurs'; if (PARTS.includes(t) && ch && ch.vals && !ch.add) r = 'ces valeurs sont des taux ou des moyennes : elles ne forment pas un tout, un graphique de parts les additionnerait'; else if (ch && ch.vals == null) r = 'ce chapitre est un seul chiffre';
     return `graphique « ${esc(libelleVz(t))} » : ${r}${alt ? '. Possibles : ' + esc(alt) : ''}`;
   }
-  let CALC = { modifs: [], ajouts: [], perim: null };
+  let CALC = { modifs: [], ajouts: [], perim: null, periode: null };
   async function appliquerOps(ops) {
-    CALC = { modifs: [], ajouts: [], perim: null }; const out = [], K = KK(), no = t => out.push(`<span class="warn">Non fait : ${t}</span>`);
+    CALC = { modifs: [], ajouts: [], perim: null, periode: null }; const out = [], K = KK(), no = t => out.push(`<span class="warn">Non fait : ${t}</span>`);
     const ref = ops.map(op => ({ op, b: blocDe(op.bloc), t: op.position && String(op.position).match(/c\d+/) ? blocDe(String(op.position).match(/c\d+/)[0]) : null })); // blocs repérés avant tout déplacement
     for (const { op, b } of ref) {
       const nom = b ? `« ${esc(String(b.title || (K[b.kind] || {}).label || '').slice(0, 70))} »` : '';
@@ -13304,6 +13332,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         if (op.op === 'modele') { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story'), m = L.find(x => x.k === op.modele || x.t.toLowerCase() === String(op.modele || '').toLowerCase()); if (m && D0().type !== 'obs') { styler(m.k); out.push('Modèle de page : ' + esc(m.t)); } else no(`modèle « ${esc(op.modele)} » indisponible pour ce type de page`); continue; }
         if (op.op === 'recadrer_carte' && b) { if (!estCarte(b)) { no(`${nom} n'est pas une carte de lieux`); continue; } const e = recadrer(b, op.actif !== false); if (e) no('recadrage : ' + esc(e)); else out.push(`${nom} : ${op.actif !== false ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'}`); continue; }
         if (op.op === 'perimetre') { CALC.perim = filtreAgent(op.filtres) || {}; continue; }
+        if (op.op === 'periode') { const pf = periodeChamp(), v = String(op.valeur == null ? 'toutes' : op.valeur); if (!pf) { no('cette page n\'a pas de période'); continue; }
+          if (/^tou/i.test(v)) CALC.periode = '__all'; else if ((pf.years || []).some(y => String(y.x) === v.slice(0, 4))) CALC.periode = v.slice(0, 4); else { no(`période « ${esc(v)} » absente du jeu (${(pf.years || []).map(y => y.x).join(', ')})`); continue; } continue; }
         if (op.op === 'filtrer' && b) { const f = filtreAgent(op.filtres || op.filtre) || {}, c = ST().prop && ST().prop.chap.find(x => x.k === b._iac), rc = c && ((ST().rep || {}).chapitres || []).find(x => x.question === c.q);
           if (rc) { CALC.modifs.push({ q: c.q, filtres: f }); continue; }
           const E = Object.entries(f); if (b.kind !== 'mx' && E.length === 1 && E[0][1].length === 1) { b.bf = { field: E[0][0], v: E[0][1][0] }; out.push(`${nom} : filtré sur ${esc(E[0][0])} = ${esc(E[0][1][0])}`); continue; }
@@ -13312,10 +13342,16 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         if (op.op === 'ajouter_chiffres') { const its = [], err = []; (op.chiffres || []).slice(0, 6).forEach(x => { const it = kpiItem(x); if (it.err) err.push(`« ${esc(x.libelle || '?')} » : ${esc(it.err)}`); else its.push(it); });
           if (its.length) { const nb = { ...g('mk')('kpis'), title: String(op.titre || 'Chiffres clés').slice(0, 120), items: its }; nb._ajout = 1; insererA(nb, op.position || 'debut'); out.push(`Rangée de ${its.length} chiffre${its.length > 1 ? 's' : ''} : ${its.map(x => esc(x.label)).join(' · ')}`); }
           err.forEach(no); continue; }
-        if (op.op === 'ajouter_filtres') { const ok = g('FILT_OK'), F0 = (op.champs || []).map(champ).filter(Boolean), L = F0.filter(f => !ok || ok(f));
-          F0.filter(f => !L.includes(f)).forEach(f => { const un = f.type === 'date' ? (f.years || []).length <= 1 : f.k < 2; no(`filtre « ${esc(f.label)} » : ${un ? `la page est calculée sur une seule ${f.type === 'date' ? 'période' : 'valeur'}${f.type === 'date' && f.years && f.years[0] ? ' (' + esc(f.years[0].x) + ')' : ''}, le filtre n'aurait qu'un choix` : 'trop de valeurs pour une liste de filtre'}`); if (un && f.type === 'date') PA.altLoc = (PA.altLoc || []).concat([`Ajoute un chapitre : évolution par ${f.label.toLowerCase()}`]); });
+        if (op.op === 'ajouter_filtres') { const ok = g('FILT_OK'), F0 = (op.champs || []).map(champ).filter(Boolean), pfE = CALC.periode === '__all' && periodeChamp(), L = F0.filter(f => !ok || ok(f) || (pfE && f.name === pfE.name));
+          F0.filter(f => !L.includes(f)).forEach(f => { const un = f.type === 'date' ? (f.years || []).length <= 1 : f.k < 2; no(`filtre « ${esc(f.label)} » : ${un ? valeurUnique(f) : 'trop de valeurs pour une liste de filtre'}`); if (un) PA.altLoc = (PA.altLoc || []).concat(altUnique(f)); });
           if (!L.length) continue;
-          const nb = g('newFilterBlock')(); nb.filters = L.map(f => f.type === 'date' ? { field: f.name, year: true } : { field: f.name }); nb.targets = blocsPage().filter(x => x.kind !== 'mx' && x.kind !== 'facts' && x.kind !== 'filters').map(x => x.id); if (op.titre) nb.title = String(op.titre).slice(0, 120); nb._ajout = 1; insererA(nb, op.position || 'debut'); out.push(`Barre de filtres : ${L.map(f => esc(f.label)).join(', ')} <span class="warn">(elle filtre les chiffres clés et les graphiques ajoutés ; les chapitres calculés au plan gardent leur périmètre : pour filtrer toute la page, demandez « restreins la page à … »)</span>`); continue; }
+          const cib = blocsPage().filter(x => x.kind !== 'mx' && x.kind !== 'facts' && x.kind !== 'filters' && !TXT().includes(x.kind));
+          if (!cib.length) { CALC.filtreVide = 1; no(`barre de filtres : elle ne filtrerait aucun bloc de cette page. Les chapitres calculés au plan ne suivent pas les filtres du lecteur (limite actuelle du Studio) ; seuls les chiffres clés et les graphiques ajoutés les suivent`);
+            const pf = periodeChamp(); L.forEach(f => { const fb = champBase(f.name) || f, vals = f.type === 'date' ? (fb.years || []).map(y => String(y.x)) : (fb.top || []).map(t => String(t.label != null ? t.label : t.k)).slice(0, 4);
+              if (pf && pf.name === f.name) { const cur = (perimPage()[f.name] || [])[0]; const autre = vals.filter(v => v !== cur).slice(-1)[0]; if (autre) PA.altLoc = (PA.altLoc || []).concat([`Calcule la page sur ${autre}`]); PA.altLoc = PA.altLoc.concat([`Ajoute un chapitre : évolution par ${f.label.toLowerCase()}`]); }
+              else if (vals.length >= 2) PA.altLoc = (PA.altLoc || []).concat([`Ajoute une rangée de chiffres : total puis ${vals.slice(0, 3).join(', ')}`]); });
+            continue; }
+          const nb = g('newFilterBlock')(); nb.filters = L.map(f => f.type === 'date' ? { field: f.name, year: true } : { field: f.name }); nb.targets = cib.map(x => x.id); if (op.titre) nb.title = String(op.titre).slice(0, 120); nb._ajout = 1; insererA(nb, op.position || 'debut'); out.push(`Barre de filtres : ${L.map(f => esc(f.label)).join(', ')} <span class="warn">(elle filtre les chiffres clés et les graphiques ajoutés ; les chapitres calculés au plan gardent leur périmètre : pour filtrer toute la page, demandez « restreins la page à … »)</span>`); continue; }
         if (op.op === 'ajouter_bloc') { const k = op.type, Kk = K[k], cat = catalogueBlocs(); if (!Kk || !cat.some(c => c.k === k)) { no(`bloc « ${esc(k)} » non disponible sur cette page`); continue; }
           const f = champ(op.champ), f2 = champ(op.champ2), kf = g('kindsFor'); if (Kk.types && Kk.types.length && !(f && kf && kf(f).includes(k))) { no(`« ${esc(Kk.label)} » ne s'applique pas au champ « ${esc(op.champ || '?')} »`); continue; }
           if (op.mesure && op.mesure.calcul && op.mesure.calcul !== 'nombre_lignes' && !MSK().includes(k)) { no(`« ${esc(Kk.label)} » compte les lignes du jeu : il ne sait pas faire « ${esc(op.mesure.calcul)} de ${esc(op.mesure.champ || '')} »`); PA.altLoc = (PA.altLoc || []).concat([`Ajoute un chapitre : ${op.mesure.calcul} de « ${(champ(op.mesure.champ) || {}).label || op.mesure.champ} » par « ${(f || {}).label || op.champ} »`]); continue; }
@@ -13324,11 +13360,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
           const F2 = Object.entries(filtreAgent(op.filtre) || {}); if (F2.length === 1 && F2[0][1].length === 1) nb.bf = { field: F2[0][0], v: F2[0][1][0] };
           nb._ajout = 1; insererA(nb, op.position || 'fin'); out.push(`Ajouté : ${esc(Kk.label)}${f ? ' sur « ' + esc(f.label) + ' »' : ''}${ms ? ' (' + esc(ms.split(':')[0] === 'sum' ? 'somme' : 'moyenne') + ' de « ' + esc(champ(I.champ).label) + ' »)' : ''}`); continue; }
         if (op.op === 'ajouter_texte') { const k = op.type; if (!TXT().includes(k)) { no(`composant « ${esc(k)} » non disponible sur cette page`); continue; }
-          const nb = g('mk')(k); let d = {}; try { d = (g('txDefault') || (() => ({})))(k) || {}; } catch (e) { } Object.assign(nb, d, { title: (K[k] || {}).label }); if (op.texte) nb.tx = String(op.texte).slice(0, 2000); if (op.texte2 != null) nb.tx2 = String(op.texte2).slice(0, 300); if (op.texte3 != null) nb.tx3 = String(op.texte3).slice(0, 300);
-          nb._ajout = 1; insererA(nb, op.position || 'fin'); out.push(`Ajouté : ${esc((K[k] || {}).label)}${/\d{2,}/.test((op.texte || '') + (op.texte2 || '')) ? ' <span class="warn">(chiffres écrits à la main : ils ne suivront pas les données)</span>' : ''}`); continue; }
+          const nb = g('mk')(k); let d = {}; try { d = (g('txDefault') || (() => ({})))(k) || {}; } catch (e) { } Object.assign(nb, d, { title: (K[k] || {}).label }); if (op.texte) nb.tx = String(op.texte).slice(0, 2000); if (op.texte2) nb.tx2 = String(op.texte2).slice(0, 300); if (op.texte3) nb.tx3 = String(op.texte3).slice(0, 300);
+          nb._ajout = 1; insererA(nb, op.position || 'fin'); out.push(`Ajouté : ${esc((K[k] || {}).label)}${!String(op.texte || '').trim() ? ' (texte d\'exemple : cliquez sur le bloc pour l\'écrire)' : ''}${/\d{2,}/.test((op.texte || '') + (op.texte2 || '')) ? ' <span class="warn">(chiffres écrits à la main : ils ne suivront pas les données)</span>' : ''}`); continue; }
         no(`opération « ${esc(op.op)} » incomplète`);
       } catch (e) { no(`« ${esc(op.op)} » : ${esc(e.message)}`); }
     }
+    if (CALC.filtreVide && CALC.periode === '__all') { CALC.periode = null; no('la page reste calculée sur sa période : l\'élargir ne servait qu\'à la barre de filtres'); }
     return out;
   }
   function remplacer(b, k) { // un chapitre de la matrice remplacé par un bloc du modèle (ex. composant DSFR) sur le même champ et la même mesure
@@ -13348,20 +13385,24 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
     PA.altLoc = []; const o = r.obj;
     if (!o.operations.length) { const alt = (o.alternatives || []).slice(0, 4); PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p>${alt.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; cotes(); return; }
-    const snap = photoPage(), lignes = await appliquerOps(o.operations); rendre(); const alt = [...new Set([...(o.alternatives || []), ...(PA.altLoc || [])])].slice(0, 4);
+    const snap = photoPage(), lignes = await appliquerOps(o.operations); rendre();
+    if (lignes.length && lignes.every(l => /^<span class="warn">Non fait/.test(l)) && !(CALC.perim || CALC.modifs.length || CALC.ajouts.length || CALC.periode)) { restaurerPage(snap); rendre(); const alt0 = [...new Set([...(PA.altLoc || []), ...(o.alternatives || [])])].slice(0, 4);
+      PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p>${lignes.map(l => `<p class="mute">→ ${l.replace(/<span class="warn">Non fait : /, '').replace(/<\/span>$/, '')}</p>`).join('')}${alt0.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt0.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; cotes(); return; } const alt = [...new Set([...(o.alternatives || []), ...(PA.altLoc || [])])].slice(0, 4);
     let avant = null;
-    if (CALC.perim || CALC.modifs.length || CALC.ajouts.length) {
+    if (CALC.perim || CALC.modifs.length || CALC.ajouts.length || CALC.periode) {
       const P = CALC.perim, txtP = P && Object.keys(P).length ? Object.entries(P).map(([k, v]) => k + ' = ' + v.join(', ')).join(' ; ') : null;
       PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio recalcule ${CALC.ajouts.length && !P ? 'le nouveau chapitre' : 'la page'}${txtP ? ' sur ' + esc(txtP) : ''}…</div><p class="mute">« ${esc(consigne)} » · 15 à 40 s</p></div>`; cotes();
       const X = extras(), T = { title: D0().title, lead: D0().lead };
       try {
         avant = await recomposer(rep => { rep.chapitres = rep.chapitres || [];
           if (P) { if (Object.keys(P).length) rep.perimetre = { ...(rep.perimetre || {}), ...P }; else delete rep.perimetre; }
+          if (CALC.periode) rep.periode_page = CALC.periode;
           CALC.modifs.forEach(m => { const c = rep.chapitres.find(x => x.question === m.q); if (c && m.filtres) c.filtre = { ...(c.filtre || {}), ...m.filtres }; });
           CALC.ajouts.forEach(a => { const { _pos, ...c } = a; rep.chapitres.push(c); }); });
         remettre(X); const D = D0(); if (T.title) D.title = T.title; if (T.lead) D.lead = T.lead;
-        const pr = ST().prop, ref = (pr.ecartes || []).filter(x => x.question === 'Périmètre de la page' || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
+        const pr = ST().prop, ref = (pr.ecartes || []).filter(x => (x.question === 'Périmètre de la page' && P) || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
         CALC.ajouts.filter(a => !ref.some(x => x.question === a.question)).forEach(a => lignes.push('Chapitre ajouté : ' + esc(a.question)));
+        if (CALC.periode) lignes.push(CALC.periode === '__all' ? 'Page calculée sur toutes les périodes du jeu <span class="warn">(les chapitres sans évolution additionnent les périodes ; vérifiez leurs titres)</span>' : 'Page calculée sur ' + esc(CALC.periode));
         if (P) { let n = 0; chapitres().filter(estCarte).forEach(b => { if (!recadrer(b, !!txtP)) n++; }); if (n && txtP) lignes.push(`${n} carte${n > 1 ? 's' : ''} recadrée${n > 1 ? 's' : ''} sur les zones avec des données`); lignes.push(txtP ? `Périmètre de la page : ${esc(txtP)}` : 'Périmètre de la page retiré'); }
         CALC.modifs.forEach(m => { if (!ref.some(x => x.question === m.q)) lignes.push(`« ${esc(m.q)} » : filtré et recalculé`); });
         ref.forEach(x => lignes.push(`<span class="warn">Non fait : « ${esc(x.question)} » : ${esc(x.raison)}</span>`));
