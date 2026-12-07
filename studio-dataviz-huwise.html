@@ -11872,7 +11872,7 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
         if (IA.mode === 'live') IA.record[key] = { text: ans.text, ms: ans.ms };
         const obj = parseJSON(ans.text), errs = obj ? check(obj) : ["réponse qui n'est pas un JSON valide"];
         if (!errs.length) { log({ agent, statut: attempt ? 'accepté après relance' : 'accepté', ms: ans.ms, enregistre: !!ans.rec }); return { obj, ms: ans.ms }; }
-        last = errs.join(' ; '); log({ agent, statut: 'rejeté par le contrôle', ms: ans.ms, detail: last });
+        last = errs.join(' ; ').slice(0, 600); log({ agent, statut: 'rejeté par le contrôle', ms: ans.ms, detail: last });
       }
       return { error: 'réponse rejetée deux fois par le contrôle : ' + last };
     } catch (e) { log({ agent, statut: 'erreur', detail: String(e) }); return { error: String(e) }; }
@@ -12817,7 +12817,20 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
   function brancherStudio() { // corrections du Studio utiles au parcours IA (elles valent aussi sans IA)
     const RO = window.roles; if (typeof RO === 'function' && !RO._iap) { const f = function (P1) { const had = P1 && P1._roles, out = RO.apply(this, arguments); if (!had && P1 && out) (P1.fields || []).forEach(x => { const r = out[x.name]; if (r && r.why === 'Contact ou adresse' && /^voie$/i.test(x.name) && x.type === 'text' && x.k && x.k <= 30) { r.role = 'cat'; r.why = null; } }); return out; }; f._iap = 1; window.roles = f; } // « voie » = filière, pas une adresse
     const KE = window.kpiExpr; if (typeof KE === 'function' && !KE._iap) { const f = function (it) { const e = KE.apply(this, arguments); if (it && it.w) e.where = [e.where, it.w].filter(Boolean).map(x => '(' + x + ')').join(' and '); return e; }; f._iap = 1; window.kpiExpr = f; } // chiffre clé filtré
-    const KL = window.kpiLocal; if (typeof KL === 'function' && !KL._iap) { const f = function (it) { return it && it.w ? null : KL.apply(this, arguments); }; f._iap = 1; window.kpiLocal = f; } }
+    const KL = window.kpiLocal; if (typeof KL === 'function' && !KL._iap) { const f = function (it) { return it && it.w ? null : KL.apply(this, arguments); }; f._iap = 1; window.kpiLocal = f; }
+    const GH = window.genHuwise; if (typeof GH === 'function' && !GH._iap) { const f = function (P1, DOC1) { const out = GH.apply(this, arguments); try { limiterExport(out, DOC1); } catch (e) { } return out; }; f._iap = 1; window.genHuwise = f; }
+    const MV = window.mxViz; if (typeof MV === 'function' && !MV._iap) { const f = function (ch, b) { return MV.call(this, limiterCh(ch, b), b); }; f._iap = 1; window.mxViz = f; } }
+  function limiterExport(out, DOC1) { // code Huwise : le nombre de valeurs affichées d'un chapitre limité (les listes du code exporté ont leur propre plafond)
+    if (!out || typeof out.html !== 'string') return; let h = out.html;
+    ((DOC1 && DOC1.blocks) || []).filter(b => b.on !== false && b.kind === 'mx' && b.mx && b.mx.lim && b.title).forEach(b => {
+      const cand = [b.title, esc(b.title), String(b.title).replace(/&/g, '&amp;').replace(/</g, '&lt;')], t = cand.find(x => h.includes(x)); if (!t) return; const i = h.indexOf(t); const j0 = h.indexOf('<h2', i + t.length), j = j0 < 0 ? h.length : j0;
+      h = h.slice(0, i) + h.slice(i, j).replace(/limitTo:(\d+)/g, (m, n) => +n > b.mx.lim ? 'limitTo:' + b.mx.lim : m) + h.slice(j); });
+    out.html = h; }
+  function appliquerLim(b) { // l'observatoire lit directement les valeurs du chapitre : la limite s'y applique aussi (copie, l'original reste pour « Revenir »)
+    if (!b || !b.mx || !b.mx.lim) return; const L = ch => { if (!ch || !Array.isArray(ch.vals)) return ch; const base = ch._tout || ch, c = limiterCh(base, b); return c === base ? base : { ...c, _tout: base }; };
+    if (b.mx.snap) b.mx.snap = L(b.mx.snap); if (b._mxv) b._mxv = L(b._mxv); }
+  function limiterCh(ch, b) { const n = b && b.mx && b.mx.lim; if (!n || !ch || !Array.isArray(ch.vals) || ch.vals.length <= n) return ch;
+    const V = ch.ord ? ch.vals.slice(-n) : [...ch.vals].sort((a, z) => (+z[1] || 0) - (+a[1] || 0)).slice(0, n); return { ...ch, vals: ch.ord ? V : ch.vals.filter(x => V.includes(x)) }; }
   function brancher() { brancherCarte(); brancherStudio();
     const AP = window.afterProfile; if (typeof AP !== 'function' || AP._iap) return !!AP;
     const f = async function () { if (!PA.actif) return AP.apply(this, arguments); return demarrer(); }; f._iap = 1; window.afterProfile = f; return true;
@@ -13241,7 +13254,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       blocs: blocsPage().map(b => { const K = KK()[b.kind] || {}, c = S.prop && S.prop.chap.find(x => x.k === b._iac), o = vizPossibles(b);
         return { id: idDe(b), ...(b.kind === 'mx' ? { numero_chapitre: blocsPage().filter(x => x.kind === 'mx').indexOf(b) + 1 } : {}), type: b.kind === 'mx' ? 'chapitre' : b.kind, libelle: b.kind === 'mx' ? 'Chapitre calculé' : K.label, titre: String(b.title || '').slice(0, 90),
           graphique: b.kind === 'mx' ? (g('mxVizT') ? g('mxVizT')(b) : b.mx.viz) : b.kind, graphiques_possibles: o.slice(0, 14),
-          champ: b.kind === 'mx' ? (b.mx.c === 'tot' ? null : String(b.mx.c).replace(/^y:/, '')) : b.field || null, champ2: b.field2 || null, mesure: mesureDe(b),
+          champ: b.kind === 'mx' ? (b.mx.c === 'tot' ? null : String(b.mx.c).replace(/^y:/, '')) : b.field || null, champ2: b.field2 || null, mesure: mesureDe(b), ...(((chOf(b) || {}).vals || []).length > 1 || b.topn ? { valeurs_affichees: b.kind === 'mx' ? (b.mx.lim || ((chOf(b) || {}).vals || []).length) : (b.topn || null) } : {}),
           ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true } : {}) }; }) };
   }
   const Pbase = () => { const p = P0(); return p.where ? (p.P0 || p) : p; }; // profil du jeu entier (P est recalculé sur le périmètre de la page)
@@ -13256,6 +13269,20 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function altUnique(f) { const fb = champBase(f.name) || f, n = f.type === 'date' ? (fb.years || []).length : fb.k || 0; if (n <= 1) return [];
     const lab = f.label.toLowerCase(), pf = periodeChamp();
     return pf && pf.name === f.name ? [`Calcule la page sur toutes les ${lab.split(' ')[0] === 'année' ? 'années' : 'périodes'} et ajoute un filtre sur « ${f.label} »`, `Ajoute un chapitre : évolution par ${lab}`] : [`Retire le filtre « ${f.label} » de la page et ajoute une barre de filtres sur ce champ`]; }
+  function charge(consigne) { // le message à l'agent tient sous 10 000 caractères, relance comprise : on réduit d'abord ce qui sert le moins
+    const m = { consigne: String(consigne).slice(0, 600), page: pageDesc(), jeu: contexte() }, L = () => JSON.stringify(m).length, MAXC = 8600;
+    const etapes = [
+      () => m.jeu.champs.forEach(c => { if (c.valeurs && c.valeurs.length > 6) c.valeurs = c.valeurs.slice(0, 6); }),
+      () => m.page.blocs.forEach(b => { b.titre = String(b.titre || '').slice(0, 60); if (b.graphiques_possibles) b.graphiques_possibles = b.graphiques_possibles.slice(0, 8); delete b.libelle; }),
+      () => { m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.map(x => x.replace(/ \(ex\. sur [^)]*\)/, '')); },
+      () => m.jeu.champs.forEach(c => { if (c.valeurs && c.valeurs.length > 3) c.valeurs = c.valeurs.slice(0, 3); c.libelle = String(c.libelle || '').slice(0, 40); }),
+      () => { m.jeu.composants_texte = m.jeu.composants_texte.map(x => x.replace(/ \[[^\]]*\]/, '')); m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.map(x => x.split(' : ')[0] + (/\[somme/.test(x) ? ' [somme]' : /\[compte/.test(x) ? ' [lignes]' : '')); },
+      () => m.page.blocs.forEach(b => { b.titre = String(b.titre || '').slice(0, 40); if (b.graphiques_possibles) b.graphiques_possibles = b.graphiques_possibles.slice(0, 5); }),
+      () => m.jeu.champs.forEach(c => { delete c.valeurs; }),
+      () => { m.jeu.champs = m.jeu.champs.filter(c => c.type !== 'text' || (c.nb_valeurs || 0) <= 500 || m.page.blocs.some(b => b.champ === c.nom || b.champ2 === c.nom)); },
+      () => { m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.slice(0, 25); m.page.chapeau = String(m.page.chapeau || '').slice(0, 120); }];
+    for (const e of etapes) { if (L() <= MAXC) break; e(); }
+    return m; }
   function contexte() { // le jeu et ce que le Studio sait ajouter, en restant sous la limite de 10 000 caractères du message
     const F = (Pbase().fields || []).filter(f => !f.failed && f.type !== 'geo' && !(f.skip && f.mskip && /Technique|Coordonn|Contact|Identifiant|Date de gestion/.test(f.mskip)));
     const champs = F.map(f => ({ nom: f.name, libelle: f.label, type: f.type, ...(f.type === 'text' ? { nb_valeurs: f.k, valeurs: (f.top || []).map(t => String(t.label != null ? t.label : t.k)).filter(Boolean).slice(0, 12).map(x => x.slice(0, 40)) } : {}), ...(f.type === 'date' && f.years ? { annees: f.years.map(y => y.x).slice(-12) } : {}) }));
@@ -13268,7 +13295,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     while (taille() > 6200 && o.blocs_disponibles.length > 20) o.blocs_disponibles.pop();
     return o;
   }
-  const OPS = ['graphique', 'titre', 'texte_page', 'supprimer', 'deplacer', 'modele', 'perimetre', 'filtrer', 'ajouter_chapitre', 'ajouter_chiffres', 'ajouter_filtres', 'ajouter_bloc', 'ajouter_texte', 'recadrer_carte', 'periode'];
+  const OPS = ['graphique', 'titre', 'texte_page', 'supprimer', 'deplacer', 'modele', 'perimetre', 'filtrer', 'ajouter_chapitre', 'ajouter_chiffres', 'ajouter_filtres', 'ajouter_bloc', 'ajouter_texte', 'recadrer_carte', 'periode', 'limiter'];
   function checkRetouche(o) {
     const e = []; if (!o || !Array.isArray(o.operations)) return ['champ « operations » absent'];
     o.operations = o.operations.filter(op => op && op.op).flatMap(op => { // ancien format (studio-ia-test) : traduit, pour ne rien perdre si les consignes de l'agent n'ont pas été mises à jour
@@ -13278,20 +13305,24 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       if (op.op === 'ajouter_bloc' && op.mesure && op.mesure.champ && op.champ && !MSK().includes(op.type) && champ(op.champ))
         return [{ op: 'ajouter_chapitre', question: op.titre || ((op.mesure.calcul === 'moyenne' ? 'Moyenne' : 'Total') + ' de « ' + (champ(op.mesure.champ).label || op.mesure.champ) + ' » par « ' + (champ(op.champ).label || op.champ) + ' »'), indicateur: { calcul: op.mesure.calcul === 'moyenne' ? 'moyenne' : 'somme', champ: op.mesure.champ }, axe: op.champ, ...(op.filtre ? { filtre: op.filtre } : {}), position: op.position, _converti: op.type }];
       return [op]; });
+    // codes écrits sans leurs zéros (« 92 » pour « 092 ») : remis au format des valeurs du jeu
+    const pad = (k, v) => { const f = champBase(k) || champ(k), T = ((f && f.top) || []).map(t => String(t.label != null ? t.label : t.k)); const n = T.length && T.every(x => /^\d+$/.test(x)) && T.every(x => x.length === T[0].length) ? T[0].length : 0; return n && /^\d+$/.test(String(v)) && String(v).length < n ? String(v).padStart(n, '0') : v; };
+    const padF = f => { if (f && typeof f === 'object') Object.keys(f).forEach(k => { f[k] = [].concat(f[k]).map(v => pad(k, v)); }); };
+    o.operations.forEach(op => { padF(op.filtres); padF(op.filtre); (op.chiffres || []).forEach(c => c && padF(c.filtre)); });
     const tauxF = k => /taux|pourcent|ratio|^part_|_part$|^pct|_pct/i.test(String(k || ''));
     const indics = op => [op.indicateur, op.mesure, ...((op.chiffres || []).map(c => c && c.indicateur))].filter(Boolean);
     o.alternatives = (o.alternatives || []).map(a => String(a).replace(/la moyenne du taux/gi, 'le taux').replace(/\(c\d+\)/g, '').replace(/\s{2,}/g, ' ').trim());
     o.operations.forEach((op, i) => {
       indics(op).forEach(x => { if (x.calcul === 'moyenne' && tauxF(x.champ)) e.push(`la moyenne de « ${(champ(x.champ) || {}).label || x.champ} » serait fausse (moyenne de taux) : utiliser un ratio somme ÷ somme, ex. admis ÷ présents (champ ${x.champ})`); });
       if (!OPS.includes(op.op)) e.push(`opération ${i + 1} inconnue « ${op.op} » (permises : ${OPS.join(', ')})`);
-      if (['graphique', 'titre', 'supprimer', 'deplacer', 'filtrer', 'recadrer_carte'].includes(op.op) && !blocDe(op.bloc)) e.push(`bloc inconnu « ${op.bloc} »`);
+      if (['graphique', 'titre', 'supprimer', 'deplacer', 'filtrer', 'recadrer_carte', 'limiter'].includes(op.op) && !blocDe(op.bloc)) e.push(`bloc inconnu « ${op.bloc} »`);
       const fs = { ...(op.filtres || {}), ...(op.filtre || {}) }; Object.keys(fs).forEach(k => { if (!champ(k)) e.push(`filtre sur un champ inconnu « ${k} »`); });
       [op.champ, op.champ2, ...(op.champs || [])].filter(Boolean).forEach(k => { if (!champ(k)) e.push(`champ inconnu « ${k} »`); });
     });
     return e;
   }
-  function photoPage() { const D = D0(); return { order: D.blocks.slice(), st: D.blocks.map(b => ({ b, iac: b._iac, on: b.on, title: b.title, kind: b.kind, bf: b.bf, viz: b.mx ? b.mx.viz : undefined, by: b.mx ? b.mx.vizBy : undefined, snap: b.mx ? b.mx.snap : undefined })), dir: C0().dir, title: D.title, lead: D.lead }; }
-  function restaurerPage(p) { const D = D0(); D.blocks.splice(0, D.blocks.length, ...p.order); p.st.forEach(x => { if (x.iac) x.b._iac = x.iac; else delete x.b._iac; x.b.on = x.on; x.b.title = x.title; x.b.kind = x.kind; x.b.bf = x.bf; if (x.b.mx) { x.b.mx.viz = x.viz; x.b.mx.vizBy = x.by; x.b.mx.snap = x.snap; } }); D.title = p.title; D.lead = p.lead; if (C0().dir !== p.dir) styler(p.dir); }
+  function photoPage() { const D = D0(); return { order: D.blocks.slice(), st: D.blocks.map(b => ({ b, iac: b._iac, on: b.on, title: b.title, kind: b.kind, bf: b.bf, viz: b.mx ? b.mx.viz : undefined, by: b.mx ? b.mx.vizBy : undefined, snap: b.mx ? b.mx.snap : undefined, lim: b.mx ? b.mx.lim : undefined, topn: b.topn })), dir: C0().dir, title: D.title, lead: D.lead }; }
+  function restaurerPage(p) { const D = D0(); D.blocks.splice(0, D.blocks.length, ...p.order); p.st.forEach(x => { if (x.iac) x.b._iac = x.iac; else delete x.b._iac; x.b.on = x.on; x.b.title = x.title; x.b.kind = x.kind; x.b.bf = x.bf; if (x.b.mx) { x.b.mx.viz = x.viz; x.b.mx.vizBy = x.by; x.b.mx.snap = x.snap; if (x.lim) x.b.mx.lim = x.lim; else delete x.b.mx.lim; } if (x.topn != null) x.b.topn = x.topn; else delete x.b.topn; }); D.title = p.title; D.lead = p.lead; if (C0().dir !== p.dir) styler(p.dir); }
   function restaurerOrdre(p) { chapitres().forEach(b => { const x = p.st.find(y => y.b._iac === b._iac || y.title === b.title); if (x) { b.on = x.on; b.title = x.title; if (b.mx && x.viz) { b.mx.viz = x.viz; b.mx.vizBy = x.by; } } }); if (C0().dir !== p.dir) styler(p.dir); }
   function styler(d) { try { new Function('v', 'CUR.dir = v; if (typeof dirPal === "function") dirPal();')(d); } catch (e) { } }
   const filtreAgent = f => f ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'annee' && k !== 'periode').map(([k, v]) => [k, [].concat(v).map(String)])) : null;
@@ -13332,6 +13363,10 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         if (op.op === 'modele') { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story'), m = L.find(x => x.k === op.modele || x.t.toLowerCase() === String(op.modele || '').toLowerCase()); if (m && D0().type !== 'obs') { styler(m.k); out.push('Modèle de page : ' + esc(m.t)); } else no(`modèle « ${esc(op.modele)} » indisponible pour ce type de page`); continue; }
         if (op.op === 'recadrer_carte' && b) { if (!estCarte(b)) { no(`${nom} n'est pas une carte de lieux`); continue; } const e = recadrer(b, op.actif !== false); if (e) no('recadrage : ' + esc(e)); else out.push(`${nom} : ${op.actif !== false ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'}`); continue; }
         if (op.op === 'perimetre') { CALC.perim = filtreAgent(op.filtres) || {}; continue; }
+        if (op.op === 'limiter' && b) { const n = Math.max(2, Math.min(40, Math.round(+op.nombre || 0))); if (!(+op.nombre >= 2)) { no('nombre de valeurs manquant'); continue; }
+          if (b.kind === 'mx' && b.mx) { b.mx.lim = n; appliquerLim(b); out.push(`${nom} : ${n} valeurs affichées${(chOf(b) || {}).ord ? ' (les plus récentes)' : ' (les plus grandes)'}`); continue; }
+          if ('topn' in b || ['table', 'cloud', 'bars', 'barsplus', 'lollipop', 'donut', 'treemap', 'drank', 'dpalm', 'dshare', 'dpicbar', 'sgrank', 'sgcells', 'sgcols', 'rank'].includes(b.kind)) { b.topn = Math.max(3, Math.min(20, n)); out.push(`${nom} : ${b.topn} valeurs affichées`); continue; }
+          no(`${nom} : ce bloc n'a pas de nombre de valeurs réglable`); continue; }
         if (op.op === 'periode') { const pf = periodeChamp(), v = String(op.valeur == null ? 'toutes' : op.valeur); if (!pf) { no('cette page n\'a pas de période'); continue; }
           if (/^tou/i.test(v)) CALC.periode = '__all'; else if ((pf.years || []).some(y => String(y.x) === v.slice(0, 4))) CALC.periode = v.slice(0, 4); else { no(`période « ${esc(v)} » absente du jeu (${(pf.years || []).map(y => y.x).join(', ')})`); continue; } continue; }
         if (op.op === 'filtrer' && b) { const f = filtreAgent(op.filtres || op.filtre) || {}, c = ST().prop && ST().prop.chap.find(x => x.k === b._iac), rc = c && ((ST().rep || {}).chapitres || []).find(x => x.question === c.q);
@@ -13381,7 +13416,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const i = $('#iap-cmd'), consigne = (txt || (i && i.value) || '').trim(); if (!consigne) return;
     if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; }
     const t0 = Date.now(); PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div><p class="mute">« ${esc(consigne)} »</p></div>`; cotes();
-    const r = await SIA().ask('studio-retouche', { consigne, page: pageDesc(), jeu: contexte() }, checkRetouche);
+    const r = await SIA().ask('studio-retouche', charge(consigne), checkRetouche);
     if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
     PA.altLoc = []; const o = r.obj;
     if (!o.operations.length) { const alt = (o.alternatives || []).slice(0, 4); PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p>${alt.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; cotes(); return; }
