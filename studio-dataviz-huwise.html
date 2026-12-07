@@ -12464,7 +12464,10 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     const S = M.S, T = traducteur(M), row = M.get('row'), ok = M.get('ok'), calc = M.get('calc'), aggLab = M.get('aggLab'), chTitle = M.get('chTitle'), ctxTxt = M.get('ctxTxt'), fmt = M.get('fmt'), api = M.get('api'), VZ = M.get('VZ'), chData = M.get('chData');
     const snap = photo(S), out = [], ecartes = [], vus = new Set();
     // lieu ou valeur nommé dans l'intention (« académie de Versailles »), trouvé par le Studio dans les valeurs du jeu : il fait foi face au périmètre proposé par l'agent
+    if (!S.cmpMode) S.foc = (S.foc || []).filter(x => !x.ia); // les périmètres de l'agent sont repris plus bas, avec leurs contrôles
     if (!S.cmpMode && window.StudioIA && StudioIA.plan && StudioIA.plan.focIntention) { let FI = null; try { FI = await Promise.race([StudioIA.plan.focIntention, new Promise(r => setTimeout(() => r(null), 9000))]); } catch (e) { }
+      const RT = rep.perimetre_retouche || []; // une retouche qui change ce champ l'emporte sur la valeur lue dans l'intention
+      if (FI && RT.includes(FI.f)) { S.foc = (S.foc || []).filter(x => !(x.intention && x.f === FI.f)); FI = null; }
       if (FI && FI.f && FI.vals && FI.vals.length && !(S.foc || []).some(x => x.f === FI.f)) { S.foc = S.foc || []; S.foc.push({ f: FI.f, vals: FI.vals.slice(), not: false, intention: 1 }); S.cache = {}; } }
     // période de la page : choisie à la retouche (« toutes les sessions »), sinon celle du Studio
     if (S.per) { const cle = (g('P') || {}).ds + '|' + S.type; if (PER0.cle !== cle) { PER0.cle = cle; PER0.v = undefined; }
@@ -12475,7 +12478,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     const per = S.cmpMode ? [] : Object.entries(rep.perimetre || {}).filter(([f, v]) => (S.F || []).some(x => x.name === f) && Array.isArray(v) && v.length);
     const perimetre = []; REJ = [];
     // un périmètre posé par l'agent et retiré depuis (Revenir, nouveau périmètre) ne doit pas rester dans le focus
-    if (!S.cmpMode) S.foc = (S.foc || []).filter(x => !x.ia || per.some(([f, v]) => f === x.f && v.length === x.vals.length && v.every(y => x.vals.map(String).includes(String(y)))));
+    if (!S.cmpMode) { S.foc = (S.foc || []).filter(x => !x.ia); const RT0 = rep.perimetre_retouche || []; per.sort((a, b) => (RT0.includes(b[0]) ? 1 : 0) - (RT0.includes(a[0]) ? 1 : 0)); } // repris à chaque essai, avec ses contrôles ; ceux demandés à la retouche d'abord
     for (const [f, v] of per) { const vals = v.map(String), ex = await existe(api, f, vals, T.lit); if (ex.manque.length) ecartes.push({ question: 'Périmètre de la page', raison: `valeur(s) absente(s) du jeu pour « ${T.lab(f)} » : ${ex.manque.join(', ')}` }); const vv = vals.filter(x => !ex.manque.includes(x)); if (vv.length && (S.foc || []).some(x => x.f === f && !x.not && vv.every(y => x.vals.map(String).includes(y)))) continue; if (vv.length) {
         // le périmètre doit garder des lignes avec le focus déjà posé (ex. un code académie qui contredit le libellé choisi)
         const w = [...(S.foc || []).filter(x => x.vals && x.vals.length).map(x => `${x.not ? 'not ' : ''}(${x.f} in (${x.vals.map(y => T.lit(x.f, y)).join(', ')}))`), `${f} in (${vv.map(y => T.lit(f, y)).join(', ')})`].join(' and ');
@@ -13269,8 +13272,20 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function altUnique(f) { const fb = champBase(f.name) || f, n = f.type === 'date' ? (fb.years || []).length : fb.k || 0; if (n <= 1) return [];
     const lab = f.label.toLowerCase(), pf = periodeChamp();
     return pf && pf.name === f.name ? [`Calcule la page sur toutes les ${lab.split(' ')[0] === 'année' ? 'années' : 'périodes'} et ajoute un filtre sur « ${f.label} »`, `Ajoute un chapitre : évolution par ${lab}`] : [`Retire le filtre « ${f.label} » de la page et ajoute une barre de filtres sur ce champ`]; }
-  function charge(consigne) { // le message à l'agent tient sous 10 000 caractères, relance comprise : on réduit d'abord ce qui sert le moins
-    const m = { consigne: String(consigne).slice(0, 600), page: pageDesc(), jeu: contexte() }, L = () => JSON.stringify(m).length, MAXC = 8600;
+  async function verifier(L) { // recherche des valeurs demandées par l'agent, sur le portail et le jeu saisis : dans tout le jeu, et dans le périmètre actuel de la page
+    const q2 = g('q2'), fq = g('fq') || (n => n), ks = g('ksql') || (v => JSON.stringify(String(v))), Wp = (D0().scope || {}).W || null;
+    return Promise.all((L || []).slice(0, 5).map(async x => { const f = champBase(x && x.champ) || champ(x && x.champ), t = String((x && x.texte) || '').slice(0, 60);
+      if (!f) return { champ: x && x.champ, texte: t, erreur: 'champ inconnu' }; if (f.type === 'date') return { champ: f.name, annees: ((champBase(f.name) || f).years || []).map(y => y.x) };
+      try { const sel = { select: `${fq(f.name)} as v, count(*) as n`, group_by: fq(f.name), order_by: 'n desc', limit: 10 };
+        const TT = (((champBase(f.name) || f).top) || []).map(z => String(z.label != null ? z.label : z.k)).filter(z => /^\d+$/.test(z)), lg = TT.length ? Math.max(...TT.map(z => z.length)) : 0, essais = [t, /^\d+$/.test(t) && lg > t.length ? t.padStart(lg, '0') : null].filter(Boolean);
+        let R = []; for (const e of essais) { R = await q2({ ...sel, where: `search(${fq(f.name)}, ${ks(e)})` }, null); if (R.length) break; R = await q2({ ...sel, where: `${fq(f.name)} = ${ks(e)}` }, null); if (R.length) break; }
+        const Pg = Wp && R.length ? await q2({ ...sel, where: `${fq(f.name)} in (${R.map(r => ks(r.v)).join(', ')})` }, Wp) : [];
+        const g2 = x.voir_aussi && (champBase(x.voir_aussi) || champ(x.voir_aussi)); let Av = [];
+        if (g2 && R.length) Av = await q2({ select: `${fq(f.name)} as v, ${fq(g2.name)} as w, count(*) as n`, where: `${fq(f.name)} in (${R.map(r => ks(r.v)).join(', ')})`, group_by: `${fq(f.name)}, ${fq(g2.name)}`, order_by: 'n desc', limit: 10 }, null);
+        return { champ: f.name, texte: t, valeurs: R.map(r => ({ valeur: String(r.v), lignes_jeu: r.n, lignes_page: Wp ? ((Pg.find(p => String(p.v) === String(r.v)) || {}).n || 0) : r.n, ...(g2 ? { [g2.name]: Av.filter(a => String(a.v) === String(r.v)).map(a => String(a.w)).slice(0, 3) } : {}) })) }; }
+      catch (e) { return { champ: f.name, texte: t, erreur: String(e.message || e).slice(0, 120) }; } })); }
+  function charge(consigne, reserve) { // le message à l'agent tient sous 10 000 caractères, relance comprise : on réduit d'abord ce qui sert le moins
+    const m = { consigne: String(consigne).slice(0, 600), page: pageDesc(), jeu: contexte() }, L = () => JSON.stringify(m).length, MAXC = 8600 - (reserve || 0);
     const etapes = [
       () => m.jeu.champs.forEach(c => { if (c.valeurs && c.valeurs.length > 6) c.valeurs = c.valeurs.slice(0, 6); }),
       () => m.page.blocs.forEach(b => { b.titre = String(b.titre || '').slice(0, 60); if (b.graphiques_possibles) b.graphiques_possibles = b.graphiques_possibles.slice(0, 8); delete b.libelle; }),
@@ -13297,7 +13312,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   }
   const OPS = ['graphique', 'titre', 'texte_page', 'supprimer', 'deplacer', 'modele', 'perimetre', 'filtrer', 'ajouter_chapitre', 'ajouter_chiffres', 'ajouter_filtres', 'ajouter_bloc', 'ajouter_texte', 'recadrer_carte', 'periode', 'limiter'];
   function checkRetouche(o) {
-    const e = []; if (!o || !Array.isArray(o.operations)) return ['champ « operations » absent'];
+    const e = []; if (o && !Array.isArray(o.operations) && Array.isArray(o.verifier)) o.operations = []; if (!o || !Array.isArray(o.operations)) return ['champ « operations » absent'];
     o.operations = o.operations.filter(op => op && op.op).flatMap(op => { // ancien format (studio-ia-test) : traduit, pour ne rien perdre si les consignes de l'agent n'ont pas été mises à jour
       const p = op.proprietes || {}; if (op.op === 'style') return [{ op: 'modele', modele: p.style }];
       if (op.op === 'modifier') return [p.variante && { op: 'graphique', bloc: op.bloc, graphique: p.variante }, p.titre && { op: 'titre', bloc: op.bloc, titre: p.titre }, p.filtres && { op: 'filtrer', bloc: op.bloc, filtres: p.filtres }, p.recadrer_carte != null && { op: 'recadrer_carte', bloc: op.bloc, actif: !!p.recadrer_carte }].filter(Boolean);
@@ -13416,7 +13431,14 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const i = $('#iap-cmd'), consigne = (txt || (i && i.value) || '').trim(); if (!consigne) return;
     if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; }
     const t0 = Date.now(); PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div><p class="mute">« ${esc(consigne)} »</p></div>`; cotes();
-    const r = await SIA().ask('studio-retouche', charge(consigne), checkRetouche);
+    let r = await SIA().ask('studio-retouche', charge(consigne), checkRetouche);
+    // l'agent peut d'abord demander au Studio de vérifier des valeurs dans le jeu (portail saisi) ; une seule fois
+    if (r && r.obj && Array.isArray(r.obj.verifier) && r.obj.verifier.length && !r.obj.operations.length) {
+      PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio vérifie dans le jeu : ${esc(r.obj.verifier.slice(0, 5).map(x => (x.texte || '') + ' (' + (x.champ || '?') + ')').join(', '))}…</div></div>`; cotes();
+      const ver = await verifier(r.obj.verifier); PA.ver = ver;
+      const m2 = charge(consigne, JSON.stringify(ver).length + 200); m2.verifications = ver;
+      r = await SIA().ask('studio-retouche', m2, o2 => { if (o2 && Array.isArray(o2.verifier) && o2.verifier.length && !(o2.operations || []).length) return ['les vérifications sont faites (champ « verifications ») : réponds maintenant par des opérations ou un refus']; return checkRetouche(o2); });
+    }
     if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
     PA.altLoc = []; const o = r.obj;
     if (!o.operations.length) { const alt = (o.alternatives || []).slice(0, 4); PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p>${alt.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; cotes(); return; }
@@ -13430,12 +13452,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       const X = extras(), T = { title: D0().title, lead: D0().lead };
       try {
         avant = await recomposer(rep => { rep.chapitres = rep.chapitres || [];
-          if (P) { if (Object.keys(P).length) rep.perimetre = { ...(rep.perimetre || {}), ...P }; else delete rep.perimetre; }
+          if (P) { if (Object.keys(P).length) { rep.perimetre = { ...(rep.perimetre || {}), ...P }; rep.perimetre_retouche = [...new Set([...(rep.perimetre_retouche || []), ...Object.keys(P)])]; } else { delete rep.perimetre; delete rep.perimetre_retouche; } }
           if (CALC.periode) rep.periode_page = CALC.periode;
           CALC.modifs.forEach(m => { const c = rep.chapitres.find(x => x.question === m.q); if (c && m.filtres) c.filtre = { ...(c.filtre || {}), ...m.filtres }; });
           CALC.ajouts.forEach(a => { const { _pos, ...c } = a; rep.chapitres.push(c); }); });
         remettre(X); const D = D0(); if (T.title) D.title = T.title; if (T.lead) D.lead = T.lead;
-        const pr = ST().prop, ref = (pr.ecartes || []).filter(x => (x.question === 'Périmètre de la page' && P) || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
+        const pr = ST().prop, ref = (pr.ecartes || []).filter(x => (x.question === 'Périmètre de la page' && P && Object.values(P).flat().some(v => String(x.raison || '').includes(String(v)))) || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
         CALC.ajouts.filter(a => !ref.some(x => x.question === a.question)).forEach(a => lignes.push('Chapitre ajouté : ' + esc(a.question)));
         if (CALC.periode) lignes.push(CALC.periode === '__all' ? 'Page calculée sur toutes les périodes du jeu <span class="warn">(les chapitres sans évolution additionnent les périodes ; vérifiez leurs titres)</span>' : 'Page calculée sur ' + esc(CALC.periode));
         if (P) { let n = 0; chapitres().filter(estCarte).forEach(b => { if (!recadrer(b, !!txtP)) n++; }); if (n && txtP) lignes.push(`${n} carte${n > 1 ? 's' : ''} recadrée${n > 1 ? 's' : ''} sur les zones avec des données`); lignes.push(txtP ? `Périmètre de la page : ${esc(txtP)}` : 'Périmètre de la page retiré'); }
@@ -13535,7 +13557,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   setInterval(() => { if (!PA.actif) return; if (PA.etape === 1) { if (etatPlan() === 'pret' && PA._vu1 !== ST().prop) { PA._vu1 = ST().prop; const sc = $('#iap').scrollTop; dessiner(); $('#iap').scrollTop = sc; } else { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre1(); } } else if (PA.etape === 2 && (etatPlan() !== 'pret' || PA._vu !== ST().prop)) { PA._vu = etatPlan() === 'pret' ? ST().prop : null; dessiner(); } else if (PA.etape === 2 && PA.compose) { const b = $('#iap .iapbar'); if (b) b.outerHTML = barre2(); } }, 1000);
   if (document.readyState === 'complete') { monter(); brancher(); } else window.addEventListener('load', () => { monter(); brancher(); });
   window.StudioIA && (window.StudioIA.parcours = PA);
-  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs };
+  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge };
 })();
 
 </script>
