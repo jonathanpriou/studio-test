@@ -13699,7 +13699,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       ${S ? `<p class="sc"><b>${S.reussies} / ${S.sur}</b> réussies${S.non_applicables ? ` · ${S.non_applicables} sans objet` : ''} · ${S.temps_moyen_s ?? '–'} s en moyenne</p>
       <table>${S.lignes.map(x => `<tr><td>${x.ok === 'na' ? '–' : x.ok ? '✓' : '✗'}</td><td title="${esc(x.message)}">${esc(x.demande)}</td><td>${(x.ms / 1000).toFixed(1)} s · ${x.appels} appel${x.appels > 1 ? 's' : ''}</td></tr>`).join('')}</table>
       ${!BANC.run ? `<div class="acts"><button data-b="cp">Copier les résultats</button><button data-b="dl">Télécharger (.json)</button></div>` : ''}` : ''}`; }
-  document.addEventListener('keydown', e => { if (e.altKey && e.shiftKey && (e.key === 'B' || e.key === 'b' || e.code === 'KeyB')) { BANC.vis = !BANC.vis; bancDessiner(); } });
+  document.addEventListener('keydown', e => { if (e.altKey && e.shiftKey && (e.key === 'B' || e.key === 'b' || e.code === 'KeyB')) { e.preventDefault(); BANC.vis = !BANC.vis; bancDessiner(); } }); // Mac : Option (⌥) + Maj + B
   PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
 })();
 
