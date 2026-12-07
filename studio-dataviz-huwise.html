@@ -12979,6 +12979,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function aller(n) {
     PA.etape = n; PA.max = Math.max(PA.max, n); const d = $('#iap'); d.classList.toggle('adj', n === 3); document.body.classList.toggle('iap-adj', n === 3);
     if (n !== 3) { const o = $('#out'); if (o) o.style.cssText = ''; }
+    if (n === 3 && PA.type === 'obs') { const pl = D0().plan; if (pl && String(PA.obs || '')[0] === 'C' && String(pl.model || '')[0] !== 'C' && !PA.prev) PA.rs = `<div class="cd"><div class="cdh"><h4>Modèle remplacé</h4><button class="x" data-rsx>×</button></div><p class="mute">Les modèles « Carte socle » sont construits autour d'une carte-filtre (une carte par territoire qui filtre toute la page). Le plan retenu n'en a pas : le Studio a pris le modèle « ${esc((modeles('obs').find(m => m.k === pl.model) || {}).t || pl.model)} ». Pour une Carte socle, ajoutez au plan un chapitre « par territoire » affiché en carte.</p></div>`; }
     dessiner(); d.scrollTop = 0; try { if (n === 3) bancDessiner(); else { const bx = document.getElementById('iap-banc'); if (bx) bx.remove(); } } catch (e) { }
   }
   function dessiner() {
@@ -13345,12 +13346,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       out[id] = L; } catch (e) { out[id] = 'lecture impossible : ' + e.message; } });
     return out; }
   function regler(b, id, cle, v) { // renvoie null si appliqué, sinon la raison
-    if (id === 'page') { if (estDsfr() && /^h:/.test(cle)) return 'les couleurs de l\'en-tête sont fixées par la charte de l\'État dans ce modèle'; const p = panneauPage(); const L = lireCtl(p.root), r = L.find(x => x.cle === cle); const e = appliquerCtl(p.root, cle, v); p.fin(); PA.libReg = r ? r.libelle : null; return e; }
+    if (id === 'page') { if (estDsfr() && /^h:/.test(cle)) return 'les couleurs de l\'en-tête sont fixées par la charte de l\'État dans ce modèle'; const p = panneauPage(); const L = lireCtl(p.root), r = L.find(x => x.cle === cle); const e = appliquerCtl(p.root, cle, v); p.fin(); PA.libReg = r ? r.libelle : null; PA.valReg = r && r.choix ? ((r.choix.find(c => c.v === String(v) || c.t.toLowerCase() === String(v).toLowerCase()) || {}).t || null) : null; return e; }
     if (!b) return 'bloc inconnu';
     if (b.kind === 'mx') { if (cle === 'graphique') { const o = vizPossibles(b); if (!o.includes(v)) return 'graphique non permis pour ce chapitre'; b.mx.viz = v; return null; }
       if (cle === 'valeurs_affichees') { const n = Math.max(2, Math.round(+v || 0)); if (!(+v >= 2)) return 'nombre attendu'; b.mx.lim = n; appliquerLim(b); return null; }
       if (cle === 'recadrer') return estCarte(b) ? recadrer(b, v === true || /^(true|oui|1)$/i.test(String(v))) : 'ce chapitre n\'est pas une carte de lieux'; }
-    const p = panneauBloc(b); if (!p) return 'panneau indisponible'; const r0 = lireCtl(p.root).find(x => x.cle === cle); PA.libReg = r0 ? r0.libelle : null; const e = appliquerCtl(p.root, cle, v); p.fin(); if (e) return e;
+    const p = panneauBloc(b); if (!p) return 'panneau indisponible'; const r0 = lireCtl(p.root).find(x => x.cle === cle); PA.libReg = r0 ? r0.libelle : null; PA.valReg = r0 && r0.choix ? ((r0.choix.find(c => c.v === String(v) || c.t.toLowerCase() === String(v).toLowerCase()) || {}).t || null) : null; const e = appliquerCtl(p.root, cle, v); p.fin(); if (e) return e;
     const q = panneauBloc(b), r = q ? lireCtl(q.root).find(x => x.cle === cle) : null; if (q) q.fin();
     if (r && r.type !== 'texte' && r.type !== 'couleur' && String(r.valeur).toLowerCase() !== String(v).toLowerCase() && !(r.choix || []).some(c => c.v === String(r.valeur) && c.t.toLowerCase() === String(v).toLowerCase())) { const c = (r.choix || []).find(c => c.v === String(r.valeur)); PA.noteReg = `« ${r.libelle} » : le Studio a retenu ${c ? c.t : r.valeur}`; }
     return null; }
@@ -13458,8 +13459,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         if (op.op === 'modele') { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story'), m = L.find(x => x.k === op.modele || x.t.toLowerCase() === String(op.modele || '').toLowerCase()); if (m && D0().type !== 'obs') { styler(m.k); out.push('Modèle de page : ' + esc(m.t)); } else no(`modèle « ${esc(op.modele)} » indisponible pour ce type de page`); continue; }
         if (op.op === 'recadrer_carte' && b) { if (!estCarte(b)) { no(`${nom} n'est pas une carte de lieux`); continue; } const e = recadrer(b, op.actif !== false); if (e) no('recadrage : ' + esc(e)); else out.push(`${nom} : ${op.actif !== false ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'}`); continue; }
         if (op.op === 'perimetre') { CALC.perim = filtreAgent(op.filtres) || {}; continue; }
-        if (op.op === 'regler') { PA.noteReg = null; PA.libReg = null; const e = regler(b, op.bloc, String(op.reglage), op.valeur); const lib = op.bloc === 'page' ? 'Page' : nom;
-          if (e) no(`${lib} : ${esc(e)}`); else { out.push(`${lib} : ${esc(PA.libReg || String(op.reglage).replace(/^x-|^e-|^h:/, ''))} → ${esc(String(op.valeur).slice(0, 60))}`); if (PA.noteReg) out.push(`<span class="warn">${esc(PA.noteReg)}</span>`); } continue; }
+        if (op.op === 'regler') { PA.noteReg = null; PA.libReg = null; PA.valReg = null; const e = regler(b, op.bloc, String(op.reglage), op.valeur); const lib = op.bloc === 'page' ? 'Page' : nom;
+          if (e) no(`${lib} : ${esc(e)}`); else { out.push(`${lib} : ${esc(PA.libReg || String(op.reglage).replace(/^x-|^e-|^h:/, ''))} → ${esc(String(PA.valReg || op.valeur).slice(0, 60))}`); if (PA.noteReg) out.push(`<span class="warn">${esc(PA.noteReg)}</span>`); } continue; }
         if (op.op === 'limiter' && b) { const n = Math.max(2, Math.min(40, Math.round(+op.nombre || 0))); if (!(+op.nombre >= 2)) { no('nombre de valeurs manquant'); continue; }
           if (b.kind === 'mx' && b.mx) { b.mx.lim = n; appliquerLim(b); out.push(`${nom} : ${n} valeurs affichées${(chOf(b) || {}).ord ? ' (les plus récentes)' : ' (les plus grandes)'}`); continue; }
           if ('topn' in b || ['table', 'cloud', 'bars', 'barsplus', 'lollipop', 'donut', 'treemap', 'drank', 'dpalm', 'dshare', 'dpicbar', 'sgrank', 'sgcells', 'sgcols', 'rank'].includes(b.kind)) { b.topn = Math.max(3, Math.min(20, n)); out.push(`${nom} : ${b.topn} valeurs affichées`); continue; }
@@ -13551,7 +13552,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         rendre(); dessiner();
       } catch (e) { lignes.push(`<span class="warn">Recalcul impossible : ${esc(e.message)}</span>`); }
     }
-    PA.rs = null; PA.prev = { snap, html: `<div class="cd hl"><h4>✦ Modification proposée</h4><p class="mute">« ${esc(consigne)} » · ${((r.ms || Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s</p><ul class="ops">${lignes.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}${alt.length ? `<div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}<p class="mute">La page à gauche montre le résultat.${avant ? ' Les chiffres ont été recalculés par le Studio.' : ''}</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir${avant ? ' (recalcule)' : ''}</button></div></div>`, avant };
+    PA.rs = null; PA.prev = { snap, html: `<div class="cd hl"><h4>✦ Modification proposée</h4><p class="mute">« ${esc(consigne)} » · ${((Date.now() - t0) / 1000).toFixed(1).replace('.', ',')} s</p><ul class="ops">${lignes.map(l => `<li>${l}</li>`).join('')}</ul>${o.refus ? `<p class="mute">Non fait : ${esc(o.refus)}</p>` : ''}${alt.length ? `<div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}<p class="mute">La page à gauche montre le résultat.${avant ? ' Les chiffres ont été recalculés par le Studio.' : ''}</p><div class="acts"><button class="go" data-keep>Garder</button><button class="b2" data-undo>Revenir${avant ? ' (recalcule)' : ''}</button></div></div>`, avant };
     if (i) i.value = ''; dessiner();
   }
 
@@ -13661,8 +13662,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (bb) { add(`Le graphique « ${TB} » : n'affiche que 5 valeurs`, 'valeurs', () => bb.topn === 5);
       add(`Trie le graphique « ${TB} » par ordre alphabétique`, 'tri', () => bb.sort === 'alpha');
       add(`Mets le graphique « ${TB} » sur un quart de la largeur`, 'largeur', () => bb.w === 3);
-      if (ctx.NUM) add(`Dans le graphique « ${TB} », affiche la somme de « ${ctx.NUM.label} » au lieu du nombre de lignes`, 'mesure', () => blocsPage().some(x => x.kind === 'bars' && x.on !== false && /^sum:/.test(String(x.ms || '')) && String(x.ms).includes(ctx.NUM.name)));
-      if (ctx.F2 && ctx.F2 !== ctx.F1) add(`Remplace le champ du graphique « ${TB} » par « ${ctx.F2.label} »`, 'champ', () => blocsPage().some(x => x.kind === 'bars' && x.on !== false && x.field === ctx.F2.name)); }
+      if (ctx.NUM) add(`Dans le graphique « ${TB} », affiche la somme de « ${ctx.NUM.label} » au lieu du nombre de lignes`, 'mesure', () => blocsPage().includes(bb) && bb.on !== false && /^sum:/.test(String(bb.ms || '')) && String(bb.ms).includes(ctx.NUM.name));
+      if (ctx.F2 && ctx.F2 !== ctx.F1) add(`Remplace le champ du graphique « ${TB} » par « ${ctx.F2.label} »`, 'champ', () => blocsPage().includes(bb) && bb.on !== false && bb.field === ctx.F2.name); }
     if (c9) add(`Passe le chapitre ${c9.d.numero_chapitre} en barres`, 'graphique', () => c9.b.mx.viz === 'bars');
     if (c10) add(`Cache le chapitre ${c10.d.numero_chapitre}`, 'cacher', () => c10.b.on === false || !blocsPage().includes(c10.b));
     if (carte) add('Mets la carte des lieux dans la grande zone de gauche', 'zone', () => zoneDe(carte.b) === 'carte');
