@@ -13440,7 +13440,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const L = Object.keys(DI).filter(d => !ok || ok(D.type, d)); if (L.length < 2) return [];
     return [{ cle: 'modele', libelle: 'Modèle de page (habillage et disposition)', type: 'choix', valeur: cur, choix: L.map(d => ({ v: d, t: DI[d].label })) }]; }
   function reglerModele(v) { const D = g('DOC') || {}, P1 = D.plan, r = modelesPage()[0]; if (!r) return 'aucun autre modèle pour cette page';
-    const c = r.choix.find(x => x.v === String(v) || x.t.toLowerCase().startsWith(String(v).toLowerCase())) || r.choix.find(x => x.t.toLowerCase().includes(String(v).toLowerCase()));
+    v = String(v).trim(); const m0 = v.match(/^([A-Z][0-9]?)\s*[:—–-]\s*(.*)$/); /* l'agent renvoie souvent « A : Onglets » (code + libellé) */
+    const c = (m0 && r.choix.find(x => x.v === m0[1])) || (m0 && r.choix.find(x => x.t.toLowerCase().startsWith(m0[2].toLowerCase()))) || r.choix.find(x => x.v === String(v) || x.t.toLowerCase().startsWith(String(v).toLowerCase())) || r.choix.find(x => x.t.toLowerCase().includes(String(v).toLowerCase()));
     if (!c) return `modèle « ${v} » indisponible pour cette page` + (r.note ? ' (' + r.note + ')' : '');
     PA.libReg = r.libelle; PA.valReg = c.t.split(' — ')[0];
     if (P1 && P1.zones && g('isPlanObs')()) { P1.model = c.v;
@@ -13865,7 +13866,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   async function bancLancer() { if (BANC.run) return; if (!SIA().isLive || !SIA().isLive()) { BANC.res = { err: 'IA non reliée : ouvrez le Studio depuis agents-admin (favori), puis relancez.' }; bancDessiner(); return; }
     BANC.run = true; BANC.res = { lignes: [], t0: Date.now() }; const depart = photoPage(), ctx = bancDemandes(); bancDessiner();
     try {
-      if (ctx.F1) { await appliquerOps([{ op: 'ajouter_bloc', type: 'bars', champ: ctx.F1.name, titre: 'Répartition par ' + ctx.F1.label.toLowerCase() }]); const nb = (D0().blocks || []).filter(x => x._ajout && x.kind === 'bars').pop(); if (nb) nb._banc = 1; rendre(); }
+      if (ctx.F1) { await appliquerOps([{ op: 'ajouter_bloc', type: 'bars', champ: ctx.F1.name, titre: 'Graphique de test par ' + ctx.F1.label.toLowerCase() }]); /* titre unique : « Répartition par … » existe souvent déjà dans la page (l'agent visait alors l'autre bloc) */ const nb = (D0().blocks || []).filter(x => x._ajout && x.kind === 'bars').pop(); if (nb) nb._banc = 1; rendre(); }
       const L = bancListe(ctx); BANC.res.total = L.length;
       for (const d of L) { BANC.res.cours = d.c; bancDessiner();
         const ask0 = SIA().ask; let appels = 0, msAg = 0; SIA().ask = async function (a, p, ck) { const t = Date.now(); appels++; const r = await ask0.apply(this, arguments); msAg += Date.now() - t; return r; };
