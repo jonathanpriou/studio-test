@@ -11907,7 +11907,7 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
 .sia-st{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:10px;padding:10px 12px;margin:8px 0;background:#f1f2f8}.sia-st.ok{background:#e3f6ec}.sia-st.ko{background:#fdf1e1}
 .sia-bm{display:inline-block;background:#ffff64;color:#0a0d2c;border-radius:8px;padding:5px 10px;font-weight:700;text-decoration:none;cursor:grab}.sia-x{float:right;border:0;background:none;font-size:22px;cursor:pointer;color:#1a1d3a}
 .sia-jt{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}.sia-jt td,.sia-jt th{border-bottom:1px solid #eceef6;padding:4px 6px;text-align:left;vertical-align:top}
-.sia-toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:2147483002;background:#0a0d2c;color:#fff;border-radius:10px;padding:10px 16px;font:600 13px system-ui;max-width:560px;display:none}.sia-toast.on{display:block}`;
+body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:2147483002;background:#0a0d2c;color:#fff;border-radius:10px;padding:10px 16px;font:600 13px system-ui;max-width:560px;display:none}.sia-toast.on{display:block}`;
   function pill() {
     const b = $('#sia-pill'); if (!b) return;
     const lab = IA.mode === 'live' ? `IA en direct${IA.bridge ? ' · ' + IA.bridge.via : ''}` : IA.mode === 'rec' ? 'IA : réponses enregistrées' : 'IA désactivée';
@@ -13478,21 +13478,33 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       () => { if (J.blocs_disponibles) J.blocs_disponibles = J.blocs_disponibles.slice(0, 12); if (J.composants_texte) J.composants_texte = J.composants_texte.slice(0, 6); },
       () => P().forEach(b => { b.titre = String(b.titre || '').slice(0, 30); delete b.libelle; if (b.graphiques_possibles) b.graphiques_possibles = b.graphiques_possibles.slice(0, 3); }),
       () => { Object.keys(m.reglages || {}).forEach(k => { const Lr = m.reglages[k]; if (Array.isArray(Lr)) m.reglages[k] = Lr.filter(x => !/^(h:|hz:|hx:|pcol:|ptab:|bcol:)/.test(x.cle) || /couleur|color|rouge|vert|bleu|jaune|noir|blanc/i.test(m.consigne || '')); }); },
-      () => { delete J.composants_texte; delete J.blocs_disponibles; if (J.champs) J.champs = J.champs.slice(0, 15); }];
+      () => { delete J.composants_texte; delete J.blocs_disponibles; if (J.champs) J.champs = J.champs.slice(0, 15); },
+      () => R().forEach(Lr => Lr.forEach(x => { if (x.choix && x.type !== 'liste') x.choix = x.choix.slice(0, 3); delete x.libelle; })),
+      () => (m.verifications || []).forEach(v => { if (Array.isArray(v.valeurs)) v.valeurs = v.valeurs.slice(0, 5); }),
+      () => P().forEach(b => { delete b.graphiques_possibles; delete b.position; })];
     for (const e of etapes) { if (L() <= MAX) break; try { e(); } catch (x) { } }
-    return m; }
-  function charge(consigne, reserve) { // le message à l'agent tient sous 10 000 caractères, relance comprise : on réduit d'abord ce qui sert le moins
-    const m = { consigne: String(consigne).slice(0, 600), page: pageDesc(), jeu: contexte() }, L = () => JSON.stringify(m).length, MAXC = 8600 - (reserve || 0);
+    // dernier recours, garanti : on retire les réglages les moins probables (en fin de liste), bloc par bloc, jusqu'à tenir
+    const motsC = String(m.consigne || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length >= 4).map(w => w.slice(0, 5)).concat(/rouge|vert|bleu|jaune|noir|blanc|couleur/i.test(m.consigne || '') ? ['coul', 'pch', 'pcol'] : []).concat(/gauche|droite|haut|bas|onglet|place|zone|cote/i.test(m.consigne || '') ? ['onglet', 'larg', 'zone'] : []);
+    let garde = 400; while (L() > MAX && garde-- > 0) { const B = Object.entries(m.reglages || {}).filter(([k, v]) => Array.isArray(v) && v.length).sort((a, z) => JSON.stringify(z[1]).length - JSON.stringify(a[1]).length)[0];
+      if (B) { const Lr = B[1]; let i = Lr.length - 1; while (i > 0 && motsC.some(w => (String(Lr[i].cle) + ' ' + String(Lr[i].libelle || '')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(w))) i--; Lr.splice(i, 1); continue; } if (J.champs && J.champs.length > 5) { J.champs.pop(); continue; } if (P().length > 3) { P().forEach(b => { b.titre = String(b.titre || '').slice(0, 20); }); if (L() > MAX) P().pop(); continue; } break; }
+    m.reduit = L() > MAX ? 'impossible' : undefined; return m; }
+  const BESOIN_JEU = /ajout|filtr|compar|restrein|seulement|uniquement|p[ée]riode|ann[ée]e|session|calcul|somme|moyenne|taux|remplace|champ|mesure|\bpar\s+(?!d[ée]faut)\w+|exclu|sauf|valeur|intertitre|encadr|citation/i; // demandes qui citent le jeu : il part dès le premier envoi
+  function jeuCourt() { // le jeu sans ses valeurs ni son catalogue : l'agent les demande si la demande en a besoin
+    const c = contexte(), pd = pageDesc(), U = new Set(); pd.blocs.forEach(b => { [b.champ, b.champ2].forEach(x => x && U.add(String(x))); const ms = JSON.stringify(b.mesure || ''); c.champs.forEach(f => { if (ms.includes(f.nom)) U.add(f.nom); }); }); const pf = c.perimetre_page.champ_periode; if (pf) U.add(pf); Object.keys(c.perimetre_page.filtres || {}).forEach(k => U.add(k));
+    const pris = c.champs.filter(x => U.has(x.nom)); // seulement les champs de la page : les autres, avec leurs valeurs, partent à la demande
+    return { perimetre_page: c.perimetre_page, champs: pris.map(x => ({ nom: x.nom, libelle: String(x.libelle || '').slice(0, 50), type: x.type })), autres_champs: c.champs.length - pris.length, modeles: c.modeles, dsfr: c.dsfr, complet: false }; }
+  function charge(consigne, reserve, complet) { // le message à l'agent tient sous 10 000 caractères, relance comprise : on réduit d'abord ce qui sert le moins
+    const plein = complet || BESOIN_JEU.test(String(consigne)), m = { consigne: String(consigne).slice(0, 600), page: pageDesc(), jeu: plein ? contexte() : jeuCourt() }, L = () => JSON.stringify(m).length, MAXC = 8600 - (reserve || 0);
     const etapes = [
       () => m.jeu.champs.forEach(c => { if (c.valeurs && c.valeurs.length > 6) c.valeurs = c.valeurs.slice(0, 6); }),
       () => m.page.blocs.forEach(b => { b.titre = String(b.titre || '').slice(0, 60); if (b.graphiques_possibles) b.graphiques_possibles = b.graphiques_possibles.slice(0, 8); delete b.libelle; }),
-      () => { m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.map(x => x.replace(/ \(ex\. sur [^)]*\)/, '')); },
+      () => { if (m.jeu.blocs_disponibles) m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.map(x => x.replace(/ \(ex\. sur [^)]*\)/, '')); },
       () => m.jeu.champs.forEach(c => { if (c.valeurs && c.valeurs.length > 3) c.valeurs = c.valeurs.slice(0, 3); c.libelle = String(c.libelle || '').slice(0, 40); }),
-      () => { m.jeu.composants_texte = m.jeu.composants_texte.map(x => x.replace(/ \[[^\]]*\]/, '')); m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.map(x => x.split(' : ')[0] + (/\[somme/.test(x) ? ' [somme]' : /\[compte/.test(x) ? ' [lignes]' : '')); },
+      () => { if (!m.jeu.blocs_disponibles) return; m.jeu.composants_texte = m.jeu.composants_texte.map(x => x.replace(/ \[[^\]]*\]/, '')); m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.map(x => x.split(' : ')[0] + (/\[somme/.test(x) ? ' [somme]' : /\[compte/.test(x) ? ' [lignes]' : '')); },
       () => m.page.blocs.forEach(b => { b.titre = String(b.titre || '').slice(0, 40); if (b.graphiques_possibles) b.graphiques_possibles = b.graphiques_possibles.slice(0, 5); }),
       () => m.jeu.champs.forEach(c => { delete c.valeurs; }),
       () => { m.jeu.champs = m.jeu.champs.filter(c => c.type !== 'text' || (c.nb_valeurs || 0) <= 500 || m.page.blocs.some(b => b.champ === c.nom || b.champ2 === c.nom)); },
-      () => { m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.slice(0, 25); m.page.chapeau = String(m.page.chapeau || '').slice(0, 120); }];
+      () => { if (m.jeu.blocs_disponibles) m.jeu.blocs_disponibles = m.jeu.blocs_disponibles.slice(0, 25); m.page.chapeau = String(m.page.chapeau || '').slice(0, 120); }];
     for (const e of etapes) { if (L() <= MAXC) break; e(); }
     return tenir(m); }
   function contexte() { // le jeu et ce que le Studio sait ajouter, en restant sous la limite de 10 000 caractères du message
@@ -13646,7 +13658,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const N = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''), V = new Set(['dans', 'pour', 'avec', 'mets', 'met', 'enleve', 'retire', 'ajoute', 'change', 'bloc', 'page', 'plus', 'moins', 'sans', 'tout', 'tous', 'toutes', 'cette', 'celui']);
     const M = N(consigne).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !V.has(w)), d = pageDesc();
     const sc = d.blocs.map(b => { const t = N([b.libelle, b.titre, b.type, b.champ].join(' ')); return { id: b.id, s: M.filter(w => t.includes(w.slice(0, 5))).length }; }).filter(x => x.s).sort((a, z) => z.s - a.s).slice(0, 3).map(x => x.id);
-    return sc.concat(['page']); }
+    return sc.length && !/titre|surtitre|chapeau|introduction|en-t[êe]te|page|mod[èe]le|fond|couleur|onglet|unit[ée]/i.test(consigne) ? sc : sc.concat(['page']); }
   async function envoyer(txt) {
     const i = $('#iap-cmd'), consigne = (txt || (i && i.value) || '').trim(); if (!consigne) return;
     if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; }
@@ -13658,12 +13670,13 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (r && r.obj && veut(r.obj)) {
       PA.rs = `<div class="cd"><div class="pg"><i></i>${(r.obj.verifier || []).length ? 'Le Studio vérifie dans le jeu : ' + esc(r.obj.verifier.slice(0, 5).map(x => (x.texte || '') + ' (' + (x.champ || '?') + ')').join(', ')) : 'Le Studio lit les réglages des blocs concernés'}…</div></div>`; cotes();
       const ver = (r.obj.verifier || []).length ? await verifier(r.obj.verifier) : null; PA.ver = ver;
+      const vJeu = (r.obj.details || []).some(x => /^jeu$/i.test(String(x))); r.obj.details = (r.obj.details || []).filter(x => !/^jeu$/i.test(String(x)));
       let reg = (r.obj.details || []).length ? details(r.obj.details) : null;
       const tailleReg = () => JSON.stringify(reg || {}).length; if (reg) { const cut = n => Object.values(reg).forEach(L => Array.isArray(L) && L.forEach(x => { if (x.choix && x.choix.length > n) x.choix = x.choix.slice(0, n); })); if (tailleReg() > 3800) cut(20); if (tailleReg() > 3800) cut(10); if (tailleReg() > 3800) Object.keys(reg).forEach(k => Array.isArray(reg[k]) && reg[k].forEach(x => { delete x.libelle; })); }
-      const m2 = charge(consigne, JSON.stringify(ver || []).length + tailleReg() + 300); if (ver) m2.verifications = ver; if (reg) m2.reglages = reg; if (relu) m2.rappel = 'Tu as refusé sans lire les réglages. Les voici : si l\'un d\'eux permet la demande, utilise regler ; sinon confirme le refus.'; tenir(m2);
+      const m2 = charge(consigne, JSON.stringify(ver || []).length + tailleReg() + 300, vJeu || !!ver); if (ver) m2.verifications = ver; if (reg) m2.reglages = reg; if (relu) m2.rappel = 'Tu as refusé sans lire les réglages. Les voici : si l\'un d\'eux permet la demande, utilise regler ; sinon confirme le refus.'; tenir(m2);
       r = await SIA().ask('studio-retouche', m2, o2 => { if (veut(o2)) return ['les vérifications et les réglages sont fournis (champs « verifications » et « reglages ») : réponds maintenant par des opérations ou un refus']; return checkRetouche(o2); });
     }
-    if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p></div>`; cotes(); return; }
+    if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p>${btnMan(consigne)}</div>`; cotes(); return; }
     PA.altLoc = []; const o = r.obj;
     if (!o.operations.length) { const alt = (o.alternatives || []).slice(0, 4); PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p>${alt.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}${btnMan(consigne)}</div>`; cotes(); return; }
     const posAv = positions(true), cibles = o.operations.map(op => ({ op, b: op.bloc && op.bloc !== 'page' ? blocDe(op.bloc) : null, t: op.position && /c\d+/.test(String(op.position)) ? blocDe(String(op.position).match(/c\d+/)[0]) : null }));
@@ -13851,7 +13864,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       <table>${S.lignes.map(x => `<tr><td>${x.ok === 'na' ? '–' : x.ok ? '✓' : '✗'}</td><td title="${esc(x.message)}">${esc(x.demande)}</td><td>${(x.ms / 1000).toFixed(1)} s · ${x.appels} appel${x.appels > 1 ? 's' : ''}</td></tr>`).join('')}</table>
       ${!BANC.run ? `<div class="acts"><button data-b="cp">Copier les résultats</button><button data-b="dl">Télécharger (.json)</button></div>` : ''}` : ''}`; }
   document.addEventListener('keydown', e => { if (e.altKey && e.shiftKey && (e.key === 'B' || e.key === 'b' || e.code === 'KeyB')) { e.preventDefault(); BANC.vis = !BANC.vis; bancDessiner(); } }); // Mac : Option (⌥) + Maj + B
-  PA._test = { reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, positions, modelesPage, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
+  PA._test = { tenir, reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, positions, modelesPage, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
 })();
 
 </script>
