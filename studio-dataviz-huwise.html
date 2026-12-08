@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Studio dataviz Huwise — prototype</title>
+<title>Studio dataviz Huwise — prototype</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%232741ff%22/%3E%3Cg%20fill%3D%22%23ffff64%22%3E%3Crect%20x%3D%2211%22%20y%3D%2214%22%20width%3D%226%22%20height%3D%2236%22%20rx%3D%221.5%22/%3E%3Crect%20x%3D%2211%22%20y%3D%2214%22%20width%3D%2213%22%20height%3D%226%22%20rx%3D%221.5%22/%3E%3Crect%20x%3D%2211%22%20y%3D%2244%22%20width%3D%2213%22%20height%3D%226%22%20rx%3D%221.5%22/%3E%3Crect%20x%3D%2247%22%20y%3D%2214%22%20width%3D%226%22%20height%3D%2236%22%20rx%3D%221.5%22/%3E%3Crect%20x%3D%2240%22%20y%3D%2214%22%20width%3D%2213%22%20height%3D%226%22%20rx%3D%221.5%22/%3E%3Crect%20x%3D%2240%22%20y%3D%2244%22%20width%3D%2213%22%20height%3D%226%22%20rx%3D%221.5%22/%3E%3Crect%20x%3D%2225%22%20y%3D%2229%22%20width%3D%2214%22%20height%3D%226%22%20rx%3D%221.5%22/%3E%3C/g%3E%3C/svg%3E"><meta name="theme-color" content="#2741ff">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&family=Inter:wght@400;600;800&family=Montserrat:wght@400;600;900&family=Fraunces:opsz,wght@9..144,600;9..144,800;9..144,900&family=Public+Sans:wght@400;600;800&family=Space+Grotesk:wght@400;600;700&family=Jost:wght@300;400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -8056,6 +8056,36 @@ function mxProps(b) { const ch = b._mxv || (b.mx && b.mx.snap); let h = '';
   else h += '<p class="hint">Calcul du chapitre en cours : les graphiques possibles s\'afficheront ici.</p>';
   return h + (typeof moreProps === 'function' ? moreProps(b) : ''); }
 document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-mxv]'); if (!t || !SEL || SEL.kind !== 'mx' || !SEL.mx) return; SEL.mx.viz = t.dataset.mxv; SEL.mx.vizBy = 'u'; editor(); render(); });
+/* ---- 8 décembre : carte ↔ graphique. Un chapitre en carte peut devenir un graphique, et un graphique une carte, en changeant de découpage :
+   la carte des lieux passe en carte ou en barres par territoire (arrondissement, commune…) ; un graphique par catégorie propose la carte par territoire.
+   Le titre suit le nouveau découpage quand il est automatique ; « Annuler mes réglages » revient en arrière. */
+function mxAlts(b) { const m = typeof MXE_SYNC !== 'undefined' ? MXE_SYNC : null; if (!m || !b || !b.mx) return []; let r; try { r = mxRow(m, b); } catch (e) { return []; } if (!r) return [];
+  const R = (typeof roles === 'function' ? roles() : {}) || {}, cur = mxVizT(b), c0 = b.mx.c, isMap = t => /^(map|mapb|maplab|zoom|pts|ptmap)$/.test(t);
+  const okc = c => { try { return m.ok(r, c); } catch (e) { return false; } }, cols = m.state.cols.filter(c => c.key !== c0 && okc(c));
+  const terr = cols.filter(c => R[c.key] && R[c.key].role === 'terr'), cat = cols.filter(c => R[c.key] && R[c.key].role === 'cat').slice(0, 3), A = [];
+  if (!isMap(cur)) terr.forEach(c => { A.push({ c: c.key, v: 'map', t: `Carte par ${c.lab.toLowerCase()}`, i: 'map' }); A.push({ c: c.key, v: 'mapb', t: `Bulles par ${c.lab.toLowerCase()}`, i: 'heat' }); });
+  else { terr.forEach(c => { A.push({ c: c.key, v: 'map', t: `Carte par ${c.lab.toLowerCase()}`, i: 'map' }); A.push({ c: c.key, v: 'bars', t: `Barres par ${c.lab.toLowerCase()}`, i: 'bars' }); }); cat.forEach(c => A.push({ c: c.key, v: 'bars', t: `Barres par ${c.lab.toLowerCase()}`, i: 'bars' })); if (c0 !== 'tot' && cols.some(c => c.key === 'tot')) A.push({ c: 'tot', v: 'big', t: 'Grand chiffre (ensemble)', i: 'statnum' }); }
+  return A.slice(0, 8); }
+{ const MP0 = mxProps; mxProps = function (b) { const h = MP0.apply(this, arguments), A = mxAlts(b); if (!A.length) return h;
+  const box = `<details class="kpick"${/^(pts|ptmap)$/.test(mxVizT(b)) ? ' open' : ''}><summary><span class="pi">${(KINDS.map || KINDS.bars).icon}</span><span>${/^(map|mapb|maplab|zoom|pts|ptmap)$/.test(mxVizT(b)) ? 'Passer en graphique' : 'Passer en carte'}</span><em>${A.length} choix</em></summary><div class="kgrid">${A.map(a => `<button type="button" data-mxalt="${esc(a.c)}|${a.v}">${(KINDS[a.i] || KINDS.bars).icon}<span>${esc(a.t)}</span></button>`).join('')}</div><small class="hint">Change le découpage du chapitre : il compte alors par ${A[0] && A[0].c !== 'tot' ? 'territoire ou catégorie' : 'ensemble'}, et son titre suit.</small></details>`;
+  const i = h.indexOf('</details>'); return i > 0 ? h.slice(0, i + 10) + box + h.slice(i + 10) : box + h; }; }
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-mxalt]'); if (!t || !SEL || SEL.kind !== 'mx' || !SEL.mx) return; const [c, v] = t.dataset.mxalt.split('|');
+  mxAltApply(SEL, c, v); });
+/* Le moteur du Studio ne relie un découpage à ses contours (ch.geo) que par l'instantané du chapitre : on le reprend d'un autre chapitre
+   du même découpage, sinon on le calcule (mxGeoFor, référentiels Opendatasoft), avant de redessiner. */
+async function mxAltApply(b, c, v) { const isMap = /^(map|mapb|maplab)$/.test(v), m = MXE_SYNC;
+  try { morePropsChange(b, 'x-mxc', { value: c }); } catch (x) { b.mx.c = c; } b.mx.viz = v; b.mx.vizBy = 'u';
+  { const col = m && m.state.cols.find(x => x.key === c), u = typeof UP === 'function' ? UP() : ''; /* titre lisible : « Nombre d'arbres par arrondissement » plutôt que « Nombre de lignes du jeu par … » */
+    if (/^Nombre de lignes du jeu/.test(b.title || '') && u) b.title = b.title.replace(/^Nombre de lignes du jeu/, `Nombre ${/^[aeiouyéèêh]/i.test(u) ? "d'" : 'de '}${u}`);
+    else if (!/^Nombre/.test(b.title || '') && col) b.title = c === 'tot' ? (u ? `Combien d${/^[aeiouyéèêh]/i.test(u) ? "'" : 'e '}${u} au total ?` : 'Ensemble') : `Répartition par ${col.lab.toLowerCase()}`; }
+  const don = (DOC.blocks || []).find(x => x !== b && x.mx && x.mx.snap && x.mx.snap.geo && x.mx.c === c);
+  b.mx.snap = don ? { geo: don.mx.snap.geo, add: don.mx.snap.add, col: c } : null; b._mxv = null; b._mxk = null; editor(); render();
+  const vue = () => { const n = document.querySelector(`#out section[data-id="${b.id}"]`); if (n) n.scrollIntoView({ block: 'center' }); }; setTimeout(vue, 50);
+  if (!isMap || don) return;
+  for (let i = 0; i < 60 && !b._mxv; i++) await new Promise(r => setTimeout(r, 250)); const ch = b._mxv; if (!ch || ch.geo || !ch.vals) return;
+  try { const col = m && m.state.cols.find(x => x.key === c), r = m && mxRow(m, b), g = await mxGeoFor({ keys: ch.vals.map(x => x[0]), field: c, lab: col ? col.lab : c }); if (!g) { toast('Pas de contours trouvés pour ce découpage : la carte reste en barres.'); return; }
+    if (!mxGeoShapes(g.base)) await mxGeoLoad(g.base); b.mx.snap = { geo: g, add: !b.mx.agg && !!(r && (r.type === 'cnt' || r.agg === 'sum')), col: c }; b._mxv = null; b._mxk = null; editor(); render(); setTimeout(vue, 50); } catch (e) { toast('Carte indisponible : ' + e.message); } }
+
 { const MC = morePropsChange; morePropsChange = (b, p, el) => { if (b.kind !== 'mx' || !['x-mxc', 'x-mxa', 'x-mxv'].includes(p)) return MC(b, p, el); if (p === 'x-mxv') { b.mx.viz = el.value; b.mx.vizBy = 'u'; return; } const m = MXE_SYNC; if (!m) return;
   if (p === 'x-mxc') b.mx.c = el.value; else { const r0 = m.row(b.mx.r); b.mx.agg = el.value === (r0 && r0.agg) ? undefined : el.value; }
   if (b.mxAuto) { const r = mxRow(m, b), c = mxCol(m, b); if (r && c) b.title = m.chTitle(r, c); } b.w = b.mx.c === 'tot' ? 6 : 12; }; }
@@ -13031,7 +13061,7 @@ body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inheri
 #iap .ops{padding-left:18px;font-size:13.5px}#iap .acts{display:flex;gap:8px;margin-top:10px}#iap .acts .go{background:#ffff64;border:0;border-radius:99px;padding:8px 16px;font-weight:900}#iap .acts .b2{background:#fff;border:1.5px solid #dfe2ef;border-radius:99px;padding:7px 14px;font-weight:700}
 #iap .rb{display:block;width:100%;text-align:left;border:1.5px solid #dfe2ef;border-radius:12px;background:#fff;padding:8px 10px;margin-top:8px}#iap .rb b{display:block}#iap .rb small{color:#5b6080}
 body.iap-adj #out{position:fixed!important;z-index:2147482992;overflow:auto;border-radius:12px;box-shadow:0 6px 22px #0002;margin:0!important;transform:none!important}
-body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;outline:3px solid transparent;outline-offset:4px}body.iap-adj #out section[data-id]:hover{outline-color:rgba(51,85,255,.35)}body.iap-adj #out section.iap-sel{outline-color:#3355ff}#iap-rt{position:fixed;top:72px;right:16px;z-index:2147482990;border:0;border-radius:999px;background:#3355ff;color:#fff;font:700 13.5px system-ui,sans-serif;padding:9px 16px;box-shadow:0 6px 20px rgba(10,13,44,.25);cursor:pointer;display:none}#iap-rt.on{display:block}body.iap-rt-on #sip-tab{display:none!important}body.iap-man #drawer{display:flex!important;position:fixed!important;top:64px!important;right:0!important;bottom:0!important;height:auto!important;z-index:2147482999!important;box-shadow:-10px 0 30px #0003}body.iap-man #iap-side,body.iap-man #iap-rs{visibility:hidden}#iap-manbar{position:fixed;left:calc((100vw - 420px) / 2);transform:translateX(-50%);bottom:18px;z-index:2147483000;background:#0a0d2c;color:#fff;border-radius:16px;padding:10px 14px;display:flex;gap:12px;align-items:center;font:500 13.5px system-ui;box-shadow:0 10px 30px #0006;max-width:min(900px,92vw)}#iap-manbar span{opacity:.8}#iap-manbar button{border:0;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer;white-space:nowrap}#iap-manbar .b2{background:#fff;color:#0a0d2c}#iap-manbar .b1{background:#ffff64;color:#0a0d2c}#iap .iap-manb{margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#iap .iap-manb .b2{background:#fff;border:2px solid #3355ff;color:#3355ff;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer}#iap .iap-mapic{font-size:40px;display:grid;place-items:center;height:90px}
+body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;outline:3px solid transparent;outline-offset:4px}body.iap-adj #out section[data-id]:hover{outline-color:rgba(51,85,255,.35)}body.iap-adj #out section.iap-sel{outline-color:#3355ff}#sip-tab{display:none!important}#iap-rt{position:fixed;top:72px;right:16px;z-index:60;border:0;border-radius:999px;background:#3355ff;color:#fff;font:700 13.5px system-ui,sans-serif;padding:9px 16px;box-shadow:0 6px 20px rgba(10,13,44,.25);cursor:pointer;display:none}#iap-rt.on{display:block}body.iap-rt-on #sip-tab{display:none!important}body.iap-man #drawer{display:flex!important;position:fixed!important;top:64px!important;right:0!important;bottom:0!important;height:auto!important;z-index:2147482999!important;box-shadow:-10px 0 30px #0003}body.iap-man #iap-side,body.iap-man #iap-rs{visibility:hidden}#iap-manbar{position:fixed;left:calc((100vw - 420px) / 2);transform:translateX(-50%);bottom:18px;z-index:2147483000;background:#0a0d2c;color:#fff;border-radius:16px;padding:10px 14px;display:flex;gap:12px;align-items:center;font:500 13.5px system-ui;box-shadow:0 10px 30px #0006;max-width:min(900px,92vw)}#iap-manbar span{opacity:.8}#iap-manbar button{border:0;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer;white-space:nowrap}#iap-manbar .b2{background:#fff;color:#0a0d2c}#iap-manbar .b1{background:#ffff64;color:#0a0d2c}#iap .iap-manb{margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#iap .iap-manb .b2{background:#fff;border:2px solid #3355ff;color:#3355ff;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer}#iap .iap-mapic{font-size:40px;display:grid;place-items:center;height:90px}
 @media (max-width:1050px){#iap .types{grid-template-columns:1fr}#iap .grid2{grid-template-columns:1fr}#iap .side{position:static}#iap .ch{grid-template-columns:34px 1fr}#iap .vis{grid-column:2;align-items:flex-start}#iap .st span{display:none}}`;
   function monter() {
     if ($('#iap')) return;
@@ -13865,9 +13895,33 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const D = D0(); if (!D || !(D.blocks || []).length) return; monter(); PA.actif = true; PA.genere = true; PA.type = D.type === 'obs' ? 'obs' : D.type === 'cmp' ? 'cmp' : 'story'; PA.sel = null; PA.prev = null; PA.rs = null;
     document.body.classList.remove('editing'); document.body.classList.add('iap'); aller(3); }
   function majRetouche() { let b = $('#iap-rt'); const ok = !PA.actif && SIA().isLive && SIA().isLive() && document.body.classList.contains('state-work') && !document.body.classList.contains('editing') && !document.querySelector('#typm.open') && ((D0().blocks || []).length > 0);
-    if (!b) { b = document.createElement('button'); b.id = 'iap-rt'; b.type = 'button'; b.textContent = '✦ Retoucher avec l\'IA'; b.addEventListener('click', retoucher); document.body.appendChild(b); }
+    if (!b) { b = document.createElement('button'); b.id = 'iap-rt'; b.type = 'button'; b.textContent = '✦ Retoucher avec l\'IA'; b.addEventListener('click', retoucherEd); document.body.appendChild(b); }
     b.classList.toggle('on', !!ok); document.body.classList.toggle('iap-rt-on', !!ok); }
   setInterval(() => { try { majRetouche(); } catch (e) { } }, 800);
+  /* Retouche par l'IA dans le mode Édition (8 décembre) : même agent, même contrôle, sans repasser par le parcours de création.
+     La barre « Demander à l'IA » est en tête du panneau Édition ; la proposition (Garder / Revenir) s'affiche dessous. */
+  function retoucherEd() { if (!SIA().isLive || !SIA().isLive()) { SIA().toast && SIA().toast('IA non reliée'); return; }
+    if (!document.body.classList.contains('editing')) { const be = document.getElementById('bedit'); if (be) be.click(); }
+    setTimeout(() => { boiteEd(); const q = $('#iap-edq'); if (q) q.focus(); }, 380); }
+  function edCss() { if ($('#iap-edcss')) return; const src = [...document.querySelectorAll('style')].map(x => x.textContent).find(t => t.includes('#iap .cd{')); if (!src) return;
+    const st = document.createElement('style'); st.id = 'iap-edcss';
+    st.textContent = (src.match(/#iap [^{}]*\{[^{}]*\}/g) || []).map(r => r.replace(/#iap /g, '#iap-ed ')).join('\n') + `
+#iap-ed{padding:12px 16px 4px;border-bottom:1px solid #e3e6f3;background:#eef0ff}#iap-ed .edq{display:flex;gap:8px;align-items:center}#iap-ed .edq span{color:#6d4aff;font-weight:800}
+#iap-ed .edq input{flex:1;min-width:0;border:1px solid #cfd3e6;border-radius:10px;padding:9px 11px;font:14px system-ui;background:#fff;color:#111}
+#iap-ed .edq button{border:0;border-radius:99px;background:#3355ff;color:#fff;font:700 13px system-ui;padding:9px 14px;cursor:pointer}#iap-ed .edq button:disabled{opacity:.5}
+#iap-ed #iap-edrs{margin-top:10px;max-height:42vh;overflow:auto}#iap-ed #iap-edrs:empty{display:none}#iap-ed small{display:block;color:#5b6080;margin:6px 0 4px;font-size:12px}`;
+    document.head.appendChild(st); }
+  function boiteEd() { const dr = document.getElementById('drawer'); if (!dr) return; let bx = $('#iap-ed'); const ok = SIA().isLive && SIA().isLive() && !PA.actif;
+    if (!bx) { edCss(); bx = document.createElement('div'); bx.id = 'iap-ed';
+      bx.innerHTML = `<div class="edq"><span>✦</span><input id="iap-edq" placeholder="Demander à l'IA… ex. « passe le chapitre 3 en barres »" aria-label="Demande à l'IA"><button type="button" data-edsend>Envoyer</button></div><small>L'agent de retouche modifie la page ; vous gardez ou annulez sa proposition.</small><div id="iap-edrs"></div>`;
+      const dh = dr.querySelector('.dh'); if (dh) dh.insertAdjacentElement('afterend', bx); else dr.prepend(bx);
+      bx.addEventListener('click', e => { if (e.target.closest('[data-edsend]')) { envoyerEd(); return; } const t = e.target.closest('[data-ex]'); if (t) { $('#iap-edq').value = t.dataset.ex; envoyerEd(); return; } clic(e); setTimeout(() => { majEd(); try { g('editor')(); } catch (x) { } }, 60); });
+      bx.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'iap-edq') { e.preventDefault(); envoyerEd(); } }); }
+    bx.style.display = ok ? '' : 'none'; }
+  async function envoyerEd() { const q = $('#iap-edq'), v = q && q.value.trim(); if (!v) return; const bt = $('#iap-ed [data-edsend]'); if (bt) bt.disabled = true;
+    try { await envoyer(v); q.value = ''; } finally { if (bt) bt.disabled = false; majEd(); try { g('editor')(); } catch (x) { } } }
+  function majEd() { const r = $('#iap-edrs'); if (!r) return; const h = PA.actif ? '' : (PA.prev ? PA.prev.html : (PA.rs || '')); if (r._h !== h) { r._h = h; r.innerHTML = h; } }
+  setInterval(() => { try { boiteEd(); majEd(); } catch (e) { } }, 300);
   function sortir(sansIA) { // fin du parcours : retour au Studio (page éditable), ou au parcours sans IA
     PA.actif = false; try { PL().clore && PL().clore(); if (sansIA) { ST().manuel = true; ST().hidden = true; } } catch (e) { } document.body.classList.remove('iap', 'iap-adj'); const o = $('#out'); if (o) o.style.cssText = ''; $$('#out section.iap-sel').forEach(x => x.classList.remove('iap-sel'));
     window.StudioIA.log && window.StudioIA.log({ etape: 'parcours IA', detail: sansIA ? 'continué sans l\'IA' : 'page générée' });
