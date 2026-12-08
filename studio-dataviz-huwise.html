@@ -11967,31 +11967,37 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
   const slugDe = t => 'studio-' + String(t || 'page').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
   function cible() { const w = document.querySelector('input[name=where]:checked'), P = (() => { try { return new Function('return P')() || {}; } catch (e) { return {}; } })(), t = ($('#w-target') || {}).value || '';
     return (w && w.value === 'other' ? t.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '') : P.dom) || ''; }
+  /* Publication en un clic : carte en tête du panneau (visible sans défiler). Le portail cible est réglé par le bouton lui-même :
+     le Studio régénère le code pour ce portail (attribut domain du jeu), puis l'extension crée, titre et publie la page. */
+  const PUBCSS = `#sia-pub{background:#ffff64;color:#0a0d2c;border-radius:18px;padding:14px 18px;margin:12px 0 16px}#sia-pub b.t{font-size:17px}#sia-pub .r{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:8px}#sia-pub input[type=text]{border:1px solid #0a0d2c33;border-radius:10px;padding:7px 10px;font:14px system-ui;min-width:220px;flex:1;color:#0a0d2c;background:#fff}#sia-pub .go{background:#0a0d2c;color:#ffff64;border:0;border-radius:999px;padding:9px 18px;font:700 14px system-ui;cursor:pointer}#sia-pub .go:disabled{opacity:.6;cursor:wait}#sia-pub .m{font-size:13px;opacity:.85}#sia-pub a{color:#0a0d2c;font-weight:700}#sia-pub.off{background:#ffffff1f;color:#fff}#sia-pub.off a{color:#ffff64}`;
   function etape4() {
-    const pan = $('#hwpanel .ui-sheet'); if (!pan) return; let box = $('#sia-pub'); if (!box) { box = document.createElement('div'); box.id = 'sia-pub'; box.className = 'st'; const info = $('#hwinfo'); pan.insertBefore(box, info); }
-    const dom = cible(), D = (() => { try { return new Function('return DOC')() || {}; } catch (e) { return {}; } })();
-    if (!extOK()) { box.innerHTML = `<span class="sn">4</span><div class="sb"><p class="stt">Publier directement (option)</p><p class="sh">Avec l'extension « Studio dataviz Huwise · pont » version 2, le Studio crée la page sur le portail à votre place, avec votre session du back-office.</p></div>`; return; }
-    if (!IA.bridge.portails.includes(dom)) { box.innerHTML = `<span class="sn">4</span><div class="sb"><p class="stt">Publier directement</p><p class="sh">L'extension ne publie que sur : ${esc(IA.bridge.portails.join(', '))}. Choisissez « Sur un autre portail Huwise » et saisissez l'une de ces adresses.</p></div>`; return; }
-    if (box.dataset.dom === dom && box.querySelector('#sp-go')) return; box.dataset.dom = dom;
-    box.innerHTML = `<span class="sn">4</span><div class="sb"><p class="stt">Publier directement sur ${esc(dom)}</p>
-      <p class="sh" id="sp-etat">Vérification de la session du portail…</p>
-      <label class="sh" style="display:block">Titre <input id="sp-titre" value="${esc(D.title || '')}" style="width:100%"></label>
-      <label class="sh" style="display:block">Adresse <input id="sp-slug" value="${esc(slugDe(D.title))}" style="width:100%"><small>Commence toujours par « studio- » : le Studio ne modifie jamais une autre page.</small></label>
-      <label class="sh"><input type="checkbox" id="sp-pub"> Publier tout de suite (sinon la page reste non publiée)</label>
-      <p><button class="b-yel" id="sp-go">Créer ou mettre à jour la page</button> <span id="sp-res" class="sh"></span></p></div>`;
-    portailMsg('studio-portail-etat', { domaine: dom }, 8000).then(r => { const e = $('#sp-etat'); if (e) e.innerHTML = r.ok ? `✓ Connecté au back-office de ${esc(dom)} (${r.pages} pages dans l'éditeur de code).` : `✗ ${esc(r.why || r.error)}`; });
+    const pan = $('#hwpanel .ui-sheet'); if (!pan) return; if (!$('#sia-pubcss')) { const st = document.createElement('style'); st.id = 'sia-pubcss'; st.textContent = PUBCSS; document.head.appendChild(st); }
+    let box = $('#sia-pub'); if (!box) { box = document.createElement('div'); box.id = 'sia-pub'; const h = pan.querySelector('.hint'); (h && h.parentNode === pan ? h : pan.firstElementChild).insertAdjacentElement('afterend', box); }
+    const D = (() => { try { return new Function('return DOC')() || {}; } catch (e) { return {}; } })();
+    if (!extOK()) { box.className = 'off'; box.innerHTML = `<b class="t">Publication en un clic</b> <span class="m">— avec l'extension « Studio dataviz Huwise · pont », le Studio crée et publie la page sur votre portail de test, sans copier-coller.</span>`; return; }
+    const dom = IA.bridge.portails[0]; box.className = '';
+    if (box.dataset.doc === String(D.title) && box.querySelector('#sp-go')) return; box.dataset.doc = String(D.title);
+    box.innerHTML = `<b class="t">Publier en un clic sur ${esc(dom)}</b> <span class="m" id="sp-etat">· vérification de votre session…</span>
+      <div class="r"><input type="text" id="sp-titre" value="${esc(D.title || '')}" aria-label="Titre de la page" placeholder="Titre de la page">
+      <input type="text" id="sp-slug" value="${esc(slugDe(D.title))}" aria-label="Adresse de la page" title="Commence toujours par « studio- » : le Studio ne modifie jamais une autre page.">
+      <label class="m"><input type="checkbox" id="sp-pub" checked> publier (sinon brouillon)</label>
+      <button type="button" class="go" id="sp-go">Publier</button></div><div class="m" id="sp-res" style="margin-top:6px"></div>`;
+    portailMsg('studio-portail-etat', { domaine: dom }, 8000).then(r => { const e = $('#sp-etat'); if (e) e.textContent = r.ok ? '· connecté au back-office' : '· ✗ ' + (r.why || r.error); });
     $('#sp-go').onclick = async () => {
       const b = $('#sp-go'), res = $('#sp-res'), slug = $('#sp-slug').value.trim(), pub = $('#sp-pub').checked;
       if (!/^studio-[a-z0-9-]{3,60}$/.test(slug)) { res.textContent = 'Adresse : « studio- » suivi de lettres minuscules, chiffres et tirets.'; return; }
-      if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = `Confirmer : ${pub ? 'créer et publier' : 'créer sans publier'} /pages/${slug}/ sur ${dom}`; return; }
-      delete b.dataset.ok; b.disabled = true; res.textContent = 'Envoi au portail…';
+      if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = `Confirmer : ${pub ? 'publier' : 'enregistrer'} /pages/${slug}/`; res.textContent = `Page restreinte sur ${dom}. Recliquez pour confirmer.`; return; }
+      delete b.dataset.ok; b.disabled = true; const t0 = Date.now();
+      /* le code doit être écrit pour le portail cible : on le règle et on régénère */
+      if (cible() !== dom) { res.textContent = `Préparation du code pour ${dom}…`; const o = document.querySelector('input[name=where][value=other]'), w = $('#w-target'); if (o) o.checked = true; if (w) w.value = dom; try { await window.hwRefresh(); } catch (e) { } }
+      res.textContent = 'Envoi au portail…';
       const ds = deplacerStyles(($('#hwhtml') || {}).value || '', ($('#hwcss') || {}).value || ''), html = ds.html, css = ds.css;
-      if (ds.dyn) { res.textContent = `Le code contient ${ds.dyn} feuille(s) de style calculée(s) que le portail refuserait dans le HTML : publication impossible pour cette page.`; b.disabled = false; return; }
-      if (!html) { res.textContent = "Le code Huwise n'est pas prêt : attendez la fin de la préparation."; b.disabled = false; return; }
-      const t0 = Date.now(), r = await portailMsg('studio-portail-publier', { domaine: dom, page: { slug, title: $('#sp-titre').value.trim() || slug, html, css, publier: pub } }, 70000);
+      const fin = t => { b.disabled = false; b.textContent = 'Publier'; res.innerHTML = t; };
+      if (ds.dyn) return fin(`✗ Le code contient ${ds.dyn} feuille(s) de style calculée(s) que le portail refuse dans le HTML.`);
+      if (!html) return fin("✗ Le code Huwise n'est pas prêt : réessayez dans quelques secondes.");
+      const r = await portailMsg('studio-portail-publier', { domaine: dom, page: { slug, title: $('#sp-titre').value.trim() || slug, html, css, publier: pub } }, 70000);
       log({ etape: 'publication portail', statut: r.ok ? 'ok' : 'erreur', ms: Date.now() - t0, detail: (r.etapes || []).join(' · ') + (r.error ? ' · ' + r.error : '') });
-      b.disabled = false; b.textContent = 'Créer ou mettre à jour la page';
-      res.innerHTML = r.ok ? `✓ ${r.publiee ? 'Page publiée' : 'Page enregistrée (non publiée)'} : <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>${r.why ? ' · ' + esc(r.why) : ''} <small>(${((Date.now() - t0) / 1000).toFixed(1)} s)</small>` : `✗ ${esc(r.error || 'échec')}`;
+      fin(r.ok ? `✓ ${r.publiee ? 'Publiée' : 'Enregistrée (non publiée)'} en ${((Date.now() - t0) / 1000).toFixed(1)} s : <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>${r.why ? ' · ' + esc(r.why) : ''}` : `✗ ${esc(r.error || 'échec')}`);
     };
   }
   /* Le portail refuse toute balise <style> dans l'onglet HTML (erreur de validation constatée le 8 décembre) : les feuilles statiques passent dans l'onglet CSS. */
