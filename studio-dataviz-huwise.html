@@ -11800,7 +11800,7 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
   const HOSTED = 'https://jonathanpriou.github.io/studio-test/studio-dataviz-huwise.html';
   const ACK_MS = 4000, MAX_MS = 60000;
   const IA = { mode: 'off', bridge: null, journal: [], recorded: {}, record: {}, listeners: [] };
-  const WAIT = {}, ACK = {};
+  const WAIT = {}, ACK = {}, WAITP = {};
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const now = () => new Date().toISOString();
@@ -11812,7 +11812,8 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
   window.addEventListener('message', ev => {
     const m = ev.data; if (!m || typeof m !== 'object' || typeof m.kind !== 'string' || !/^studio-/.test(m.kind)) return;
     const fromExt = ev.source === window, fromAdmin = ev.origin === ADMIN;
-    if (m.kind === 'studio-bridge-ready' && fromExt) setBridge({ via: 'extension', ready: !!m.ready, tenant: m.tenant, why: m.why });
+    if (m.kind === 'studio-bridge-ready' && fromExt) setBridge({ via: 'extension', ready: !!m.ready, tenant: m.tenant, why: m.why, portails: m.portails || [] });
+    if (m.kind === 'studio-portail-reponse' && fromExt && WAITP[m.id]) { WAITP[m.id](m); delete WAITP[m.id]; }
     if (m.kind === 'studio-pong' && fromAdmin) setBridge({ via: 'favori', ready: true, tenant: m.tenant });
     if (m.kind === 'studio-ack' && (fromExt || fromAdmin)) ACK[m.id] = 1;
     if (m.kind === 'studio-answer' && WAIT[m.id] && (fromExt || fromAdmin)) WAIT[m.id](m);
@@ -11956,14 +11957,51 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
     b.onclick = () => { panel(); m.classList.add('on'); };
     m.onclick = e => { if (e.target === m || e.target.dataset.close !== undefined) m.classList.remove('on'); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape') m.classList.remove('on'); });
-    pill(); detect();
+    pill(); detect(); brancherPanneau();
   }
+  /* ---------- Publication directe sur le portail (extension v2) ----------
+     L'extension crée ou met à jour une page « studio-… » de l'éditeur de code avec la session du back-office ouverte dans un onglet.
+     Page restreinte ; publiée seulement si l'utilisateur coche la case et confirme. */
+  function portailMsg(kind, extra, ms) { return new Promise(res => { const id = Math.random().toString(36).slice(2), to = setTimeout(() => { delete WAITP[id]; res({ error: "l'extension ne répond pas (version 2 installée ?)" }); }, ms); WAITP[id] = m => { clearTimeout(to); res(m); }; window.postMessage({ kind, id, ...extra }, location.origin); }); }
+  const extOK = () => IA.bridge && IA.bridge.via === 'extension' && Array.isArray(IA.bridge.portails);
+  const slugDe = t => 'studio-' + String(t || 'page').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
+  function cible() { const w = document.querySelector('input[name=where]:checked'), P = (() => { try { return new Function('return P')() || {}; } catch (e) { return {}; } })(), t = ($('#w-target') || {}).value || '';
+    return (w && w.value === 'other' ? t.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '') : P.dom) || ''; }
+  function etape4() {
+    const pan = $('#hwpanel .ui-sheet'); if (!pan) return; let box = $('#sia-pub'); if (!box) { box = document.createElement('div'); box.id = 'sia-pub'; box.className = 'st'; const info = $('#hwinfo'); pan.insertBefore(box, info); }
+    const dom = cible(), D = (() => { try { return new Function('return DOC')() || {}; } catch (e) { return {}; } })();
+    if (!extOK()) { box.innerHTML = `<span class="sn">4</span><div class="sb"><p class="stt">Publier directement (option)</p><p class="sh">Avec l'extension « Studio dataviz Huwise · pont » version 2, le Studio crée la page sur le portail à votre place, avec votre session du back-office.</p></div>`; return; }
+    if (!IA.bridge.portails.includes(dom)) { box.innerHTML = `<span class="sn">4</span><div class="sb"><p class="stt">Publier directement</p><p class="sh">L'extension ne publie que sur : ${esc(IA.bridge.portails.join(', '))}. Choisissez « Sur un autre portail Huwise » et saisissez l'une de ces adresses.</p></div>`; return; }
+    if (box.dataset.dom === dom && box.querySelector('#sp-go')) return; box.dataset.dom = dom;
+    box.innerHTML = `<span class="sn">4</span><div class="sb"><p class="stt">Publier directement sur ${esc(dom)}</p>
+      <p class="sh" id="sp-etat">Vérification de la session du portail…</p>
+      <label class="sh" style="display:block">Titre <input id="sp-titre" value="${esc(D.title || '')}" style="width:100%"></label>
+      <label class="sh" style="display:block">Adresse <input id="sp-slug" value="${esc(slugDe(D.title))}" style="width:100%"><small>Commence toujours par « studio- » : le Studio ne modifie jamais une autre page.</small></label>
+      <label class="sh"><input type="checkbox" id="sp-pub"> Publier tout de suite (sinon la page reste non publiée)</label>
+      <p><button class="b-yel" id="sp-go">Créer ou mettre à jour la page</button> <span id="sp-res" class="sh"></span></p></div>`;
+    portailMsg('studio-portail-etat', { domaine: dom }, 8000).then(r => { const e = $('#sp-etat'); if (e) e.innerHTML = r.ok ? `✓ Connecté au back-office de ${esc(dom)} (${r.pages} pages dans l'éditeur de code).` : `✗ ${esc(r.why || r.error)}`; });
+    $('#sp-go').onclick = async () => {
+      const b = $('#sp-go'), res = $('#sp-res'), slug = $('#sp-slug').value.trim(), pub = $('#sp-pub').checked;
+      if (!/^studio-[a-z0-9-]{3,60}$/.test(slug)) { res.textContent = 'Adresse : « studio- » suivi de lettres minuscules, chiffres et tirets.'; return; }
+      if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = `Confirmer : ${pub ? 'créer et publier' : 'créer sans publier'} /pages/${slug}/ sur ${dom}`; return; }
+      delete b.dataset.ok; b.disabled = true; res.textContent = 'Envoi au portail…';
+      const html = ($('#hwhtml') || {}).value || '', css = ($('#hwcss') || {}).value || '';
+      if (!html) { res.textContent = "Le code Huwise n'est pas prêt : attendez la fin de la préparation."; b.disabled = false; return; }
+      const t0 = Date.now(), r = await portailMsg('studio-portail-publier', { domaine: dom, page: { slug, title: $('#sp-titre').value.trim() || slug, html, css, publier: pub } }, 70000);
+      log({ etape: 'publication portail', statut: r.ok ? 'ok' : 'erreur', ms: Date.now() - t0, detail: (r.etapes || []).join(' · ') + (r.error ? ' · ' + r.error : '') });
+      b.disabled = false; b.textContent = 'Créer ou mettre à jour la page';
+      res.innerHTML = r.ok ? `✓ ${r.publiee ? 'Page publiée' : 'Page enregistrée (non publiée)'} : <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>${r.why ? ' · ' + esc(r.why) : ''} <small>(${((Date.now() - t0) / 1000).toFixed(1)} s)</small>` : `✗ ${esc(r.error || 'échec')}`;
+    };
+  }
+  function brancherPanneau() { const p = $('#hwpanel'); if (!p || p._sia) return; p._sia = 1; new MutationObserver(() => { if (p.classList.contains('open')) { detect(); setTimeout(etape4, 600); } }).observe(p, { attributes: true, attributeFilter: ['class'] }); document.addEventListener('change', e => { if (e.target && (e.target.name === 'where' || e.target.id === 'w-target')) setTimeout(etape4, 300); }); }
+
   // Démarrage différé : rien ne s'exécute avant que le Studio ait fini de se charger
   if (document.readyState === 'complete') mount(); else window.addEventListener('load', mount);
 
   window.StudioIA = {
     get mode() { return IA.mode; }, get bridge() { return IA.bridge; }, get journal() { return IA.journal.slice(); },
     ask, log, toast, onChange: f => IA.listeners.push(f), isLive: () => IA.mode === 'live' && !!(IA.bridge && IA.bridge.ready) || IA.mode === 'rec',
+    portail: { etat: dom => portailMsg('studio-portail-etat', { domaine: dom }, 8000), publier: (dom, page) => portailMsg('studio-portail-publier', { domaine: dom, page }, 70000), etape4 },
     _test: { rawAsk, setBridge, IA }
   };
 })();
