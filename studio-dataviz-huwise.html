@@ -11985,7 +11985,8 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
       if (!/^studio-[a-z0-9-]{3,60}$/.test(slug)) { res.textContent = 'Adresse : « studio- » suivi de lettres minuscules, chiffres et tirets.'; return; }
       if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = `Confirmer : ${pub ? 'créer et publier' : 'créer sans publier'} /pages/${slug}/ sur ${dom}`; return; }
       delete b.dataset.ok; b.disabled = true; res.textContent = 'Envoi au portail…';
-      const html = ($('#hwhtml') || {}).value || '', css = ($('#hwcss') || {}).value || '';
+      const ds = deplacerStyles(($('#hwhtml') || {}).value || '', ($('#hwcss') || {}).value || ''), html = ds.html, css = ds.css;
+      if (ds.dyn) { res.textContent = `Le code contient ${ds.dyn} feuille(s) de style calculée(s) que le portail refuserait dans le HTML : publication impossible pour cette page.`; b.disabled = false; return; }
       if (!html) { res.textContent = "Le code Huwise n'est pas prêt : attendez la fin de la préparation."; b.disabled = false; return; }
       const t0 = Date.now(), r = await portailMsg('studio-portail-publier', { domaine: dom, page: { slug, title: $('#sp-titre').value.trim() || slug, html, css, publier: pub } }, 70000);
       log({ etape: 'publication portail', statut: r.ok ? 'ok' : 'erreur', ms: Date.now() - t0, detail: (r.etapes || []).join(' · ') + (r.error ? ' · ' + r.error : '') });
@@ -11993,7 +11994,11 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
       res.innerHTML = r.ok ? `✓ ${r.publiee ? 'Page publiée' : 'Page enregistrée (non publiée)'} : <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>${r.why ? ' · ' + esc(r.why) : ''} <small>(${((Date.now() - t0) / 1000).toFixed(1)} s)</small>` : `✗ ${esc(r.error || 'échec')}`;
     };
   }
-  function brancherPanneau() { const p = $('#hwpanel'); if (!p || p._sia) return; p._sia = 1; new MutationObserver(() => { if (p.classList.contains('open')) { detect(); setTimeout(etape4, 600); } }).observe(p, { attributes: true, attributeFilter: ['class'] }); document.addEventListener('change', e => { if (e.target && (e.target.name === 'where' || e.target.id === 'w-target')) setTimeout(etape4, 300); }); }
+  /* Le portail refuse toute balise <style> dans l'onglet HTML (erreur de validation constatée le 8 décembre) : les feuilles statiques passent dans l'onglet CSS. */
+  function deplacerStyles(html, css) { let dyn = 0; const extra = []; html = String(html || '').replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (t, c) => { if (/\{\{/.test(c)) { dyn++; return t; } extra.push(c.trim()); return ''; }); return { html, css: extra.length ? String(css || '') + '\n\n/* Styles déplacés depuis le HTML (le portail refuse <style> dans le HTML) */\n' + extra.join('\n') : String(css || ''), n: extra.length, dyn }; }
+  function stylesHorsHtml() { const h = $('#hwhtml'), c = $('#hwcss'); if (!h || !c || !/<style/i.test(h.value)) return; const r = deplacerStyles(h.value, c.value); h.value = r.html; c.value = r.css; }
+  function brancherPanneau() { try { const HR = window.hwRefresh; if (typeof HR === 'function' && !HR._sia) { window.hwRefresh = async function () { const r = await HR.apply(this, arguments); try { stylesHorsHtml(); } catch (e) { } return r; }; window.hwRefresh._sia = 1; } } catch (e) { } const p = $('#hwpanel'); if (!p || p._sia) return; p._sia = 1; new MutationObserver(() => { if (p.classList.contains('open')) { detect(); setTimeout(etape4, 600); } }).observe(p, { attributes: true, attributeFilter: ['class'] }); document.addEventListener('change', e => { if (e.target && (e.target.name === 'where' || e.target.id === 'w-target')) setTimeout(etape4, 300); });
+    document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('#hwpanel [data-copy], #hwpanel [data-dl], #hwtest')) { try { stylesHorsHtml(); } catch (x) { } } }, true); }
 
   // Démarrage différé : rien ne s'exécute avant que le Studio ait fini de se charger
   if (document.readyState === 'complete') mount(); else window.addEventListener('load', mount);
