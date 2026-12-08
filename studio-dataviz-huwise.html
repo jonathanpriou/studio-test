@@ -13684,9 +13684,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     let r = await SIA().ask('studio-retouche', charge(consigne), checkRetouche);
     // l'agent peut d'abord demander au Studio de vérifier des valeurs dans le jeu (portail saisi) ; une seule fois
     if (r && r.obj && r.obj.details && !Array.isArray(r.obj.details)) r.obj.details = [String(r.obj.details)];
-    if (r && r.obj && !(r.obj.operations || []).length && !r.obj.refus && !(r.obj.details || []).length && !(r.obj.verifier || []).length) { const pr = proches(consigne); if (pr.length) r.obj.details = pr; } // ni opération, ni refus, ni demande : le Studio lui donne les réglages des blocs concernés
+    if (r && r.obj && !r.obj.precision && !(r.obj.operations || []).length && !r.obj.refus && !(r.obj.details || []).length && !(r.obj.verifier || []).length) { const pr = proches(consigne); if (pr.length) r.obj.details = pr; } // ni opération, ni refus, ni demande : le Studio lui donne les réglages des blocs concernés
     if (r && r.obj && (r.obj.operations || []).some(o => o.op === 'regler')) { const ids = [...new Set(r.obj.operations.filter(o => o.op === 'regler').map(o => String(o.bloc || 'page')))]; r.obj.details = [...new Set([...(r.obj.details || []), ...ids])].slice(0, 4); r.obj.operations = []; } // un réglage sans avoir lu les réglages : clé devinée ; le Studio les envoie et redemande
-    let relu = false; if (r && r.obj && !(r.obj.operations || []).length && r.obj.refus && !(r.obj.verifier || []).length && !(r.obj.details || []).length) { const pr = proches(consigne); if (pr.length) { r.obj.details = pr; relu = true; } } // refus sans avoir lu les réglages : on les lui donne
+    let relu = false; if (r && r.obj && !r.obj.precision && !(r.obj.operations || []).length && r.obj.refus && !(r.obj.verifier || []).length && !(r.obj.details || []).length) { const pr = proches(consigne); if (pr.length) { r.obj.details = pr; relu = true; } } // refus sans avoir lu les réglages : on les lui donne
     const veut = o => o && !(o.operations || []).length && ((Array.isArray(o.verifier) && o.verifier.length) || (Array.isArray(o.details) && o.details.length));
     if (r && r.obj && veut(r.obj)) {
       PA.rs = `<div class="cd"><div class="pg"><i></i>${(r.obj.verifier || []).length ? 'Le Studio vérifie dans le jeu : ' + esc(r.obj.verifier.slice(0, 5).map(x => (x.texte || '') + ' (' + (x.champ || '?') + ')').join(', ')) : 'Le Studio lit les réglages des blocs concernés'}…</div></div>`; cotes();
@@ -13699,6 +13699,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     }
     if (!r || r.error) { PA.rs = `<div class="cd"><div class="cdh"><h4>La demande n'a pas abouti</h4><button class="x" data-rsx>×</button></div><p class="mute">« ${esc(consigne)} »</p><p class="warn">${esc(r ? r.error : 'IA indisponible')}</p>${btnMan(consigne)}</div>`; cotes(); return; }
     PA.altLoc = []; const o = r.obj;
+    if (!o.operations.length && o.precision && (o.alternatives || []).length >= 2) { /* demande ambiguë : l'agent pose une question, chaque réponse est une demande complète cliquable */ PA.precision = String(o.precision);
+      PA.rs = `<div class="cd"><div class="cdh"><h4>Une précision avant de modifier</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.precision)}</p><div class="chips">${o.alternatives.slice(0, 3).map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`; cotes(); return; }
     if (!o.operations.length) { const alt = (o.alternatives || []).slice(0, 4); PA.rs = `<div class="cd"><div class="cdh"><h4>Le Studio ne peut pas faire cela</h4><button class="x" data-rsx>×</button></div><p>« ${esc(consigne)} »</p><p class="mute">→ ${esc(o.refus || o.resume || 'aucune modification proposée')}</p>${alt.length ? `<p class="mute" style="margin-top:6px">Vous pouvez demander :</p><div class="chips">${alt.map(a => `<button class="chip" data-ex="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}${btnMan(consigne)}</div>`; cotes(); return; }
     const posAv = positions(true), cibles = o.operations.map(op => ({ op, b: op.bloc && op.bloc !== 'page' ? blocDe(op.bloc) : null, t: op.position && /c\d+/.test(String(op.position)) ? blocDe(String(op.position).match(/c\d+/)[0]) : null }));
     const snap = photoPage(), lignes = await appliquerOps(o.operations); rendre();
@@ -13870,8 +13872,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       const L = bancListe(ctx); BANC.res.total = L.length;
       for (const d of L) { BANC.res.cours = d.c; bancDessiner();
         const ask0 = SIA().ask; let appels = 0, msAg = 0; SIA().ask = async function (a, p, ck) { const t = Date.now(); appels++; const r = await ask0.apply(this, arguments); msAg += Date.now() - t; return r; };
-        const avant = photoPage(), t0 = Date.now(); let ok = false, msg = '';
-        try { await envoyer(d.c); ok = d.f(); } catch (e) { msg = e.message; } finally { SIA().ask = ask0; }
+        const avant = photoPage(), t0 = Date.now(); let ok = false, msg = ''; PA.precision = null;
+        try { await envoyer(d.c); ok = d.f(); if (PA.precision && d.cle === 'haut' && planObs()) ok = true; /* observatoire : « en haut » est ambigu, une question est la bonne réponse */ } catch (e) { msg = e.message; } finally { SIA().ask = ask0; }
         const rs = document.createElement('div'); rs.innerHTML = PA.prev ? PA.prev.html : (PA.rs || ''); msg = msg || rs.textContent.replace(/\s+/g, ' ').replace(/Garder|Revenir.*$/, '').slice(0, 220);
         BANC.res.lignes.push({ demande: d.c, cle: d.cle, ok, ms: Date.now() - t0, appels, msAgent: msAg, message: msg });
         const u = document.querySelector('#iap [data-undo]'); if (u) { u.click(); for (let i = 0; i < 90 && (PA.prev || /class="pg"/.test(PA.rs || '')); i++) await attendre2(500); } else { PA.rs = null; PA.prev = null; restaurerPage(avant); rendre(); } if (PA.prev) { PA.prev = null; restaurerPage(avant); rendre(); } // jamais de proposition restée ouverte : elle bloquerait les demandes suivantes
