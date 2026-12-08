@@ -425,7 +425,7 @@ body.view #tool,body.view #drawer{display:none!important}
       <button class="b-ink" id="go" type="submit">Générer →</button>
       <label class="it-in">Votre intention <em>facultatif</em><textarea id="intent" rows="2" placeholder="Ex. « Je veux faire un focus sur la place des filles dans les filières numériques »"></textarea></label>
     </form>
-    <p class="cathint" id="cathint">Coller l'adresse du portail ou directement le lien d'un jeu ; la liste des jeux se remplit toute seule.</p>
+    <p class="cathint" id="cathint" style="text-align:center">Coller l'adresse du portail ou directement le lien d'un jeu ; la liste des jeux se remplit toute seule.</p>
     <div class="ui-ex"><span style="opacity:.85">Exemples hors ligne :</span><span id="exbtns"></span></div>
     <div class="ui-msg" id="msg"></div>
   </div>
@@ -12932,12 +12932,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
   function accueil() {
     const go = $('#go'), SIA = window.StudioIA, on = !!(SIA && SIA.isLive && SIA.isLive()); if (!go) return;
     const lab = on ? 'Générer avec l\'IA →' : 'Générer →'; if (go.textContent !== lab) go.textContent = lab;
-    let n = $('#ia-hint'); const f = $('#form');
-    if (!n && f) { n = document.createElement('p'); n.id = 'ia-hint'; n.className = 'cathint'; n.style.marginTop = '6px'; f.insertAdjacentElement('afterend', n);
-      n.addEventListener('click', e => { if (e.target.closest('[data-ia]')) { e.preventDefault(); const p = $('#sia-pill'); if (p) p.click(); } }); }
-    if (!n) return; const txt = on ? `IA reliée${SIA.mode === 'rec' ? ' (réponses enregistrées)' : ''} : vous choisissez la page et son modèle, l'IA propose le plan, vous le validez puis l'ajustez. <a href="#" data-ia>Réglages de l\'IA</a>`
-      : 'Sans IA : vous composez la page étape par étape. <a href="#" data-ia>Relier l\'IA</a>';
-    if (n.dataset.t !== txt) { n.dataset.t = txt; n.innerHTML = txt; }
+    const n = $('#ia-hint'); if (n) n.remove(); // 9 décembre : plus de texte sous le formulaire, les réglages restent dans la pastille IA
   }
   function demarrer() { setInterval(tick, 900); }
   if (document.readyState === 'complete') demarrer(); else window.addEventListener('load', demarrer);
