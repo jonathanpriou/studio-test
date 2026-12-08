@@ -4920,7 +4920,7 @@ ${S} .k-facts .blk-body { background: none; border: 0; box-shadow: none; padding
 ${S} .k-facts .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; } ${S} .k-facts .fact { background: none !important; border: 0 !important; border-top: 3px solid var(--c-third) !important; border-radius: 0 !important; padding: 14px 0 0 !important; color: var(--c-bg) !important; }
 ${S} .k-facts .fact h3 { font: 600 21px/1.3 var(--f-display) !important; color: var(--c-bg) !important; display: block !important; } ${S} .k-facts .fact .n { display: block !important; width: auto !important; height: auto !important; background: none !important; box-shadow: none !important; color: var(--c-third) !important; font: 800 13px var(--f-text) !important; margin-bottom: 6px; }
 ${S} .k-facts .fact p { color: color-mix(in srgb, var(--c-bg) 78%, transparent) !important; font-size: 14px; } ${S} .k-facts .fact p b { color: var(--c-bg) !important; } ${S} .k-facts .blk-note { color: color-mix(in srgb, var(--c-bg) 55%, transparent); margin-top: 18px; }
-${S} .blk.k-filters { position: sticky; top: 4px; z-index: 30; padding: 14px 0 !important; background: var(--c-bg) !important; } ${S} .k-filters .blk-in { display: block !important; } ${S} .k-filters .blk-head { position: static; }
+${S} .blk.k-filters { padding: 14px 0 !important; background: var(--c-bg) !important; } ${S} .blk.k-filters.sticky { position: sticky; top: 4px; z-index: 30; } ${S} .k-filters .blk-in { display: block !important; } ${S} .k-filters .blk-head { position: static; }
 ${S} footer.sources { background: var(--c-bg); border-top: 1px solid var(--c-line); }
 @media (max-width: 860px) { ${S} .blk-in { grid-template-columns: 1fr !important; } ${S} .blk-head { position: static; grid-row: auto; } ${S} .ann { grid-column: 1; } }`;
 
@@ -8780,7 +8780,10 @@ const fbChapW = b => { if (!b || b.kind !== 'mx' || !b.mx || typeof fltOf !== 'f
   return fltWhere({ ...fb, filters: (fb.filters || []).filter(Fi => Fi.field !== ax) }, b) || null; };
 { const ML = mxLive; mxLive = function (b) { const W = fbChapW(b); if (!W) return ML(b);
     if (b.mx.c === 'gpt') { const sn = b.mx.snap || {}; return ML({ ...b, mx: { ...b.mx, snap: { ...sn, where: [sn.where, W].filter(Boolean).map(x => '(' + x + ')').join(' and ') } } }); }
-    let fd = FBX.get(W); if (!fd) { fd = { mx: DOC.mx }; FBX.set(W, fd); const D0 = DOC; MXE.set(fd, mxEng(fd).then(m => { m.state.foc = [...(m.state.foc || []), { f: '__barre', vals: [], w: W }]; m.state.cache = {}; return mxEng(D0).then(m0 => { MXE_SYNC = m0; return m; }, () => m); })); } // le moteur principal reste celui de la page (code Huwise, réglages)
+    let fd = FBX.get(W); if (!fd) { fd = { mx: DOC.mx }; FBX.set(W, fd); const D0 = DOC, fb = fltOf(b), ax = String(b.mx.c || '').replace(/^y:/, '');
+      MXE.set(fd, mxEng(fd).then(m => { const S = m.state, F = (fb.filters || []).filter(Fi => Fi.field !== ax), pf = S.per && F.find(Fi => Fi.field === S.per.f && ((fb.sel || {})[Fi.field] || []).length);
+        if (pf) { const v = fb.sel[pf.field].map(x => S.per.num ? +x : x); S.per = { ...S.per, v: v.length === 1 ? v[0] : v }; } // la barre choisit l'année : elle remplace la période du chapitre au lieu de s'y ajouter (sinon : résultat vide)
+        const W2 = fltWhere({ ...fb, filters: F.filter(Fi => !pf || Fi !== pf) }, b); S.foc = [...(S.foc || []), ...(W2 ? [{ f: '__barre', vals: [], w: W2 }] : [])]; S.cache = {}; return mxEng(D0).then(m0 => { MXE_SYNC = m0; return m; }, () => m); })); } // le moteur principal reste celui de la page (code Huwise, réglages)
     const keep = DOC; DOC = fd; try { return ML(b); } finally { DOC = keep; } }; }
 { const RB = render; render = function () { try { (DOC && DOC.blocks || []).forEach(b => { if (b.kind !== 'mx') return; const W = fbChapW(b) || ''; if ((b._fbW || '') !== W) { b._fbW = W; b._mxk = null; b._mxv = null; } }); } catch (e) { } return RB.apply(this, arguments); }; }
 // territoire d'un tracé de carte : rang du tracé → code de la forme → valeur du jeu
@@ -12552,7 +12555,9 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
         if (col.key !== 'tot') { const vide = vals.filter(x => x.k == null || /^\s*(|-|–|nd|n\/a|na|null|inconnu|non renseign[ée]e?|\(vide\))\s*$/i.test(String(x.k))); if (vide.length) alertes.push(`valeurs vides ou de remplissage parmi les catégories (${vide.map(x => '« ' + (x.k == null || x.k === '' ? 'vide' : x.k) + ' »').join(', ')}) : à filtrer ou à expliquer`); }
         if (col.key !== 'tot' && vals.filter(x => /;/.test(String(x.k))).length >= Math.max(2, vals.length * 0.1)) alertes.push('des catégories sont des listes (« a;b ») : chaque combinaison est comptée à part, une même activité apparaît sous plusieurs libellés');
         if (col.key === 'tot' && S.per && /ensemble de la p[ée]riode|toutes les ann[ée]es|depuis \d{4}|au total sur|cumul/i.test(q)) alertes.push(`la question vise plusieurs années, mais le chiffre est calculé sur ${S.per.v === '__all' ? 'toutes les périodes' : 'la seule période ' + S.per.v}`);
-        if (PCT(r) && vals.some(x => x.v < -0.0001 || x.v > 100.0001)) { ecarte('part hors de 0 à 100 % : le calcul compte probablement deux fois les mêmes lignes'); continue; }
+        const pc = PCT(r) || (vals.length && /%/.test(String(fmt(r, vals[0].v))));
+        if (pc && col.key !== 'tot' && vals.length >= 2 && vals.every(x => x.v >= 99.9)) { ecarte(`chaque catégorie vaut 100 % : la part est calculée à l'intérieur de chaque « ${col.lab} », elle ne dit rien ; pour une répartition, compter les lignes par « ${col.lab} »`); continue; }
+        if (pc && vals.some(x => x.v < -0.0001 || x.v > 100.01)) { ecarte('part hors de 0 à 100 % : le calcul compte probablement deux fois les mêmes lignes'); continue; }
         if (r.agg === 'avg' && r.f) { const pf = (g('P').fields || []).find(x => x.name === r.f); if (pf && pf.mn === 0 && pf.mx === 1) alertes.push(`« ${T.lab(r.f)} » vaut 0 ou 1 : sa moyenne est la part des lignes renseignées qui valent 1 (${String(Math.round(vals[0] ? vals[0].v * 100 : 0))} % ici)`); }
         if (/^(avg|median)$/.test(r.agg) && /taux|part|pourcent|ratio|_pct|moyenne/i.test((r.f || '') + ' ' + (r.lab || ''))) alertes.push('moyenne simple de taux : chaque ligne pèse autant, quelle que soit sa taille (ce n\'est pas le taux de l\'ensemble)');
         for (const [f] of (I.verif || [])) { const pf = (g('P').fields || []).find(x => x.name === f), N = g('P').N; if (pf && N && pf.cnt != null && pf.cnt < 0.9 * N) alertes.push(`« ${T.lab(f)} » n'est renseigné que pour ${Math.round(pf.cnt / N * 100)} % des lignes : la part est calculée sur toutes les lignes, renseignées ou non`); }
@@ -12835,13 +12840,17 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     const KL = window.kpiLocal; if (typeof KL === 'function' && !KL._iap) { const f = function (it) { return it && it.w ? null : KL.apply(this, arguments); }; f._iap = 1; window.kpiLocal = f; }
     const GH = window.genHuwise; if (typeof GH === 'function' && !GH._iap) { const f = function (P1, DOC1) { const out = GH.apply(this, arguments); try { limiterExport(out, DOC1); } catch (e) { } try { if (DOC1 && DOC1.plan && DOC1.plan.zones && String(DOC1.plan.zones.map || '').startsWith('b:') && typeof out.html === 'string') out.html = out.html.replace(/<p class="opl-chip" ng-if="!ob\.z">[^<]*<\/p>/g, ''); } catch (e) { } return out; }; f._iap = 1; window.genHuwise = f; }
     const OL = window.oplLayout; if (typeof OL === 'function' && !OL._iap) { const f = function () { try { carteSocle(); } catch (e) { } const out = OL.apply(this, arguments); try { const pl = (window.DOC || g('DOC') || {}).plan; document.body.classList.toggle('iap-mapbloc', !!(pl && pl.zones && String(pl.zones.map || '').startsWith('b:'))); } catch (e) { } return out; }; f._iap = 1; window.oplLayout = f; } // un bloc placé dans la zone carte ne filtre pas : pas d'invitation à cliquer
-    const MV = window.mxViz; if (typeof MV === 'function' && !MV._iap) { const f = function (ch, b) { return MV.call(this, limiterCh(ch, b), b); }; f._iap = 1; window.mxViz = f; } }
+    const MV = window.mxViz; if (typeof MV === 'function' && !MV._iap) { const f = function (ch, b) { return MV.call(this, limiterCh(periodeCh(ch, b), b), b); }; f._iap = 1; window.mxViz = f; } }
   function carteSocle() { // modèles Carte-socle : la zone fixe est une carte ; un chapitre-filtre en barres y devenait une liste coupée par le titre
     const D = g('DOC'), pl = D && D.plan; if (!pl || !pl.zones || !/^C/.test(pl.model || '') || !pl.zones.map) return;
     const M = ['carte', 'map', 'mapb', 'zoom', 'maplab'], zm = pl.zones.map, c = pl.chapters && pl.chapters[zm];
     if (c && !M.includes(c.v) && !c._socle) { const t = M.find(x => (c.ty || []).includes(x)); if (t) { c._socle = c.v; c.v = t; } }
     const b = (D.blocks || []).find(x => x.kind === 'mx' && x.on !== false && (x.pk === zm || (x.mx && x.mx.r + '|' + x.mx.c) === zm)); if (!b || b._socle) return;
     const cur = g('mxVizT') ? g('mxVizT')(b) : b.mx.viz; if (M.includes(cur) || cur === 'pts') return; const o = vizPossibles(b), m = ['map', 'mapb', 'maplab', 'zoom'].find(x => o.includes(x)); if (m) { b._socle = cur; b.mx.viz = m; b.mx.vizBy = 'u'; } }
+  function periodeCh(ch, b) { // évolution : sans la ligne « (vide) » ni les périodes après celle de la page (année en cours, incomplète)
+    try { if (!ch || !Array.isArray(ch.vals) || !b || !b.mx || !/^y:/.test(String(b.mx.c || ''))) return ch; const m = g('MXE_SYNC'), per = m && m.state && m.state.per, pv = per && !Array.isArray(per.v) && per.v != null && per.v !== '__all' ? +per.v : NaN;
+      const V = ch.vals.filter(x => x[0] != null && !/^\(vide\)$|^\s*$/.test(String(x[0])) && !(isFinite(pv) && /^\d{4}$/.test(String(x[0])) && +x[0] > pv && (per.c === b.mx.c || per.f === String(b.mx.c).slice(2))));
+      return V.length === ch.vals.length || V.length < 2 ? ch : { ...ch, vals: V, n: V.length, _per: 1 }; } catch (e) { return ch; } }
   function limiterExport(out, DOC1) { // code Huwise : le nombre de valeurs affichées d'un chapitre limité (les listes du code exporté ont leur propre plafond)
     if (!out || typeof out.html !== 'string') return; let h = out.html;
     ((DOC1 && DOC1.blocks) || []).filter(b => b.on !== false && b.kind === 'mx' && b.mx && b.mx.lim && b.title).forEach(b => {
@@ -12973,7 +12982,7 @@ body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inheri
 #iap .ops{padding-left:18px;font-size:13.5px}#iap .acts{display:flex;gap:8px;margin-top:10px}#iap .acts .go{background:#ffff64;border:0;border-radius:99px;padding:8px 16px;font-weight:900}#iap .acts .b2{background:#fff;border:1.5px solid #dfe2ef;border-radius:99px;padding:7px 14px;font-weight:700}
 #iap .rb{display:block;width:100%;text-align:left;border:1.5px solid #dfe2ef;border-radius:12px;background:#fff;padding:8px 10px;margin-top:8px}#iap .rb b{display:block}#iap .rb small{color:#5b6080}
 body.iap-adj #out{position:fixed!important;z-index:2147482992;overflow:auto;border-radius:12px;box-shadow:0 6px 22px #0002;margin:0!important;transform:none!important}
-body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;outline:3px solid transparent;outline-offset:4px}body.iap-adj #out section[data-id]:hover{outline-color:rgba(51,85,255,.35)}body.iap-adj #out section.iap-sel{outline-color:#3355ff}body.iap-man #drawer{display:flex!important;position:fixed!important;top:64px!important;right:0!important;bottom:0!important;height:auto!important;z-index:2147482999!important;box-shadow:-10px 0 30px #0003}body.iap-man #iap-side,body.iap-man #iap-rs{visibility:hidden}#iap-manbar{position:fixed;left:calc((100vw - 420px) / 2);transform:translateX(-50%);bottom:18px;z-index:2147483000;background:#0a0d2c;color:#fff;border-radius:16px;padding:10px 14px;display:flex;gap:12px;align-items:center;font:500 13.5px system-ui;box-shadow:0 10px 30px #0006;max-width:min(900px,92vw)}#iap-manbar span{opacity:.8}#iap-manbar button{border:0;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer;white-space:nowrap}#iap-manbar .b2{background:#fff;color:#0a0d2c}#iap-manbar .b1{background:#ffff64;color:#0a0d2c}#iap .iap-manb{margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#iap .iap-manb .b2{background:#fff;border:2px solid #3355ff;color:#3355ff;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer}#iap .iap-mapic{font-size:40px;display:grid;place-items:center;height:90px}
+body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;outline:3px solid transparent;outline-offset:4px}body.iap-adj #out section[data-id]:hover{outline-color:rgba(51,85,255,.35)}body.iap-adj #out section.iap-sel{outline-color:#3355ff}#iap-rt{position:fixed;top:72px;right:16px;z-index:2147482990;border:0;border-radius:999px;background:#3355ff;color:#fff;font:700 13.5px system-ui,sans-serif;padding:9px 16px;box-shadow:0 6px 20px rgba(10,13,44,.25);cursor:pointer;display:none}#iap-rt.on{display:block}body.iap-rt-on #sip-tab{display:none!important}body.iap-man #drawer{display:flex!important;position:fixed!important;top:64px!important;right:0!important;bottom:0!important;height:auto!important;z-index:2147482999!important;box-shadow:-10px 0 30px #0003}body.iap-man #iap-side,body.iap-man #iap-rs{visibility:hidden}#iap-manbar{position:fixed;left:calc((100vw - 420px) / 2);transform:translateX(-50%);bottom:18px;z-index:2147483000;background:#0a0d2c;color:#fff;border-radius:16px;padding:10px 14px;display:flex;gap:12px;align-items:center;font:500 13.5px system-ui;box-shadow:0 10px 30px #0006;max-width:min(900px,92vw)}#iap-manbar span{opacity:.8}#iap-manbar button{border:0;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer;white-space:nowrap}#iap-manbar .b2{background:#fff;color:#0a0d2c}#iap-manbar .b1{background:#ffff64;color:#0a0d2c}#iap .iap-manb{margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#iap .iap-manb .b2{background:#fff;border:2px solid #3355ff;color:#3355ff;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer}#iap .iap-mapic{font-size:40px;display:grid;place-items:center;height:90px}
 @media (max-width:1050px){#iap .types{grid-template-columns:1fr}#iap .grid2{grid-template-columns:1fr}#iap .side{position:static}#iap .ch{grid-template-columns:34px 1fr}#iap .vis{grid-column:2;align-items:flex-start}#iap .st span{display:none}}`;
   function monter() {
     if ($('#iap')) return;
@@ -13106,6 +13115,10 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return `<div class="cmpab"><b>⚖️ Comparer</b> selon ${sel('f', F, S.cmp.f)} : A = ${sel('a', A, S.cmp.a)} B = ${sel('b', B, S.cmp.b)}${PA.genere ? '<small style="color:#5b6080">(page déjà composée : changer A ou B la recompose)</small>' : ''}${seul ? `<div class="err" style="flex-basis:100%">Une seule valeur de ce champ dans la période retenue : choisissez un autre champ à comparer.</div>` : ''}${cf ? `<div class="err" style="flex-basis:100%">${esc(cf)}</div>` : ''}</div>`;
   }
 
+  function socleAvis(C) { // Carte socle choisi : dire dès le plan si la page n'aura pas de carte par territoire (le Studio prendrait alors le modèle Atlas)
+    if (PA.type !== 'obs' || String(PA.obs || '')[0] !== 'C') return ''; const M = ['map', 'mapb', 'maplab', 'zoom', 'carte'];
+    const carte = (C || []).some(c => !c.off && (M.includes(c.viz) || (options(c) || []).some(o => M.includes(o))));
+    return carte ? '' : `<div class="cd" style="border:2px solid #f0b429;margin:10px 0"><h4>Modèle « Carte socle » : pas de carte par territoire dans ce plan</h4><p class="mute">Ce modèle est construit autour d'une carte des territoires qui filtre toute la page. Aucun chapitre retenu ne peut s'afficher en carte par territoire : à la composition, le Studio prendra le modèle « Atlas ». Retenez ou ajoutez un chapitre par territoire (commune, département…) pour garder la carte.</p></div>`; }
   function ecran2() {
     const S = ST(); if (etatPlan() !== 'pret') return ecranAttente(); lirePer();
     const P = S.prop, C = P.chap, s = Math.round((S.ms || 0) / 1000);
@@ -13114,7 +13127,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return `<div class="grid2"><div>
     <h2>Valider le plan</h2><p>L'IA a proposé les chapitres ; le Studio a calculé et contrôlé chacun d'eux sur l'API du portail. Cochez, réordonnez, choisissez le graphique.</p>
     <div class="ctx">${per ? `<span>📅 ${esc(per)}</span>` : ''}${(P.perimetre || []).length ? `<span>🎯 Périmètre : ${P.perimetre.map(x => esc(x.f) + ' = ' + x.vals.map(esc).join(', ')).join(' ; ')}</span>` : '<span>🎯 Périmètre : tout le jeu</span>'}<span>⏱ Plan prêt en ${s} s</span></div>
-    ${cmpAB()}${attention(P)}
+    ${cmpAB()}${attention(P)}${socleAvis(C)}
     <div class="lst">${C.map((c, i) => { const o = options(c), on = !c.off, cur = c.viz || (o[0] || null); return `<article class="ch ${on ? '' : 'off'}"><div class="hd"><button data-up="${i}" aria-label="Monter">▲</button><button class="cb" data-tg="${i}" aria-label="${on ? 'Retirer' : 'Retenir'} ce chapitre">${on ? '✓' : ''}</button><button data-dn="${i}" aria-label="Descendre">▼</button></div>
       <div><div class="no">CHAPITRE ${i + 1}</div><h3>${esc(c.q)}</h3><div class="how">${c.libre ? 'Requête libre · ' + esc(c.clair) : 'Calcul du Studio : ' + esc(c.clair)}</div>
       <div class="tags">${c.origine === 'studio' ? '<span class="tg st">Proposé par le Studio</span>' : '<span class="tg ia">✦ Proposé par l\'IA</span>'}<span class="tg st">✓ calculé et contrôlé</span>${(c.alertes || []).concat(c.vizNote ? [c.vizNote] : []).map(a => `<span class="tg w">⚠ ${esc(a)}</span>`).join('')}${c.libre && P.obs ? '<span class="tg w">⚠ non reprise dans l\'Observatoire</span>' : ''}</div>
@@ -13208,8 +13221,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       let h = `<div class="cd"><div class="cdh"><h4>${esc(b.title || (K[b.kind] || {}).label || 'Bloc')}</h4><button class="x" data-desel title="Désélectionner">×</button></div><p class="mute">${esc(b.kind === 'mx' ? 'Chapitre calculé' : (K[b.kind] || {}).label || '')} · les chiffres ne changent pas.</p>`;
       if (b.kind === 'mx') { const ch = chOf(b), o = vizPossibles(b), cur = g('mxVizT') ? g('mxVizT')(b) : b.mx.viz;
         if (o.length) h += `<style>${VZ.CSS || ''}</style><div class="vr">${o.map(t => { let x = ''; try { x = ['map', 'mapb', 'maplab', 'zoom', 'pts'].includes(t) ? '<div class="iap-mapic">🗺</div>' : VZ.html(t, ch, {}); } catch (e) { } return `<button class="vc ${t === cur ? 'on' : ''}" data-v="${t}"><div class="vt"><div class="vzw">${x}</div></div><span>${esc(libelleVz(t))}</span></button>`; }).join('')}</div>`;
-        const f = champ(String(b.mx.c || '')), kf = g('kindsFor'), alt = f && kf && (b.mx.r === 'n' || champ(b.mx.r)) ? catalogueBlocs().filter(c => kf(f).includes(c.k) && (estDsfr() ? dsfrK(c.k) : false) && (b.mx.r === 'n' || MSK().includes(c.k))) : [];
-        if (alt.length) { h += `<h4 style="margin-top:14px;font-size:14px">Graphiques du modèle ${estDsfr() ? 'DSFR' : ''}</h4><p class="mute">Même champ, même mesure.</p><div class="vr">${alt.slice(0, 8).map(c => { const nb = { ...g('mk')(c.k, f), id: 'pv' + c.k, ...(b.mx.r !== 'n' ? { ms: 'sum:' + b.mx.r + ':' } : {}) }; todo.push(nb); return `<button class="vc" data-rk="${c.k}">${apercu(nb)}<span>${esc(K[c.k].label)}</span></button>`; }).join('')}</div>`; }
+        const f = champCh(b), alt = autresKinds(b).map(k => catalogueBlocs().find(c => c.k === k)).filter(Boolean);
+        if (alt.length) { h += `<h4 style="margin-top:14px;font-size:14px">${estCarte(b) ? 'Autres cartes' : 'Graphiques du modèle ' + (estDsfr() ? 'DSFR' : '')}</h4><p class="mute">Même champ, même mesure.</p><div class="vr">${alt.slice(0, 8).map(c => { const nb = { ...g('mk')(c.k, f), id: 'pv' + c.k, ...(b.mx.r !== 'n' ? { ms: 'sum:' + b.mx.r + ':' } : {}) }; todo.push(nb); return `<button class="vc" data-rk="${c.k}">${apercu(nb)}<span>${esc(K[c.k].label)}</span></button>`; }).join('')}</div>`; }
         if (estCarte(b)) h += `<div class="chips"><button class="chip ${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? 'on' : ''}" data-crop>${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? '✓ Carte recadrée sur les zones avec des données' : 'Recadrer la carte sur les zones avec des données'}</button></div>`;
       } else {
         const o = vizPossibles(b).filter(k => k !== b.kind);
@@ -13323,9 +13336,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return { type: D0().type, modele: C0().dir, perimetre: (S.prop && S.prop.ctx) || '', titre_page: D0().title || '', chapeau: D0().lead || '', ...(planObs() ? { zones: zonesObs() } : {}),
       blocs: (() => { const POS = positions(); return blocsPage().map(b => { const K = KK()[b.kind] || {}, c = S.prop && S.prop.chap.find(x => x.k === b._iac), o = vizPossibles(b);
         return { id: idDe(b), ...(b.kind === 'mx' ? { numero_chapitre: blocsPage().filter(x => x.kind === 'mx').indexOf(b) + 1 } : {}), type: b.kind === 'mx' ? 'chapitre' : b.kind, libelle: b.kind === 'mx' ? 'Chapitre calculé' : K.label, titre: String(b.title || '').slice(0, 90),
-          graphique: b.kind === 'mx' ? (g('mxVizT') ? g('mxVizT')(b) : b.mx.viz) : b.kind, graphiques_possibles: o.slice(0, 14),
+          graphique: b.kind === 'mx' ? (g('mxVizT') ? g('mxVizT')(b) : b.mx.viz) : b.kind, graphiques_possibles: o.slice(0, 14), ...(b.kind === 'mx' && autresKinds(b).length ? { remplacable_par: autresKinds(b).slice(0, 6).map(k => k + ' : ' + ((KK()[k] || {}).label || k)) } : {}),
           champ: b.kind === 'mx' ? (b.mx.c === 'tot' ? null : String(b.mx.c).replace(/^y:/, '')) : b.field || null, champ2: b.field2 || null, mesure: mesureDe(b), ...(((chOf(b) || {}).vals || []).length > 1 || b.topn ? { valeurs_affichees: b.kind === 'mx' ? (b.mx.lim || ((chOf(b) || {}).vals || []).length) : (b.topn || null) } : {}),
-          ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true, recadree: !!(((b.mx && b.mx.snap) || {}).frame || {}).vb0 } : {}), ...(planObs() ? { zone: zoneDe(b) } : {}), ...(POS[idDe(b)] ? { position: POS[idDe(b)] } : {}) }; }); })() };
+          ...(b.bf ? { filtre: { [b.bf.field]: [b.bf.v] } } : {}), ...(c && (rep.chapitres || []).some(x => x.question === c.q) ? { recalculable: true } : {}), ...(estCarte(b) ? { carte_de_lieux: true, rendu: 'bulles : lieux proches regroupés, pas chaque point', recadree: !!(((b.mx && b.mx.snap) || {}).frame || {}).vb0 } : {}), ...(planObs() ? { zone: zoneDe(b) } : {}), ...(POS[idDe(b)] ? { position: POS[idDe(b)] } : {}) }; }); })() };
   }
   const Pbase = () => { const p = P0(); return p.where ? (p.P0 || p) : p; }; // profil du jeu entier (P est recalculé sur le périmètre de la page)
   const champBase = n => (Pbase().fields || []).find(f => f.name === n);
@@ -13393,7 +13406,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return out.filter((x, i, a) => a.findIndex(y => y.cle === x.cle) === i); }
   const ev = (el, t) => el.dispatchEvent(new Event(t, { bubbles: true }));
   function appliquerCtl(roots, cle, v) { roots = [].concat(roots).filter(Boolean); if (!roots.length) return 'panneau absent'; const q = sel => { for (const r of roots) { const x = r.querySelector(sel); if (x) return x; } return null; }, E = x => window.CSS.escape(String(x));
-    if (cle === 'largeur') { const x = q(`[data-w="${E(v)}"]`); if (!x) return 'largeur impossible'; x.click(); return null; }
+    if (cle === 'largeur') { const W = { '1/4': 3, '1/3': 4, '1/2': 6, '2/3': 8, '1/1': 12, quart: 3, tiers: 4, moitie: 6, moitié: 6, 'pleine largeur': 12 }, k = W[String(v).trim().toLowerCase()] || String(v).trim(); const x = q(`[data-w="${E(k)}"]`); if (!x) return 'largeur impossible'; x.click(); return null; }
     if (cle === 'graphique') { const x = q(`.kgrid [data-k="${E(v)}"]`) || q(`button[data-mxv="${E(v)}"]`); if (!x || x.disabled) return 'graphique impossible pour ce bloc'; x.click(); return null; }
     if (/^liste:/.test(cle)) { const n = +cle.slice(6), K = roots.flatMap(r => [...r.querySelectorAll('.klist')]), kl = K[n]; if (!kl) return 'liste introuvable';
       const m = /^(retirer|monter|descendre|ajouter)\s*:\s*(.+)$/i.exec(String(v).trim()); if (!m) return 'valeur attendue : retirer:<élément>, monter:<élément> ou ajouter:<choix>';
@@ -13513,7 +13526,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const blocs = catalogueBlocs().map(c => `${c.k} : ${(KK()[c.k] || {}).label}${['kpis', 'filters', 'facts', 'pull'].includes(c.k) ? '' : MSK().includes(c.k) ? ' [somme ou moyenne possible]' : ' [compte les lignes]'}${c.f ? ` (ex. sur « ${c.f.name} »${c.f2 ? ' × « ' + c.f2.name + ' »' : ''})` : ''}`);
     const textes = TXT().map(k => { const D = ((g('TXD') || {})[k]) || ((g('DSXD') || {})[k]) || {}; return `${k} : ${D.label || (KK()[k] || {}).label}${D.L ? ' [' + D.L.join(' | ') + ']' : ''}`; });
     const mods = modeles(D0().type === 'cmp' ? 'cmp' : D0().type === 'obs' ? 'obs' : 'story').map(m => `${m.k} : ${m.t}`);
-    const pp = perimPage(), pf = periodeChamp(), o = { perimetre_page: { filtres: pp, ...(pf ? { champ_periode: pf.name, periode: (pp[pf.name] || ['toutes']).join(', ') } : {}) }, champs, blocs_disponibles: blocs, composants_texte: textes, modeles: D0().type === 'obs' ? [] : mods, dsfr: estDsfr() };
+    const pp = perimPage(), pf = periodeChamp(), o = { perimetre_page: { filtres: pp, ...(pf ? { champ_periode: pf.name, periode: (pp[pf.name] || ['toutes']).join(', ') } : {}) }, champs, blocs_disponibles: blocs, composants_texte: textes, modeles: (modelesPage()[0] || { choix: [] }).choix.map(c => c.v + ' : ' + String(c.t).split(' — ')[0]), dsfr: estDsfr() };
     const taille = () => JSON.stringify(o).length;
     while (taille() > 6200 && o.champs.some(c => c.valeurs && c.valeurs.length > 4)) o.champs.forEach(c => { if (c.valeurs && c.valeurs.length > 4) c.valeurs = c.valeurs.slice(0, c.valeurs.length - 2); });
     while (taille() > 6200 && o.blocs_disponibles.length > 20) o.blocs_disponibles.pop();
@@ -13595,7 +13608,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         if (op.op === 'deplacer' && b) { if (planObs()) { const ou = obsDeplacer(b, op.position); if (ou) { (PA.deplObs = PA.deplObs || []).push({ titre: b.title, pos: op.position }); out.push(`Déplacé ${ou} : ${nom}`); } else no(`${nom} : place « ${esc(op.position)} » impossible dans cet observatoire`); continue; }
           if (/^(zone|onglet):/.test(String(op.position))) { no('cette page n\'a pas de zones : seul l\'ordre des blocs change'); continue; }
           const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 1); insererA(b, op.position || 'fin'); out.push(`Déplacé : ${nom}`); continue; }
-        if (op.op === 'modele') { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story'), m = L.find(x => x.k === op.modele || x.t.toLowerCase() === String(op.modele || '').toLowerCase()); if (m && D0().type !== 'obs') { styler(m.k); out.push('Modèle de page : ' + esc(m.t)); } else no(`modèle « ${esc(op.modele)} » indisponible pour ce type de page`); continue; }
+        if (op.op === 'modele') { PA.noteReg = null; const e = reglerModele(op.modele); if (e) no(esc(e)); else { out.push('Modèle de page : ' + esc(PA.valReg || op.modele)); if (PA.noteReg) out.push(`<span class="mute">${esc(PA.noteReg)}</span>`); } continue; } // un seul chemin pour tous les types de page (observatoire compris)
         if (op.op === 'recadrer_carte' && b) { if (!estCarte(b)) { no(`${nom} n'est pas une carte de lieux`); continue; } const e = recadrer(b, op.actif !== false); if (e) no('recadrage : ' + esc(e)); else out.push(`${nom} : ${op.actif !== false ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'}`); continue; }
         if (op.op === 'perimetre') { CALC.perim = filtreAgent(op.filtres) || {}; continue; }
         if (op.op === 'regler') { PA.noteReg = null; PA.libReg = null; PA.valReg = null; const e = regler(b, op.bloc, String(op.reglage), op.valeur); const lib = op.bloc === 'page' ? 'Page' : nom;
@@ -13645,8 +13658,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (CALC.filtreVide && CALC.periode === '__all') { CALC.periode = null; no('la page reste calculée sur sa période : l\'élargir ne servait qu\'à la barre de filtres'); }
     return out;
   }
+  const champCh = b => estCarte(b) ? (P0().fields || []).find(x => x.type === 'geo' && !x.failed) || null : champ(String((b.mx && b.mx.c) || '')); // le champ d'un chapitre (la carte de lieux : le champ de coordonnées)
+  function autresKinds(b) { // blocs du Studio qui peuvent remplacer ce chapitre (même champ, même mesure) : composants DSFR, ou carte des points pour une carte de lieux
+    if (!b || b.kind !== 'mx') return []; const f = champCh(b), kf = g('kindsFor'); if (!f || !kf) return [];
+    return catalogueBlocs().filter(c => kf(f).includes(c.k) && (estCarte(b) || (estDsfr() && dsfrK(c.k))) && (b.mx.r === 'n' || MSK().includes(c.k))).map(c => c.k); }
   function remplacer(b, k) { // un chapitre de la matrice remplacé par un bloc du modèle (ex. composant DSFR) sur le même champ et la même mesure
-    const c = String(b.mx.c || ''), f = champ(c), kf = g('kindsFor'); if (!f || !kf || !kf(f).includes(k) || !catalogueBlocs().some(x => x.k === k)) return false;
+    const f = champCh(b), kf = g('kindsFor'); if (!f || !kf || !kf(f).includes(k) || !catalogueBlocs().some(x => x.k === k)) return false;
     if (b.mx.r !== 'n' && !(champ(b.mx.r) && MSK().includes(k))) return false; const nb = g('mk')(k, f); nb.title = b.title; if (b.mx.r !== 'n') nb.ms = 'sum:' + b.mx.r + ':';
     (PA.rempl = PA.rempl || {})[b._iac] = k; nb._iac = b._iac; nb._remplace = b.id; const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 0, nb); b.on = false; b._iacR = b._iac; delete b._iac; return true;
   }
@@ -13665,6 +13682,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const t0 = Date.now(); PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div><p class="mute">« ${esc(consigne)} »</p></div>`; cotes();
     let r = await SIA().ask('studio-retouche', charge(consigne), checkRetouche);
     // l'agent peut d'abord demander au Studio de vérifier des valeurs dans le jeu (portail saisi) ; une seule fois
+    if (r && r.obj && r.obj.details && !Array.isArray(r.obj.details)) r.obj.details = [String(r.obj.details)];
+    if (r && r.obj && !(r.obj.operations || []).length && !r.obj.refus && !(r.obj.details || []).length && !(r.obj.verifier || []).length) { const pr = proches(consigne); if (pr.length) r.obj.details = pr; } // ni opération, ni refus, ni demande : le Studio lui donne les réglages des blocs concernés
+    if (r && r.obj && (r.obj.operations || []).some(o => o.op === 'regler')) { const ids = [...new Set(r.obj.operations.filter(o => o.op === 'regler').map(o => String(o.bloc || 'page')))]; r.obj.details = [...new Set([...(r.obj.details || []), ...ids])].slice(0, 4); r.obj.operations = []; } // un réglage sans avoir lu les réglages : clé devinée ; le Studio les envoie et redemande
     let relu = false; if (r && r.obj && !(r.obj.operations || []).length && r.obj.refus && !(r.obj.verifier || []).length && !(r.obj.details || []).length) { const pr = proches(consigne); if (pr.length) { r.obj.details = pr; relu = true; } } // refus sans avoir lu les réglages : on les lui donne
     const veut = o => o && !(o.operations || []).length && ((Array.isArray(o.verifier) && o.verifier.length) || (Array.isArray(o.details) && o.details.length));
     if (r && r.obj && veut(r.obj)) {
@@ -13687,14 +13707,14 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (CALC.perim || CALC.modifs.length || CALC.ajouts.length || CALC.periode) {
       const P = CALC.perim, txtP = P && Object.keys(P).length ? Object.entries(P).map(([k, v]) => k + ' = ' + v.join(', ')).join(' ; ') : null;
       PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio recalcule ${CALC.ajouts.length && !P ? 'le nouveau chapitre' : 'la page'}${txtP ? ' sur ' + esc(txtP) : ''}…</div><p class="mute">« ${esc(consigne)} » · 15 à 40 s</p></div>`; cotes();
-      const X = extras(), T = { title: D0().title, lead: D0().lead };
+      const X = extras(), T = { title: D0().title, lead: D0().lead }, LIM = chapitres().filter(b => b.mx && b.mx.lim && b._iac).map(b => [b._iac, b.mx.lim]); // limites des chapitres : reprises après le recalcul
       try {
         avant = await recomposer(rep => { rep.chapitres = rep.chapitres || [];
           if (P) { if (Object.keys(P).length) { rep.perimetre = { ...(rep.perimetre || {}), ...P }; rep.perimetre_retouche = [...new Set([...(rep.perimetre_retouche || []), ...Object.keys(P)])]; } else { delete rep.perimetre; delete rep.perimetre_retouche; } }
           if (CALC.periode) rep.periode_page = CALC.periode;
           CALC.modifs.forEach(m => { const c = rep.chapitres.find(x => x.question === m.q); if (c && m.filtres) c.filtre = { ...(c.filtre || {}), ...m.filtres }; });
           CALC.ajouts.forEach(a => { const { _pos, ...c } = a; rep.chapitres.push(c); }); });
-        remettre(X); if (planObs()) (PA.deplObs || []).forEach(x => { const b = blocsPage().find(y => y.title === x.titre); if (b) try { obsDeplacer(b, x.pos); } catch (e) { } }); const D = D0(); if (T.title) D.title = T.title; if (T.lead) D.lead = T.lead;
+        remettre(X); LIM.forEach(([k, n]) => { const b = chapitres().find(x => x._iac === k); if (b && b.mx) { b.mx.lim = n; try { appliquerLim(b); } catch (e) { } } }); if (planObs()) (PA.deplObs || []).forEach(x => { const b = blocsPage().find(y => y.title === x.titre); if (b) try { obsDeplacer(b, x.pos); } catch (e) { } }); const D = D0(); if (T.title) D.title = T.title; if (T.lead) D.lead = T.lead;
         const pr = ST().prop, ref = (pr.ecartes || []).filter(x => (x.question === 'Périmètre de la page' && P && Object.values(P).flat().some(v => String(x.raison || '').includes(String(v)))) || CALC.ajouts.some(a => a.question === x.question) || CALC.modifs.some(m => m.q === x.question));
         CALC.ajouts.filter(a => !ref.some(x => x.question === a.question)).forEach(a => lignes.push('Chapitre ajouté : ' + esc(a.question)));
         if (CALC.periode) lignes.push(CALC.periode === '__all' ? 'Page calculée sur toutes les périodes du jeu <span class="warn">(les chapitres sans évolution additionnent les périodes ; vérifiez leurs titres)</span>' : 'Page calculée sur ' + esc(CALC.periode));
@@ -13788,6 +13808,14 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (d.expert !== undefined) { sortir(false); const D = D0(); try { if (D && D.mx) g('mxOpen')(D.type === 'cmp' ? 'cmp' : 'story', D.mx.prof); } catch (x) { } return; }
     if (d.fin !== undefined) { if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; } sortir(false); try { g('toast')('Page générée : elle est modifiable dans le Studio (bouton « Éditer »).'); } catch (x) { } return; }
   }
+  function retoucher() { // depuis la page générée : retour à l'étape Ajuster, l'agent de retouche sur la page telle qu'elle est
+    if (!SIA().isLive || !SIA().isLive()) { SIA().toast && SIA().toast('IA non reliée : ouvrez le Studio depuis agents-admin (favori)'); return; }
+    const D = D0(); if (!D || !(D.blocks || []).length) return; monter(); PA.actif = true; PA.genere = true; PA.type = D.type === 'obs' ? 'obs' : D.type === 'cmp' ? 'cmp' : 'story'; PA.sel = null; PA.prev = null; PA.rs = null;
+    document.body.classList.remove('editing'); document.body.classList.add('iap'); aller(3); }
+  function majRetouche() { let b = $('#iap-rt'); const ok = !PA.actif && SIA().isLive && SIA().isLive() && document.body.classList.contains('state-work') && !document.body.classList.contains('editing') && !document.querySelector('#typm.open') && ((D0().blocks || []).length > 0);
+    if (!b) { b = document.createElement('button'); b.id = 'iap-rt'; b.type = 'button'; b.textContent = '✦ Retoucher avec l\'IA'; b.addEventListener('click', retoucher); document.body.appendChild(b); }
+    b.classList.toggle('on', !!ok); document.body.classList.toggle('iap-rt-on', !!ok); }
+  setInterval(() => { try { majRetouche(); } catch (e) { } }, 800);
   function sortir(sansIA) { // fin du parcours : retour au Studio (page éditable), ou au parcours sans IA
     PA.actif = false; try { PL().clore && PL().clore(); if (sansIA) { ST().manuel = true; ST().hidden = true; } } catch (e) { } document.body.classList.remove('iap', 'iap-adj'); const o = $('#out'); if (o) o.style.cssText = ''; $$('#out section.iap-sel').forEach(x => x.classList.remove('iap-sel'));
     window.StudioIA.log && window.StudioIA.log({ etape: 'parcours IA', detail: sansIA ? 'continué sans l\'IA' : 'page générée' });
@@ -13845,7 +13873,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         try { await envoyer(d.c); ok = d.f(); } catch (e) { msg = e.message; } finally { SIA().ask = ask0; }
         const rs = document.createElement('div'); rs.innerHTML = PA.prev ? PA.prev.html : (PA.rs || ''); msg = msg || rs.textContent.replace(/\s+/g, ' ').replace(/Garder|Revenir.*$/, '').slice(0, 220);
         BANC.res.lignes.push({ demande: d.c, cle: d.cle, ok, ms: Date.now() - t0, appels, msAgent: msAg, message: msg });
-        const u = document.querySelector('#iap [data-undo]'); if (u) { u.click(); for (let i = 0; i < 90 && (PA.prev || /class="pg"/.test(PA.rs || '')); i++) await attendre2(500); } else { PA.rs = null; restaurerPage(avant); rendre(); }
+        const u = document.querySelector('#iap [data-undo]'); if (u) { u.click(); for (let i = 0; i < 90 && (PA.prev || /class="pg"/.test(PA.rs || '')); i++) await attendre2(500); } else { PA.rs = null; PA.prev = null; restaurerPage(avant); rendre(); } if (PA.prev) { PA.prev = null; restaurerPage(avant); rendre(); } // jamais de proposition restée ouverte : elle bloquerait les demandes suivantes
         await attendre2(300); }
     } finally { restaurerPage(depart); (D0().blocks || []).filter(x => x._banc).forEach(x => { const D = D0(); D.blocks.splice(D.blocks.indexOf(x), 1); }); PA.prev = null; PA.rs = null; rendre(); try { cotes(); } catch (e) { }
       BANC.run = false; BANC.res.cours = null; BANC.res.fin = Date.now(); bancDessiner(); } }
@@ -13864,6 +13892,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       <table>${S.lignes.map(x => `<tr><td>${x.ok === 'na' ? '–' : x.ok ? '✓' : '✗'}</td><td title="${esc(x.message)}">${esc(x.demande)}</td><td>${(x.ms / 1000).toFixed(1)} s · ${x.appels} appel${x.appels > 1 ? 's' : ''}</td></tr>`).join('')}</table>
       ${!BANC.run ? `<div class="acts"><button data-b="cp">Copier les résultats</button><button data-b="dl">Télécharger (.json)</button></div>` : ''}` : ''}`; }
   document.addEventListener('keydown', e => { if (e.altKey && e.shiftKey && (e.key === 'B' || e.key === 'b' || e.code === 'KeyB')) { e.preventDefault(); BANC.vis = !BANC.vis; bancDessiner(); } }); // Mac : Option (⌥) + Maj + B
+  PA.retoucher = retoucher;
   PA._test = { tenir, reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, positions, modelesPage, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
 })();
 
