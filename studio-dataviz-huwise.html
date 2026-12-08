@@ -11872,7 +11872,7 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
     if (b.ready && first && IA.mode === 'off' && !IA._userOff) { IA.mode = 'live'; log({ etape: 'connexion', detail: `IA en direct via ${b.via}${b.tenant ? ' · ' + b.tenant : ''}` }); }
     pill(); panelStatus(); IA.listeners.forEach(f => { try { f(IA); } catch (e) { } });
   }
-  function detect() {
+  function detect() { IA.detT = Date.now();
     const m = document.querySelector('meta[name="huwise-studio-test"]') || Object.assign(document.createElement('meta'), { name: 'huwise-studio-test', content: '1' });
     if (!m.parentNode) document.head.appendChild(m); // l'extension ne parle qu'aux pages qui portent cette balise
     window.postMessage({ kind: 'studio-hello' }, location.protocol === 'file:' ? '*' : location.origin);
@@ -11959,42 +11959,73 @@ const d2NeedTerr = () => d2On() && DOC.dc2.hero === 'auto' && !d2MapInfo(d2Vals(
 .sia-seg{display:flex;gap:6px;margin:10px 0}.sia-seg button,.sia-b{border:1px solid #d6d9e6;background:#fff;border-radius:999px;padding:6px 12px;font:600 13px system-ui;cursor:pointer;color:#1a1d3a}.sia-seg button.on{background:#0a0d2c;color:#ffff64;border-color:#0a0d2c}
 .sia-st{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:10px;padding:10px 12px;margin:8px 0;background:#f1f2f8}.sia-st.ok{background:#e3f6ec}.sia-st.ko{background:#fdf1e1}
 .sia-bm{display:inline-block;background:#ffff64;color:#0a0d2c;border-radius:8px;padding:5px 10px;font-weight:700;text-decoration:none;cursor:grab}.sia-x{float:right;border:0;background:none;font-size:22px;cursor:pointer;color:#1a1d3a}
+.sia-box{border-radius:22px;padding:26px 28px 22px;font:15px/1.5 Figtree,system-ui,sans-serif}.sia-box h3{font:700 26px Fraunces,Georgia,serif;margin:0 0 4px}.sia-x{font-size:24px}
+.sia-sw{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border:1px solid #e4e6f2;border-radius:14px;margin:14px 0;background:#fff;cursor:pointer;font:inherit;color:inherit}.sia-sw strong{display:block}.sia-sw small{color:#5a5f86;font-size:13.5px}
+.sia-tgl{width:46px;height:26px;border-radius:99px;background:#0a0d2c;position:relative;flex:none}.sia-tgl:after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#ffff64}.sia-tgl.off{background:#d6d9e6}.sia-tgl.off:after{right:auto;left:3px;background:#fff}
+.sia-st2{border:1px solid #e4e6f2;border-radius:14px;overflow:hidden;margin-bottom:10px}.sia-row{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:12px 14px}.sia-row+.sia-row{border-top:1px solid #eef0f7}.sia-row b{display:block}.sia-row small{color:#5a5f86;font-size:13px}
+.sia-ic{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;font-style:normal}.sia-row.ok .sia-ic{background:#e3f6ec;color:#127a4c}.sia-row.wa{background:#fffaf0}.sia-row.wa .sia-ic{background:#fff1d6;color:#9a5b00}.sia-row.no .sia-ic{background:#eef0f7;color:#8a8fae}
+.sia-btn{border:0;border-radius:99px;padding:7px 13px;font:700 13px Figtree,system-ui;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block}.sia-btn.p{background:#ffff64;color:#0a0d2c}.sia-btn.g{background:#fff;border:1px solid #d6d9e6;color:#1a1d3a}
+.sia-inst{border:2px dashed #c9d0f5;border-radius:14px;padding:14px 16px;margin:14px 0 10px;background:#f7f8ff}.sia-inst ol{margin:8px 0 0;padding-left:20px}.sia-inst li{margin:4px 0}
+.sia-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#5a5f86;font-size:13.5px;margin:4px 2px 10px}.sia-meta b{color:#1a1d3a}
+#sia-adv{border-top:1px solid #eef0f7;padding-top:10px}#sia-adv summary{cursor:pointer;font-weight:700}.sia-adv{display:grid;gap:14px;margin-top:12px}.sia-adv h5{margin:0 0 4px;font:700 12px Figtree,system-ui;color:#5a5f86;text-transform:uppercase;letter-spacing:.06em}.sia-adv p{margin:0}
+.sia-line{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}.sia-chk{display:flex;gap:8px;align-items:flex-start}
 .sia-jt{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}.sia-jt td,.sia-jt th{border-bottom:1px solid #eceef6;padding:4px 6px;text-align:left;vertical-align:top}
 body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:2147483002;background:#0a0d2c;color:#fff;border-radius:10px;padding:10px 16px;font:600 13px system-ui;max-width:560px;display:none}.sia-toast.on{display:block}`;
   function pill() {
     const b = $('#sia-pill'); if (!b) return;
-    const lab = IA.mode === 'live' ? `IA en direct${IA.bridge ? ' · ' + IA.bridge.via : ''}` : IA.mode === 'rec' ? 'IA : réponses enregistrées' : 'IA désactivée';
+    const lab = IA.mode === 'live' ? 'IA activée' : IA.mode === 'rec' ? 'IA · mode démo' : 'Sans IA', n = IA.journal.filter(j => j.agent).length;
     b.className = 'sia-pill' + (IA.mode === 'live' ? ' on' : IA.mode === 'rec' ? ' rec' : '') + (IA.pending ? ' busy' : '');
-    b.innerHTML = `<i></i>${esc(lab)}${IA.journal.filter(j => j.agent).length ? ` · ${IA.journal.filter(j => j.agent).length} appel(s)` : ''}`;
+    b.innerHTML = `<i></i>${esc(lab)}${n ? ` · ${n} appel${n > 1 ? 's' : ''}` : ''}`;
   }
   function toast(t) { const d = $('#sia-toast'); if (!d) return; d.textContent = t; d.classList.add('on'); clearTimeout(d._t); d._t = setTimeout(() => d.classList.remove('on'), 4500); }
-  function panelStatus() {
-    const s = $('#sia-status'); if (!s) return; const b = IA.bridge;
-    s.className = 'sia-st ' + (b && b.ready ? 'ok' : 'ko');
-    s.innerHTML = `<b>${b && b.ready ? `Pont actif : ${esc(b.via)}${b.tenant ? ' · espace ' + esc(b.tenant) : ''}` : 'Aucun pont actif'}</b>${b && !b.ready && b.why ? `<span>${esc(b.why)}</span>` : ''}<button class="sia-b" id="sia-check">Vérifier</button>`;
-    $('#sia-check').onclick = () => { IA.bridge = null; detect(); setTimeout(() => { if (!IA.bridge) { IA.bridge = { via: '-', ready: false, why: "ni extension ni favori détectés. Avec le favori, le Studio doit être ouvert depuis agents-admin." }; } panelStatus(); pill(); }, 1500); };
-  }
+  /* ---------- Fenêtre « IA du Studio » (9 décembre) : interrupteur, deux lignes d'état (agents, publication), options avancées repliées ---------- */
+  const EXT_ZIP = /^https:/.test(location.protocol) ? 'studio-pont-extension.zip' : new URL('studio-pont-extension.zip', HOSTED).href;
+  const PORT_ETAT = {};
+  const ouverte = () => { const m = $('#sia-mask'); return !!(m && m.classList.contains('on')); };
+  function panelStatus() { if (ouverte()) panel(); } // appelé quand le pont change
+  function domPub() { const L = (IA.bridge && IA.bridge.portails) || []; let d = ''; try { d = (new Function('return P')() || {}).dom || ''; } catch (e) { } return L.includes(d) ? d : L[0] || ''; }
+  function verifPortail(force) { const dom = domPub(); if (!dom || !extOK()) return; const e = PORT_ETAT[dom]; if (e && (e.cours || (!force && Date.now() - e.t < 60000))) return;
+    PORT_ETAT[dom] = { cours: 1, t: Date.now() }; portailMsg('studio-portail-etat', { domaine: dom }, 25000).then(r => { PORT_ETAT[dom] = { ok: !!r.ok, why: r.why || r.error || '', t: Date.now() }; panelStatus(); }); }
+  const ligne = (cls, ic, t, sous, act) => `<div class="sia-row ${cls}"><i class="sia-ic">${ic}</i><div><b>${t}</b><small>${sous}</small></div>${act ? `<button type="button" class="sia-btn p" data-act="${act}">Se connecter</button>` : '<span></span>'}</div>`;
+  function etats() { const b = IA.bridge, absent = !b && IA.detT && Date.now() - IA.detT > 1500, ext = b && b.via === 'extension';
+    let ag, pub;
+    if (absent || !b) ag = ligne('no', '–', 'Agents IA', absent ? 'En attente de l\'extension' : 'Recherche de l\'extension…');
+    else if (b.ready) ag = ligne('ok', '✓', 'Agents IA', `Reliés${b.tenant ? ' · espace ' + esc(b.tenant) : ''}${b.via === 'favori' ? ' (favori)' : ''}`);
+    else ag = ligne('wa', '!', 'Agents IA', esc(b.why || 'Connectez-vous à agents-admin.'), 'agents');
+    if (absent || !b) pub = ligne('no', '–', 'Publication', absent ? 'En attente de l\'extension' : '…');
+    else if (!ext) pub = ligne('no', '–', 'Publication', 'Publication en un clic : extension Chrome requise');
+    else if (!Array.isArray(b.portails)) pub = ligne('no', '–', 'Publication', 'Extension trop ancienne : installez la version 2.3');
+    else if (!b.portails.length) pub = ligne('wa', '!', 'Publication', 'Aucun portail autorisé dans l\'extension');
+    else { const dom = domPub(), e = PORT_ETAT[dom];
+      pub = !e || e.cours ? ligne('no', '…', 'Publication', `${esc(dom)} · vérification de votre session…`) : e.ok ? ligne('ok', '✓', 'Publication', `${esc(dom)} · vous êtes connecté`) : ligne('wa', '!', 'Publication', `Connectez-vous au portail ${esc(dom)} pour publier en un clic. Le reste du Studio fonctionne.`, 'portail'); }
+    return { absent, html: `<div class="sia-st2">${ag}${pub}</div>` }; }
   function panel() {
-    const n = IA.journal.filter(j => j.agent).length, rec = Object.keys(IA.recorded).length;
-    $('#sia-body').innerHTML = `<button class="sia-x" data-close>×</button><h3>IA du Studio</h3>
-    <p class="sia-mute">Le Studio fonctionne entièrement sans IA. Quand elle est active, elle propose ; le Studio contrôle chaque proposition et vous validez.</p>
-    <div class="sia-seg">${[['live', 'En direct'], ['rec', 'Réponses enregistrées'], ['off', 'Désactivée']].map(([k, l]) => `<button data-mode="${k}" class="${IA.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <div id="sia-status"></div>
-    <h4>Relier le Studio aux agents</h4>
-    <p><b>Extension Chrome</b> (recommandée) : installez « Studio dataviz Huwise · pont IA », ouvrez agents-admin et connectez-vous, puis cliquez « Vérifier ».</p>
-    <p><b>Favori</b> : glissez ce lien dans la barre de favoris : <a class="sia-bm" href="${esc(bookmarklet())}">Studio IA</a> <button class="sia-b" id="sia-cp">copier son adresse</button><br><small>Ouvrez agents-admin, connectez-vous, cliquez le favori : un bandeau jaune apparaît et le Studio s'ouvre relié à l'IA.</small></p>
-    <h4>Journal de la session</h4><p class="sia-mute">${n} appel(s) aux agents${rec ? ` · ${rec} réponse(s) enregistrée(s) chargée(s)` : ''}.</p>
-    <p><button class="sia-b" id="sia-jv">Voir le journal</button> <button class="sia-b" id="sia-jx">Exporter le journal (.json)</button> <button class="sia-b" id="sia-rx">Exporter les réponses de la session</button> <label class="sia-b">Charger des réponses enregistrées<input type="file" accept=".json" id="sia-rf" hidden></label></p>
-    <div id="sia-jt"></div>
-    <p class="sia-mute"><small>Aucune clé ni aucun jeton n'est stocké dans le Studio. Seuls les agents dont le nom commence par « studio- » peuvent être appelés.</small></p>`;
-    panelStatus();
-    $('#sia-body').querySelectorAll('[data-mode]').forEach(x => x.onclick = () => { IA.mode = x.dataset.mode; IA._userOff = IA.mode === 'off'; log({ etape: 'mode', detail: IA.mode }); if (IA.mode === 'live' && !(IA.bridge && IA.bridge.ready)) { detect(); toast("Aucun pont détecté : reliez le Studio (extension ou favori), sinon chaque demande à l'IA affichera un message."); } panel(); pill(); });
-    $('#sia-cp').onclick = () => navigator.clipboard.writeText(bookmarklet()).then(() => toast('Adresse du favori copiée : créez un favori et collez-la à la place de l’URL.'), () => toast('Copie impossible : glissez le lien jaune.'));
+    const n = IA.journal.filter(j => j.agent).length, ms = IA.journal.filter(j => j.agent && j.ms).reduce((a, j) => a + j.ms, 0), rec = Object.keys(IA.recorded).length, b = IA.bridge, E = etats(), on = IA.mode !== 'off';
+    const adv = $('#sia-adv'), advOpen = !!(adv && adv.open);
+    $('#sia-body').innerHTML = `<button class="sia-x" data-close aria-label="Fermer">×</button><h3>IA du Studio</h3>
+    <p class="sia-mute">L'IA propose, le Studio contrôle, vous validez.</p>
+    ${E.absent ? `<div class="sia-inst"><b>Une seule installation, deux minutes</b><ol><li>Téléchargez l'extension « Studio dataviz Huwise · pont IA » <a class="sia-btn g" href="${esc(EXT_ZIP)}" download>Télécharger</a></li><li>Dans Chrome : <i>chrome://extensions</i> › Mode développeur › Charger l'extension non empaquetée (le dossier décompressé).</li><li>Rechargez cette page : le Studio se relie tout seul.</li></ol></div>` : ''}
+    ${E.absent ? '' : swt(on)}
+    ${E.html}
+    ${E.absent ? swt(on) : `<div class="sia-meta"><span>Cette session : <b>${n} appel${n > 1 ? 's' : ''}</b> à l'IA</span><span>${b && b.ready ? 'Relié par ' + (b.via === 'extension' ? 'l\'extension Chrome' : 'le favori') : ''}</span></div>`}
+    <details id="sia-adv"${advOpen ? ' open' : ''}><summary>Options avancées</summary><div class="sia-adv">
+      <div><h5>Mode démo</h5><label class="sia-chk"><input type="checkbox" id="sia-demo"${IA.mode === 'rec' ? ' checked' : ''}><span>Rejouer des réponses enregistrées au lieu d'appeler l'IA <small>(démonstration sans réseau, tests${rec ? ` · ${rec} réponse${rec > 1 ? 's' : ''} chargée${rec > 1 ? 's' : ''}` : ''})</small></span></label>
+        <div class="sia-line"><label class="sia-btn g">Charger des réponses (.json)<input type="file" accept=".json" id="sia-rf" hidden></label><button type="button" class="sia-btn g" id="sia-rx">Exporter les réponses de la session</button></div></div>
+      <div><h5>Journal</h5><div class="sia-line"><span>${n} appel${n > 1 ? 's' : ''}${ms ? ' · ' + (ms / 1000).toFixed(1).replace('.', ',') + ' s au total' : ''}</span><button type="button" class="sia-btn g" id="sia-jv">Voir</button><button type="button" class="sia-btn g" id="sia-jx">Exporter (.json)</button></div><div id="sia-jt"></div></div>
+      <div><h5>Sécurité</h5><p class="sia-mute">Aucune clé ni aucun jeton n'est stocké dans le Studio. Il n'appelle que les agents prévus pour lui, et ne publie que sur votre portail, avec votre session.</p></div>
+    </div></details>`;
+    const B = $('#sia-body');
+    const tg = $('#sia-tg'); if (tg) tg.onclick = () => { IA.mode = IA.mode === 'off' ? 'live' : 'off'; IA._userOff = IA.mode === 'off'; log({ etape: 'mode', detail: IA.mode }); if (IA.mode === 'live' && !(IA.bridge && IA.bridge.ready)) { detect(); toast("Le Studio n'est pas encore relié aux agents : suivez les indications de la fenêtre. Sans cela, chaque demande à l'IA affichera un message."); } panel(); pill(); };
+    $('#sia-demo').onchange = e => { IA.mode = e.target.checked ? 'rec' : (IA.bridge && IA.bridge.ready ? 'live' : 'off'); log({ etape: 'mode', detail: IA.mode }); panel(); pill(); };
+    B.querySelectorAll('[data-act]').forEach(x => x.onclick = () => { if (x.dataset.act === 'agents') { IA.bridge = null; detect(); toast("L'extension affiche l'onglet agents-admin : connectez-vous, puis revenez ici."); }
+      else { verifPortail(true); toast("L'extension affiche l'onglet du portail : connectez-vous au back-office, puis revenez ici."); } panel(); });
     $('#sia-jv').onclick = () => { $('#sia-jt').innerHTML = `<table class="sia-jt"><tr><th>Heure</th><th>Quoi</th><th>Statut</th><th>Temps</th><th>Détail</th></tr>${IA.journal.map(j => `<tr><td>${j.t.slice(11, 19)}</td><td>${esc(j.agent || j.etape || '')}</td><td>${esc(j.statut || '')}</td><td>${j.ms ? (j.ms / 1000).toFixed(1).replace('.', ',') + ' s' : ''}</td><td>${esc(j.detail || '')}</td></tr>`).join('') || '<tr><td colspan="5">Rien pour l’instant.</td></tr>'}</table>`; };
     $('#sia-jx').onclick = () => download(JSON.stringify({ studio: 'studio-dataviz-huwise', mode: IA.mode, pont: IA.bridge, journal: IA.journal }, null, 2), 'journal-studio-ia-' + now().slice(0, 16).replace(/:/g, '') + '.json');
     $('#sia-rx').onclick = () => Object.keys(IA.record).length ? download(JSON.stringify(IA.record), 'reponses-ia-' + now().slice(0, 10) + '.json') : toast('Aucune réponse en direct dans cette session.');
     $('#sia-rf').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { Object.assign(IA.recorded, JSON.parse(t)); toast(Object.keys(IA.recorded).length + ' réponse(s) enregistrée(s) chargée(s).'); panel(); } catch (x) { toast('Fichier illisible.'); } }); };
   }
+  function swt(on) { const b = IA.bridge, pret = b && b.ready;
+    return `<button type="button" class="sia-sw" id="sia-tg" role="switch" aria-checked="${on}"><i class="sia-tgl${on ? '' : ' off'}"></i><span><strong>${IA.mode === 'rec' ? 'IA en mode démo' : on ? 'IA activée' : 'Sans IA'}</strong><small>${IA.mode === 'rec' ? 'Réponses enregistrées rejouées (options avancées).' : on ? (pret ? 'Plan proposé par l\'IA, retouches en langage courant.' : 'Activée, mais pas encore reliée aux agents.') : 'Vous composez la page étape par étape ; tout le Studio fonctionne sans IA.'}</small></span></button>`; }
   function download(txt, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
   function mount() {
     if ($('#sia-pill')) return;
@@ -12003,7 +12034,7 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
     const m = document.createElement('div'); m.className = 'sia-mask'; m.id = 'sia-mask'; m.innerHTML = '<div class="sia-box" role="dialog" aria-label="IA du Studio" id="sia-body"></div>';
     const t = document.createElement('div'); t.id = 'sia-toast'; t.className = 'sia-toast'; t.setAttribute('role', 'status');
     document.body.append(b, m, t);
-    b.onclick = () => { panel(); m.classList.add('on'); };
+    b.onclick = () => { if (!IA.bridge) detect(); verifPortail(false); m.classList.add('on'); panel(); setTimeout(panelStatus, 1700); };
     m.onclick = e => { if (e.target === m || e.target.dataset.close !== undefined) m.classList.remove('on'); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape') m.classList.remove('on'); });
     pill(); detect(); brancherPanneau();
@@ -12065,7 +12096,7 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
     get mode() { return IA.mode; }, get bridge() { return IA.bridge; }, get journal() { return IA.journal.slice(); },
     ask, log, toast, onChange: f => IA.listeners.push(f), isLive: () => IA.mode === 'live' && !!(IA.bridge && IA.bridge.ready) || IA.mode === 'rec',
     portail: { etat: dom => portailMsg('studio-portail-etat', { domaine: dom }, 8000), publier: (dom, page) => portailMsg('studio-portail-publier', { domaine: dom, page }, 70000), etape4 },
-    _test: { rawAsk, setBridge, IA }
+    _test: { rawAsk, setBridge, IA, bookmarklet }
   };
 })();
 
