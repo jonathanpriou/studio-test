@@ -805,7 +805,7 @@ const HW = (() => {
     }), { rootMargin: '-45% 0px -45% 0px' });
     steps.forEach(s => io.observe(s));
   }
-  // ---------- Effectifs en points qui se redistribuent d'une étape à l'autre (inspiré de « This is a Teenager », The Pudding)
+  // ---------- Effectifs en points qui se redistribuent d'une étape à l'autre 
   // steps : [{label:'2015', counts:{emploi:120, etudes:300, ...}}, ...]  cats : [{key, label, color}]
   // Chaque point = perDot personnes. Entre deux étapes, le moins de points possible change de groupe :
   // le mouvement montre l'évolution des effectifs, PAS des parcours individuels (le dire dans la note).
@@ -1124,7 +1124,7 @@ async function fetchCross(P, b) {
 /* ===== Directions artistiques (tirées du skill huwise-maquette-wahou) et feuilles de style communes =====
    Une seule source : la même feuille sert à l'aperçu (portée #out) et au code Huwise (portée .hwp). */
 const DIRS = {
-  inst: { label: 'Illustré institutionnel', desc: 'Façon WeDoData : en-tête sombre de la couleur de marque, halos flous, chiffres géants, aplats francs.',
+  inst: { label: 'Illustré institutionnel', desc: 'En-tête sombre de la couleur de marque, halos flous, chiffres géants, aplats francs.',
     v: { '--c-bg': '#f3f5fb', '--c-ink': '#0d1b3e', '--c-mute': '#5a6785', '--c-line': '#dfe5f1', '--c-card': '#ffffff', '--c-soft': '#e4ebfb', '--radius': '18px' }, disp: null },
   mag: { label: 'Éditorial magazine', desc: 'Papier crème, titres à empattements, colonne étroite, sections numérotées, filets fins.',
     v: { '--c-bg': '#f6f1e7', '--c-ink': '#1d1a16', '--c-mute': '#6b645a', '--c-line': '#e0d6c4', '--c-card': '#fffdf8', '--c-soft': '#ece3d2', '--radius': '2px' }, disp: "'Fraunces', Georgia, serif" },
@@ -1136,7 +1136,7 @@ const DIRS = {
     v: { '--c-bg': '#ffffff', '--c-ink': '#0a0a0a', '--c-mute': '#555555', '--c-line': '#e2e2e2', '--c-card': '#f3f3f3', '--c-soft': '#ececec', '--radius': '0px' }, disp: "'Space Grotesk', system-ui, sans-serif" },
   doux: { label: 'Doux pédagogique', desc: 'Pastels, cartes très arrondies, titres centrés, trame de points.',
     v: { '--c-bg': '#f3f5fd', '--c-ink': '#1f2440', '--c-mute': '#69708f', '--c-line': '#e1e5f3', '--c-card': '#ffffff', '--c-soft': '#e6ebff', '--radius': '26px' }, disp: null },
-  recit: { label: 'Récit plein écran', desc: 'Façon The Pudding : une idée par écran, titre collant, barre de progression, en-tête typographique géant.',
+  recit: { label: 'Récit plein écran', desc: 'Une idée par écran, titre collant, barre de progression, en-tête typographique géant.',
     v: { '--c-bg': '#fbfaf7', '--c-ink': '#111111', '--c-mute': '#666666', '--c-line': '#e6e3dc', '--c-card': '#ffffff', '--c-soft': '#efece4', '--radius': '10px' }, disp: null },
   terri: { label: 'Territoire', desc: 'Façon portail institutionnel : fond blanc, cartes à liseré, titres Jost fins et gras, traits fins, deux couleurs (bleu canard, orange).',
     v: { '--c-bg': '#ffffff', '--c-ink': '#16252b', '--c-mute': '#5d6b72', '--c-line': '#e3e9ea', '--c-card': '#ffffff', '--c-soft': '#f3f7f7', '--radius': '16px' }, disp: "'Jost', system-ui, sans-serif", text: "'Roboto', system-ui, sans-serif", pal: ['#0f7e8a', '#ff7632', '#4fb0b8'], grad: true, layout: 'terri',
