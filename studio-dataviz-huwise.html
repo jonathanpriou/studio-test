@@ -3029,7 +3029,7 @@ $('p-body').addEventListener('click', async e => { const b = SEL, t = e.target.c
   if (t.dataset.fu !== undefined) { const k = +t.dataset.fu; [b.filters[k - 1], b.filters[k]] = [b.filters[k], b.filters[k - 1]]; editor(); render(); return; }
   if (t.dataset.ftall !== undefined) { b.targets = t.dataset.ftall === '1' ? 'all' : DOC.blocks.filter(x => x !== b && x.kind !== 'filters').map(x => x.id); editor(); render(); return; }
   if (t.dataset.m === 'beside') { render(); beside(b); }
-  if (t.dataset.m === 'vrew') { b.vfor = null; editor(); render(); return; }
+  if (t.dataset.m === 'vrew') { b.vfor = null; b.ved = false; editor(); render(); return; }
   if (t.dataset.m === 'bkeys') { b.keys = null; editor(); render(); return; }
   if (t.dataset.m === 'frecalc') { b.facts = factsAuto(); b.fdate = new Date().toLocaleDateString('fr-FR'); editor(); render(); toast('Constats recalculés'); return; }
   if (t.dataset.m === 'kadd') { const it = kpiRead(t.closest('.kform')); if (!it) return; kpiItems(b).push(it); editor(); render(); toast(`Chiffre ajouté : <b>${esc(kpiLabel(it))}</b>`); }
@@ -3270,7 +3270,7 @@ function cardsFor(intent) { const I = INTENTS.find(x => x.k === intent), C = [],
     F.forEach(f => I.kinds.forEach(k => { if (kindsFor(f).includes(k) && !(KINDS[k].needs && !KINDS[k].needs(f))) C.push({ k, f }); }));
   }
   return C.map(c => ({ ...c, on: c.f && has(c.k, c.f, c.f2) })); }
-let cardBlock = c => c.k === 'pull' ? { ...mk('pull'), title: c.qf ? pullTitle(c.qf.t) : `Part de « ${vcase(c.pv)} »`, w: 12, ...(c.qf ? { qbig: String(c.qf.t).replace(/\*\*/g, ''), qtxt: String(c.qf.x).replace(/\*\*/g, '') } : { pf: c.f.name, pv: c.pv }) } : c.tb ? { ...mk('terr', null, null), ...c.tb, title: c.t } : mk(c.k, c.f, c.f2);
+let cardBlock = c => c.k === 'pull' ? { ...mk('pull'), title: c.qf ? pullTitle(c.qf.t) : `Part de « ${vcase(c.pv)} »`, w: 12, ...(c.qf ? { qbig: String(c.qf.t).replace(/\*\*/g, ''), qtxt: String(c.qf.x).replace(/\*\*/g, ''), qq: c.qf.q || null } : { pf: c.f.name, pv: c.pv }) } : c.tb ? { ...mk('terr', null, null), ...c.tb, title: c.t } : mk(c.k, c.f, c.f2);
 function addStep1_old(intent = 'sug', q = '') {
   $('add-title').textContent = 'Ajouter un bloc';
   const C = cardsFor(intent), where = ADDPOS != null ? `à l'emplacement choisi${ADDW ? `, sur ${FRAC(ADDW)} de largeur` : ''}` : 'à la fin de la page';
@@ -4759,14 +4759,14 @@ function factsAuto() { const out = [], N = P.N, ok = f => f.type === 'text' && !
   const cats = txt.filter(f => f !== zone && f.k <= 30 && !/^(oui|non)$/i.test(String(f.top[0].label))).sort((a, z) => z.top[0].value / z.cnt - a.top[0].value / a.cnt);
   const frac = s => s >= .45 && s <= .55 ? 'Un sur deux' : s >= .3 && s < .36 ? 'Un sur trois' : s >= .22 && s < .28 ? 'Un sur quatre' : s >= .64 && s <= .69 ? 'Deux sur trois' : s >= .72 && s <= .78 ? 'Trois sur quatre' : null;
   const catFact = f => { const t = f.top[0], s = t.value / f.cnt, fr = frac(s);
-    return { t: `« ${t.label} » d'abord`, x: `**${fr || F(100 * s, 1) + ' %'}** : ${F(t.value)} ${UP()} sur ${F(f.cnt)} ont « ${t.label} » pour ${f.label.toLowerCase()}.` }; };
+    return { t: `« ${t.label} » d'abord`, x: `**${fr || F(100 * s, 1) + ' %'}** : ${F(t.value)} ${UP()} sur ${F(f.cnt)} ont « ${t.label} » pour ${f.label.toLowerCase()}.`, q: { k: 'cat', f: f.name } }; };
   if (cats[0]) out.push(catFact(cats[0]));
   if (zone && zone.top.length >= 4) { const T = zone.top, l = T[T.length - 1], r = Math.round(T[2].value / Math.max(1, l.value)), fl = Math.floor(T[2].value / 1000) * 1000;
-    out.push({ t: `${T[0].label} en tête`, x: `**${T[0].label}**, **${T[1].label}** et **${T[2].label}** comptent chacun ${fl >= 1000 ? `plus de ${F(fl)}` : `au moins ${F(T[2].value)}`} ${UP()}${r >= 2 ? `, ${F(r)} fois plus que ${l.label} (${F(l.value)})` : ''}.` }); }
+    out.push({ q: { k: 'zone', f: zone.name, n: T.length }, t: `${T[0].label} en tête`, x: `**${T[0].label}**, **${T[1].label}** et **${T[2].label}** comptent chacun ${fl >= 1000 ? `plus de ${F(fl)}` : `au moins ${F(T[2].value)}`} ${UP()}${r >= 2 ? `, ${F(r)} fois plus que ${l.label} (${F(l.value)})` : ''}.` }); }
   else if (cats[1]) out.push(catFact(cats[1]));
   const num = P.fields.find(f => f.type === 'num' && !f.failed && !f.skip && !f.id && f.med != null && !/lat|lon|^id|code|annee|year/i.test(f.name));
   const d1 = Math.abs(num ? num.med - Math.round(num.med) : 0) < .05 ? 0 : 1;
-  if (num) out.push({ t: `${num.label} : la moitié sous ${F(num.med, d1)}`, x: `Médiane **${F(num.med, d1)}**, moyenne ${F(num.moy, 1)} ; de ${F(num.mn)} à ${F(num.mx)} sur ${F(num.cnt)} valeurs renseignées.` });
+  if (num) out.push({ q: { k: 'num', f: num.name, d: d1 }, t: `${num.label} : la moitié sous ${F(num.med, d1)}`, x: `Médiane **${F(num.med, d1)}**, moyenne ${F(num.moy, 1)} ; de ${F(num.mn)} à ${F(num.mx)} sur ${F(num.cnt)} valeurs renseignées.` });
   for (const f of cats.slice(1)) { if (out.length >= 3) break; if (!out.some(o => o.t === catFact(f).t)) out.push(catFact(f)); }
   return out.slice(0, 3); }
 const factsOf = b => (b.facts = b.facts && b.facts.length ? b.facts : factsAuto());
@@ -4777,8 +4777,8 @@ KINDS.facts = { label: 'À retenir (trois constats)', group: 'Synthèse', types:
   hw: (c, i, f, fn, f2, fn2, b) => factsHTML(b, true) };
 function factsProps(b) { const it = factsOf(b);
   return `<div class="f">Les trois constats${it.map((f, k) => `<div class="fbx"><b>${k + 1}</b><input data-p="x-ft${k}" value="${esc(f.t)}" placeholder="titre"><textarea data-p="x-fx${k}" rows="3" placeholder="texte ; **gras**">${esc(f.x)}</textarea></div>`).join('')}
-    <small>Calculés sur le jeu au moment de l'ajout : ils ne se mettent pas à jour seuls. Entourer un mot de ** pour le mettre en gras.</small><button type="button" class="b-side" data-m="frecalc">Recalculer les constats</button></div>`; }
-function factsChange(b, p, el) { const m = p.match(/^x-f([tx])(\d)$/); if (!m || b.kind !== 'facts') return false; factsOf(b); b.facts[+m[2]][m[1]] = el.value; return true; }
+    <small>Dans la page publiée, les constats calculés par le Studio se mettent à jour avec le jeu ; un constat modifié ici reste figé (daté). « Recalculer » les rend de nouveau dynamiques. Entourer un mot de ** pour le mettre en gras.</small><button type="button" class="b-side" data-m="frecalc">Recalculer les constats</button></div>`; }
+function factsChange(b, p, el) { const m = p.match(/^x-f([tx])(\d)$/); if (!m || b.kind !== 'facts') return false; factsOf(b); b.facts[+m[2]][m[1]] = el.value; b.facts[+m[2]].ed = true; return true; }
 
 /* ---------- Points sur 1 000 : la part d'une valeur rare ---------- */
 const pmVal = (b, f) => b.val || (f.top && [...f.top].sort((a, z) => a.value - z.value)[0].label);
@@ -4857,7 +4857,7 @@ function terriTop(DOC, P, ng, hk, hf, ed) { const e = ng ? hesc : esc, mb = tHV(
       ${hk ? `<div class="thk">${EB(hk.id)}<div id="thk">${ng ? hk._hw || '' : ''}</div></div>` : ''}
       <div class="tcta"><a class="tbtn" href="#t-explorer">Explorer les données ↓</a><a class="tbtn g" href="#t-sources">Sources et méthode</a></div></div>
     ${map}</div></header>
-  ${hf ? `<section class="tret" id="t-retenir"><div class="wrap">${EB(hf.id)}<p class="kicker">À retenir</p><h2>${e(hf.title || 'Trois chiffres pour comprendre')}</h2><div id="tfacts">${ng ? factsHTML(hf, true) : ''}</div></div></section>` : ''}
+  ${hf ? `<section class="tret" id="t-retenir"><div class="wrap">${EB(hf.id)}<p class="kicker">À retenir</p><h2>${e(hf.title || 'Trois chiffres pour comprendre')}</h2><div id="tfacts">${ng ? KINDS.facts.hw({ cx: 'ds' }, 'tf', null, null, null, null, hf) : ''}</div></div></section>` : ''}
   <div class="texh" id="t-explorer"><div class="wrap"><p class="kicker">Explorer</p><h2>${e(DOC.exTitle || 'Explorer les données')}</h2><p class="lead">${e(DOC.exLead || 'Cliquez un élément pour lire le détail ; les filtres de la page s\'appliquent partout.')}</p></div></div>`; }
 // Dessin des parties de l'en-tête dans le studio
 function terriDraw() { const hk = tHK(), hf = tHF(), mb = tHV();
@@ -4960,7 +4960,7 @@ function pullProps(b) { if (b.qbig != null) { const F0 = typeof mxFacts === 'fun
   return `<div class="f">Champ<select data-p="x-pf">${fs.map(x => `<option value="${esc(x.name)}" ${x.name === b.pf ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div>
     <div class="f">Valeur<select data-p="x-pv">${((f && f.top) || []).map(x => `<option ${String(x.label) === String(b.pv) ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div>
     <div class="f">Phrase sous le chiffre<textarea data-p="x-ptxt" rows="2" placeholder="${esc(pullTxt(b, .5))}">${esc(b.ptxt || '')}</textarea><small>Vide : phrase calculée. Entourer un mot de ** pour le mettre en gras.</small></div>`; }
-function pullChange(b, p, el) { if (b.kind === 'pull' && /^x-(pq|qbig|qtxt)$/.test(p)) { if (p === 'x-pq') { const x = mxFacts()[+el.value]; if (x) { b.qbig = String(x.t).replace(/\*\*/g, ''); b.qtxt = String(x.x).replace(/\*\*/g, ''); } } else b[p.slice(2)] = el.value; return true; }
+function pullChange(b, p, el) { if (b.kind === 'pull' && /^x-(pq|qbig|qtxt)$/.test(p)) { b.qq = null; if (p === 'x-pq') { const x = mxFacts()[+el.value]; if (x) { b.qbig = String(x.t).replace(/\*\*/g, ''); b.qtxt = String(x.x).replace(/\*\*/g, ''); } } else b[p.slice(2)] = el.value; return true; }
   if (b.kind !== 'pull' || !/^x-p(f|v|txt)$/.test(p)) return false; if (p === 'x-pf') { b.pf = el.value; const f = fieldOf(P, b.pf); b.pv = f && f.top ? String(f.top[0].label) : ''; } if (p === 'x-pv') b.pv = el.value; if (p === 'x-ptxt') b.ptxt = el.value; return true; }
 
 /* ---------- v33 · Éléments de mise en page : textes stylés (citation, chapô, intertitre, manifeste, encadré, deux colonnes, respiration, note de méthode) ----------
@@ -5049,7 +5049,7 @@ function storyCompose(D, chapters) { // chapters : blocs déjà construits (titr
   D.lead = `${Math.min(B.length, 3) > 1 ? `${['', '', 'Deux', 'Trois', 'Quatre'][Math.min(B.length, 4)]} constats` : 'Un constat'} tirés du jeu « ${P.title} »${P.publisher ? `, publié par ${P.publisher}` : ''}.`;
   const used = new Set(B.map(b => b.field)), pf = [...cats].filter(f => f !== th && !PERIOD_RE.test(f.name + ' ' + f.label) && !(f.top || []).every(x => /^(19|20)\d{2}$/.test(String(x.label))) && f.k > 6 && f.k <= 200 && !used.has(f.name) && sh(f) >= .1 && sh(f) <= .85 && !(typeof codeVals === 'function' && codeVals(f)) && !(typeof roleOf === 'function' && ['id', 'x', 'tcode'].includes(roleOf(f)))).sort((a, z) => (/libell/i.test(z.label) - /libell/i.test(a.label)) || (sh(z) - sh(a)))[0] || th, out = [];
   B.forEach((b, i) => { out.push(b); if (i === 0 && pf) out.push({ ...mk('pull'), title: `Part de « ${vcase(pf.top[0].label)} »`, pf: pf.name, pv: String(pf.top[0].label), w: 12 }); });
-  const fb = mk('facts'); fb.title = 'Ce qu\'il faut retenir'; fb.facts = B.slice(0, 3).map(b => ({ t: b.title, x: b.lead || '' })); fb.fdate = new Date().toLocaleDateString('fr-FR'); fb.w = 12; out.push(fb);
+  const fb = mk('facts'); fb.title = 'Ce qu\'il faut retenir'; fb.facts = B.slice(0, 3).map(b => ({ t: b.title, x: b.lead || '', src: b.id })); fb.fdate = new Date().toLocaleDateString('fr-FR'); fb.w = 12; out.push(fb);
   D.blocks = out; return D; }
 
 const STORY_CSS = S => `
@@ -6093,11 +6093,11 @@ function metierCmp(D) { let L = Q.cands || []; const C = D.cmp, main = L.find(x 
   add('vswaf2', null, { kicker: 'Sur 100', title: `Sur 100, de chaque côté`, lead: `Parmi ${iBaseLab(main)} : ${main.lab.toLowerCase()}.` });
   if (dis.length) add('vsshare', null, { title: 'Les dispositifs', inds: dis.map(x => x.id), kicker: 'Dispositifs' });
   const pt = v => F(v, 1) + ' %', o = S.slice(1, 3).map(x => `${x.lab.toLowerCase()} : ${pt(x.a)} contre ${pt(x.b)}`).join(' · ');
-  add('vsverd2', null, { kicker: 'Verdict', title: 'Verdict', vtxt: `${main.lab} : ${pt(main.a)} pour ${C.a}, contre ${pt(main.b)} pour ${C.b}, soit ${F(Math.abs(main.a - main.b), 1)} points d'écart.`, vsub: o ? cap(o) + '.' : '' });
+  add('vsverd2', null, { kicker: 'Verdict', title: 'Verdict', vtxt: `${main.lab} : ${pt(main.a)} pour ${C.a}, contre ${pt(main.b)} pour ${C.b}, soit ${F(Math.abs(main.a - main.b), 1)} points d'écart.`, vsub: o ? cap(o) + '.' : '', vlive: { f: 'm', m: main.id, lab: main.lab, o: S.slice(1, 3).map(x => ({ id: x.id, lab: x.lab.toLowerCase() })) } });
   D.blocks = B; D.title = `${shortT(C.a)} face à ${shortT(C.b)}`; D.lead = `${main.lab} · parmi ${iBaseLab(main)}${DOC.scope ? ' · périmètre : ' + DOC.scope.label : ''}.`; return D; }
 { const FC0 = faceCompose; faceCompose = D => { if (Q && Q.k === 'cmp' && Q.main && Q.main !== 'count' && D.cmp && String(D.cmp.a) === String(Q.a) && String(D.cmp.b) === String(Q.b)) { const r = metierCmp(D); if (r) return r; } return FC0(D); }; }
 { const MP = moreProps; moreProps = b => { if (b.kind !== 'vsverd2') return MP(b); return `<div class="f">Phrase principale<textarea data-p="x-vtxt" rows="3">${esc(b.vtxt || '')}</textarea></div><div class="f">Précisions<textarea data-p="x-vsub" rows="3">${esc(b.vsub || '')}</textarea></div>`; }; }
-{ const MC = morePropsChange; morePropsChange = (b, p, el) => { if (p === 'x-vtxt' || p === 'x-vsub') { b[p.slice(2)] = el.value; return; } return MC(b, p, el); }; }
+{ const MC = morePropsChange; morePropsChange = (b, p, el) => { if (p === 'x-vtxt' || p === 'x-vsub') { b[p.slice(2)] = el.value; b.vlive = null; return; } return MC(b, p, el); }; }
 
 const METIER_CSS = S => `
 ${S} .fscore { display: grid; grid-template-columns: 1fr auto 1fr; gap: 22px; align-items: center; max-width: 900px; margin: 26px auto 0; }
@@ -7047,7 +7047,7 @@ const MODEL_REQ = {
 function modelEnforce() { if (!DOC || !DOC.blocks || !CUR) return []; const R = MODEL_REQ[CUR.dir] || {}, add = [], B = DOC.blocks, has = k => B.some(b => b.kind === k && b.on);
   if (R.kpis && !has('kpis') && typeof kpiSuggest === 'function') { const k = { ...mk('kpis'), items: kpiSuggest().slice(0, 4), w: 12 }; if (k.items.length) { B.unshift(k); add.push('chiffres clés'); } }
   if (R.facts && !has('facts') && typeof factsAuto === 'function') { const f = mk('facts'); f.title = 'Ce qu\'il faut retenir'; f.w = 12; f.facts = factsAuto(); if (f.facts && f.facts.length) { B.push(f); add.push('« Ce qu\'il faut retenir »'); } }
-  if (R.pull && !has('pull') && B.length > 2) { const src = (B.find(b => b.kind === 'facts') || {}).facts; if (src && src[0]) { B.splice(1, 0, { ...mk('pull'), w: 12, title: pullTitle(src[0].t), qbig: String(src[0].t).replace(/\*\*/g, ''), qtxt: String(src[0].x).replace(/\*\*/g, '') }); add.push('chiffre en exergue'); } }
+  if (R.pull && !has('pull') && B.length > 2) { const src = (B.find(b => b.kind === 'facts') || {}).facts; if (src && src[0]) { B.splice(1, 0, { ...mk('pull'), w: 12, title: pullTitle(src[0].t), qbig: String(src[0].t).replace(/\*\*/g, ''), qtxt: String(src[0].x).replace(/\*\*/g, ''), qq: src[0].ed ? null : src[0].q || null }); add.push('chiffre en exergue'); } }
   if (R.mosaic && DOC.mosOff && !DOC._mosUser) { /* mosaïque coupée car les valeurs sont des codes : le Studio le signale sans l'imposer */ }
   return add; }
 // Appliqué à la génération et au changement de modèle dans la galerie ; jamais sur une page composée à la main (page vide)
@@ -7098,7 +7098,7 @@ function dcCompose(D) { if (!D || !D.cmp || !D.minds || D._dc) return D; const C
     if (!find('vspie')) B.splice(B.indexOf(wf) + 1, 0, { ...mk('vspie'), w: 12, kicker: 'Répartition', title: `Les ${dcBase(I)} par « ${flab(fieldOf(P, I.f))} »`, lead: 'part de chaque valeur, de chaque côté' }); }
   const vd = find('vsverd2'), cd = (D.mcands || []).concat(Q && Q.cands || []), vOf = J => cd.find(x => x.id === J.id) || {}, pt = v => v == null ? '–' : F(v, 1) + ' %', vl = J => / : /.test(dLab(J)) ? dLab(J).split(' : ').slice(1).join(' : ') : dLab(J);
   if (vd) { const m = vOf(I), oth = (sh[0] ? sh[0].inds : []).filter(id => id !== I.id).slice(0, 2).map(id => D.minds[id]).filter(Boolean);
-    Object.assign(vd, { kicker: '', title: '', vtxt: m.a != null ? `${C.a} : ${pt(m.a)} des ${dcBase(I)} en « ${vl(I)} », contre ${pt(m.b)} en ${C.b}, soit ${F(Math.abs(m.a - m.b), 1)} points d'écart.` : vd.vtxt, vsub: oth.map(J => { const x = vOf(J); return x.a != null ? `${dLab(J)} : ${pt(x.a)} contre ${pt(x.b)}` : ''; }).filter(Boolean).join(' · ') + (oth.length ? '.' : '') }); }
+    Object.assign(vd, { kicker: '', title: '', vtxt: m.a != null ? `${C.a} : ${pt(m.a)} des ${dcBase(I)} en « ${vl(I)} », contre ${pt(m.b)} en ${C.b}, soit ${F(Math.abs(m.a - m.b), 1)} points d'écart.` : vd.vtxt, vsub: oth.map(J => { const x = vOf(J); return x.a != null ? `${dLab(J)} : ${pt(x.a)} contre ${pt(x.b)}` : ''; }).filter(Boolean).join(' · ') + (oth.length ? '.' : ''), vlive: m.a != null ? { f: 'dc', m: I.id, base: dcBase(I), vl: vl(I), o: oth.map(J => ({ id: J.id, lab: dLab(J) })) } : null }); }
   D.lead = `${D.scope ? D.scope.label + ' · ' : ''}${P.title}. Choisissez deux ${levs} : chaque section s'adapte.`; return D; }
 { const FC = faceCompose; faceCompose = D => { const r = FC(D); return dcGen() ? dcCompose(r || D) : r; }; }
 // Changement de modèle dans la galerie vers le comparateur DSFR : même composition
@@ -12460,6 +12460,72 @@ async function vfRun(code) { const st = $('vf-st'), box = $('vf-out'); box.inner
   if (!R.length) { box.innerHTML = '<p>✓ Rien à signaler : tout ce que la page a figé existe encore dans le jeu. Les graphiques se recalculent seuls.</p>'; return; }
   box.innerHTML = `<p><b>${R.length} point${R.length > 1 ? 's' : ''} à revoir.</b> Pour corriger : ouvrez la maquette, exportez à nouveau et recollez le code sur le portail.</p><ul class="vfl">${R.map(x => `<li><span class="${lab[x.grav][1]}">${lab[x.grav][0]}</span> · « ${esc(x.b.t || KINDS[x.b.k] && KINDS[x.b.k].label || x.b.k)} » : ${x.txt}</li>`).join('')}</ul>`; }
 document.addEventListener('click', e => { if (e.target && e.target.id === 'vf-go') { e.target.disabled = true; vfRun(($('vf-code') || {}).value || '').catch(err => { $('vf-out').innerHTML = `<p class="warn">Vérification impossible : ${esc(err.message)}</p>`; }).finally(() => { e.target.disabled = false; }); } });
+/* Lot 8 · famille 4 : textes du comparateur calculés dans la page publiée. Le choix des constats (quels indicateurs, quelles catégories) reste celui
+   de la génération ; les chiffres, le côté (A ou B) et l'ordre suivent le jeu et le choix A / B du visiteur. Un texte modifié à la main reste tel quel (daté). */
+const ngS = v => "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }') + "'";
+const ngH = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const ngCap = e => `(${e}).charAt(0).toUpperCase() + (${e}).slice(1)`;
+const ngSide = s => `(cal[cmp.${s}] || cmp.${s})`;
+function verdLive(c, i, b) { const C = DOC.cmp, sib = DOC.blocks.filter(x => x.on !== false && FCK.includes(x.kind) && x.kind !== 'vsverdict'), Q = [], IT = [], cx = c.cx, U = UP(), D0 = DE();
+  const an = (nm, sel, w, extra = '') => Q.push(`<div hidden ods-adv-analysis="${nm}" ods-adv-analysis-context="${cx}" ods-adv-analysis-select="${sel}" ods-adv-analysis-where="${w}"${extra} ods-adv-analysis-limit="${/group-by/.test(extra) ? 60 : 1}"><i>{{ hw.${nm} = ${nm}; '' }}</i></div>`);
+  const mx = (a, z) => `(${a} > ${z} ? ${a} : ${z})`, mn = (a, z) => `(${a} < ${z} ? ${a} : ${z})`, nb = (e, d) => `(${e} | number:${d})`;
+  ['a', 'b'].forEach(s => an(`vc${s}${i}`, 'count(*) as n', fWng(s)));
+  const A = `hw.vca${i}[0].n`, B = `hw.vcb${i}[0].n`, R = `(${mn(A, B)} ? ${mx(A, B)} / ${mn(A, B)} : 1)`, G = `(${A} >= ${B} ? 'a' : 'b')`;
+  IT.push({ ok: `${A} != null`, s: G, sc: `(${R} >= 1.1 ? 9 : 2)`, t: `(${R} >= 1.1 ? ${nb(R, 1)} + ${ngS(` fois plus ${D0}${U} (`)} + ${nb(mx(A, B), 0)} + ' contre ' + ${nb(mn(A, B), 0)} + ')' : ${nb(`${mx(A, B)} - ${mn(A, B)}`, 0)} + ${ngS(` ${U} de plus`)})` });
+  sib.forEach((x, j) => { const L = ((fieldOf(P, x.field) || {}).label || '').toLowerCase(), fx = x.field ? fq(x.field) : null;
+    if (x.kind === 'vsind') (x.nums || []).forEach((nm, k) => { const g = fieldOf(P, nm), id = `vm${j}_${k}`; ['a', 'b'].forEach(s => an(`${id}${s}${i}`, `median(${fq(nm)}) as m`, `${fWng(s)} and ${fq(nm)} is not null`));
+      const a = `hw.${id}a${i}[0].m`, z = `hw.${id}b${i}[0].m`, M = mx(`(${a} < 0 ? -${a} : ${a})`, `(${z} < 0 ? -${z} : ${z})`);
+      IT.push({ ok: `(${a} != null ? (${z} != null ? ${a} != ${z} : false) : false)`, s: `(${a} > ${z} ? 'a' : 'b')`, sc: `6 * ((${a} - ${z}) < 0 ? ${z} - ${a} : ${a} - ${z}) / (${M} || 1e-9) * 10`, t: `${ngS(`${(g ? g.label : nm).toLowerCase()} médiane plus élevée (`)} + ${nb(mx(a, z), 1)} + ' contre ' + ${nb(mn(a, z), 1)} + ')'` }); });
+    if ((x.kind === 'vsdonut' || x.kind === 'vswaffle') && fx) { const id = `vd${j}`, K = (() => { const ka = P.cross[fKey(KINDS[x.kind].id, x, C.a)] || [], kb = P.cross[fKey(KINDS[x.kind].id, x, C.b)] || []; return [...new Set([...ka.slice(0, 6), ...kb.slice(0, 6)].map(y => y.k))]; })();
+      ['a', 'b'].forEach(s => Q.push(`<div hidden ods-adv-analysis="${id}${s}${i}" ods-adv-analysis-context="${cx}" ods-adv-analysis-select="count(*) as n" ods-adv-analysis-where="${fWng(s)} and ${fx} is not null" ods-adv-analysis-group-by="${fx} as k" ods-adv-analysis-limit="200"><i ng-repeat="y in ${id}${s}${i}">{{ hw.${id}${s}${i}[y.k] = y.n; hw.${id}${s}t${i} = ($first ? 0 : hw.${id}${s}t${i}) + y.n; '' }}</i></div>`));
+      K.forEach(k => { const a = `((hw.${id}a${i}[${ngS(k)}] || 0) / (hw.${id}at${i} || 1e12))`, z = `((hw.${id}b${i}[${ngS(k)}] || 0) / (hw.${id}bt${i} || 1e12))`, d = `(${a} - ${z})`;
+        IT.push({ ok: `(${d} >= .05 ? true : ${d} <= -.05)`, s: `(${d} > 0 ? 'a' : 'b')`, sc: `(${d} < 0 ? -${d} : ${d}) * 40`, t: `${nb(`${mx(a, z)} * 100`, 1)} + ${ngS(` % « ${k} » pour ${L}, contre `)} + ${nb(`${mn(a, z)} * 100`, 1)} + ' %'` }); }); }
+    if (x.kind === 'vsbump' && fx) { const id = `vb${j}`; ['a', 'b'].forEach(s => an(`${id}${s}${i}`, 'count(*) as n', `${fWng(s)} and ${fx} is not null`, ` ods-adv-analysis-group-by="${fx} as k" ods-adv-analysis-order-by="n desc"`));
+      const ta = `hw.${id}a${i}[0].k`, tb = `hw.${id}b${i}[0].k`; ['a', 'b'].forEach(s => IT.push({ ok: `(${ta} != null ? (${tb} != null ? ${ta} != ${tb} : false) : false)`, s: `'${s}'`, sc: '3', t: `'« ' + ${s === 'a' ? ta : tb} + ${ngS(` » en tête pour ${L}`)}` })); }
+    if (x.kind === 'vspicto' && fx && x.pv != null) { const id = `vp${j}`; ['a', 'b'].forEach(s => an(`${id}${s}${i}`, 'count(*) as n', `${fWng(s)} and ${fx} = ${hesc(ksql(x.pv))}`));
+      const a = `(hw.${id}a${i}[0].n || 0)`, z = `(hw.${id}b${i}[0].n || 0)`; IT.push({ ok: `${a} != ${z}`, s: `(${a} > ${z} ? 'a' : 'b')`, sc: '5', t: `${nb(mx(a, z), 0)} + ${ngS(` « ${x.pv} » pour ${L}, contre `)} + ${nb(mn(a, z), 0)}` }); } });
+  const H = `hw.vi${i}`, set = IT.map((x, k) => `${H}[${k}].ok = ${x.ok}; ${H}[${k}].s = ${x.s}; ${H}[${k}].sc = ${x.sc}; ${H}[${k}].t = ${x.t}; `).join('');
+  const side = s => `<div class="${s}"><b>{{ ${ngSide(s)} }}</b><span ng-repeat="x in ${H} | filter:{ok: true, s: '${s}'}:true | orderBy:'-sc' | limitTo:3">{{ ${ngH(`$first ? ${ngCap('x.t')} : x.t`)} }}{{ $last ? '.' : ' ; ' }}</span><span ng-if="!(${H} | filter:{ok: true, s: '${s}'}:true).length">Pas d'écart marqué sur les indicateurs de la page.</span></div>`;
+  const tit = `(${R} < 1.1 ? ${ngS(`Autant ${D0}${U}, mais pas les mêmes ${U}.`)} : (${G} === 'a' ? ${ngSide('a')} : ${ngSide('b')}) + ' : ' + ${nb(R, 1)} + ${ngS(` fois plus ${D0}${U}.`)})`;
+  return `<div ng-init="${H} = ${H} || [${IT.map(() => '{}').join(', ')}]">${Q.join('')}<i hidden>{{ ${ngH(set)} '' }}</i><p class="fvh">{{ ${ngH(tit)} }}</p><div class="fvd">${side('a')}${side('b')}</div></div><p class="blk-note">Verdict recalculé en direct pour les deux valeurs choisies ; les constats retenus sont ceux de la génération.</p>`; }
+{ const VH = KINDS.vsverdict.hw; KINDS.vsverdict.hw = function (c, i, f, fn, f2, fn2, b) { if (!DOC.cmp || b.ved) return VH.apply(this, arguments); try { return verdLive(c, i, b); } catch (e) { return VH.apply(this, arguments); } }; }
+{ const VC = verdictChange; verdictChange = (b, p, el) => { const r = VC(b, p, el); if (r) b.ved = true; return r; }; }
+/* Lot 8 · famille 4 : constats « À retenir » recalculés dans la page publiée. Le sujet de chaque constat (quel champ) est celui de la génération ;
+   valeurs, noms en tête et fractions suivent le jeu. Un constat modifié à la main, ou venu d'une autre source (matrice, récit), reste figé et daté. */
+function factLive(c, i, k, f) { const q = f.q, g = fieldOf(P, q.f); if (!g) return null; const X = fq(q.f), id = `fa${i}_${k}`, U = UP(), cx = c.cx, L = g.label.toLowerCase();
+  const an = (nm, sel, w, x = '', lim = 1) => `<div hidden ods-adv-analysis="${nm}" ods-adv-analysis-context="${cx}" ods-adv-analysis-select="${sel}" ods-adv-analysis-where="${w}"${x} ods-adv-analysis-limit="${lim}"><i>{{ hw.${nm} = ${nm}; '' }}</i></div>`;
+  const nn = `${X} is not null`;
+  if (q.k === 'cat') { const n = `hw.${id}v[0].n`, t = `hw.${id}t[0].n`, sh = `(${n} / ${t})`;
+    const fr = `(${sh} >= .45 && ${sh} <= .55 ? 'Un sur deux' : ${sh} >= .3 && ${sh} < .36 ? 'Un sur trois' : ${sh} >= .22 && ${sh} < .28 ? 'Un sur quatre' : ${sh} >= .64 && ${sh} <= .69 ? 'Deux sur trois' : ${sh} >= .72 && ${sh} <= .78 ? 'Trois sur quatre' : (${sh} * 100 | number:1) + ' %')`;
+    return { q: an(`${id}v`, 'count(*) as n', nn, ` ods-adv-analysis-group-by="${X} as k" ods-adv-analysis-order-by="n desc"`) + an(`${id}t`, 'count(*) as n', nn),
+      tt: `'« ' + hw.${id}v[0].k + ' » d\\'abord'`, t: `« {{ hw.${id}v[0].k }} » d'abord`, x: `<b>{{ ${ngH(fr)} }}</b> : {{ ${n} | number:0 }} ${hesc(U)} sur {{ ${t} | number:0 }} ont « {{ hw.${id}v[0].k }} » pour ${hesc(L)}.` }; }
+  if (q.k === 'zone') { const T = j => `hw.${id}v[${j}]`, l = `hw.${id}v[hw.${id}v.length - 1]`, fl = `(${T(2)}.n - ${T(2)}.n % 1000)`;
+    return { q: an(`${id}v`, 'count(*) as n', nn, ` ods-adv-analysis-group-by="${X} as k" ods-adv-analysis-order-by="n desc"`, q.n || 10),
+      tt: `${T(0)}.k + ' en tête'`, t: `{{ ${T(0)}.k }} en tête`, x: `<b>{{ ${T(0)}.k }}</b>, <b>{{ ${T(1)}.k }}</b> et <b>{{ ${T(2)}.k }}</b> comptent chacun {{ ${ngH(`${fl} >= 1000 ? 'plus de ' + (${fl} | number:0) : 'au moins ' + (${T(2)}.n | number:0)`)} }} ${hesc(U)}{{ ${ngH(`${T(2)}.n / ${l}.n >= 1.5 ? ', ' + (${T(2)}.n / ${l}.n | number:0) + ' fois plus que ' + ${l}.k + ' (' + (${l}.n | number:0) + ')' : ''`)} }}.` }; }
+  if (q.k === 'num') { const r = `hw.${id}v[0]`, d = q.d || 0;
+    return { q: an(`${id}v`, `median(${X}) as md, avg(${X}) as mo, min(${X}) as mn, max(${X}) as mx, count(${X}) as n`, nn),
+      tt: `${ngS(g.label + ' : la moitié sous ')} + (${r}.md | number:${d})`, t: `${hesc(g.label)} : la moitié sous {{ ${r}.md | number:${d} }}`, x: `Médiane <b>{{ ${r}.md | number:${d} }}</b>, moyenne {{ ${r}.mo | number:1 }} ; de {{ ${r}.mn | number }} à {{ ${r}.mx | number }} sur {{ ${r}.n | number:0 }} valeurs renseignées.` }; }
+  return null; }
+{ const FH = KINDS.facts.hw; KINDS.facts.hw = function (c, i, f, fn, f2, fn2, b) { const it = factsOf(b); let live = 0, fixe = 0;
+    const H = it.map((x, k) => { let v = null; if (x.q && !x.ed) try { v = factLive(c, i, k, x); } catch (e) { v = null; }
+      if (!v && x.src && !x.ed && !/\d/.test(x.x || '')) { const m = /« (.+?) » en tête, devant « (.+?) »/.exec(String(x.t)), sb = DOC.blocks.find(y => y.id === x.src); const sf = sb && fieldOf(P, sb.field), raw = sf && sf.top && sf.top.length >= 2 ? [String(sf.top[0].label), String(sf.top[1].label)] : null; if (m && sb && raw && sb.title === x.t) { const hk = `hw.ld${x.src}`, ex = (j, sh) => `{{ (${hk} && ${hk}[${j}]) ? (${hk}[${j}].k == '${ngq(raw[j])}' ? '${ngq(sh)}' : ${hk}[${j}].k) : '${ngq(sh)}' }}`;
+        v = { q: '', t: hesc(x.t).split(hesc(`« ${m[1]} » en tête, devant « ${m[2]} »`)).join(`« ${ngH(ex(0, m[1]))} » en tête, devant « ${ngH(ex(1, m[2]))} »`), x: bold(hesc(x.x || '')) }; } }
+      if (v) live++; else fixe++;
+      return v ? `${v.q}<div class="fact"><h3><span class="n">${k + 1}</span>${v.t}</h3><p>${v.x}</p></div>` : `<div class="fact"><h3><span class="n">${k + 1}</span>${hesc(x.t)}</h3><p>${bold(hesc(x.x))}</p></div>`; });
+    if (!live) return FH.apply(this, arguments);
+    const per = typeof DOC !== 'undefined' && DOC && DOC.scope ? `le périmètre « ${hesc(DOC.scope.label)} »` : 'le jeu complet';
+    return `<div class="facts">${H.join('')}</div><p class="blk-note">${fixe ? `${live} constat${live > 1 ? 's' : ''} recalculé${live > 1 ? 's' : ''} en direct sur ${per} ; ${fixe} rédigé${fixe > 1 ? 's' : ''} ou modifié${fixe > 1 ? 's' : ''} à la main${b.fdate ? ` le ${hesc(b.fdate)}` : ''}, figé${fixe > 1 ? 's' : ''}.` : `Constats recalculés en direct sur ${per} ; sujets choisis à la génération${b.fdate ? ` (${hesc(b.fdate)})` : ''}.`}</p>`; }; }
+{ const PH = KINDS.pull.hw; KINDS.pull.hw = function (c, i, f, fn, f2, fn2, b) { if (!b.qbig || !b.qq) return PH.apply(this, arguments); let v = null; try { v = factLive(c, i, 0, { q: b.qq }); } catch (e) { v = null; } if (!v) return PH.apply(this, arguments);
+    return `${v.q}<i hidden>{{ hw.pt${b.id} = ${ngH(v.tt)}; '' }}</i><div class="pullb"><div class="pn">${v.t}</div><p class="pltx">${v.x}</p><small>${hesc(b.qcite || '')}</small></div><p class="blk-note">Chiffre recalculé en direct.</p>`; }; }
+{ const GPT = genHuwise; genHuwise = function (P0, D) { const r = GPT.apply(this, arguments); if (!r || !r.html || !D || !D.blocks) return r; const L = D.blocks.filter(b => b && b.kind === 'pull' && b.qbig && b.qq && b.title); if (!L.length) return r;
+  try { const dp = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${r.html}</body></html>`, 'text/html'); let n = 0;
+    L.forEach(b => { const sec = dp.getElementById('b-' + b.id); if (!sec || !sec.innerHTML.includes(`hw.pt${b.id}`)) return; sec.querySelectorAll('h2, h3').forEach(h => { if (h.closest('.pullb')) return; if (h.textContent.trim() === String(b.title).trim()) { h.textContent = `{{ hw.pt${b.id} || '${ngq(b.title)}' }}`; n++; } }); });
+    if (n) return { ...r, html: dp.body.innerHTML }; } catch (e) { console.warn('[exergue dynamique]', e); } return r; }; }
+{ const V2 = KINDS.vsverd2.hw; KINDS.vsverd2.hw = function (c, i, f, fn, f2, fn2, b) { const V = b.vlive, M = MI(); if (!V || !DOC.cmp || !M[V.m]) return V2.apply(this, arguments);
+    try { const I = M[V.m], O = (V.o || []).filter(x => M[x.id]), a = iE(I, 'a'), z = iE(I, 'b'), pt = e => `{{ ${ngH(e)} | number:1 }} %`, gap = `{{ ${ngH(`(${a} > ${z} ? ${a} - ${z} : ${z} - ${a})`)} | number:1 }}`, A = `{{ ${ngSide('a')} }}`, B = `{{ ${ngSide('b')} }}`;
+      const h3 = V.f === 'dc' ? `${A} : ${pt(a)} des ${hesc(V.base)} en « ${hesc(V.vl)} », contre ${pt(z)} en ${B}, soit ${gap} points d'écart.` : `${hesc(V.lab)} : ${pt(a)} pour ${A}, contre ${pt(z)} pour ${B}, soit ${gap} points d'écart.`;
+      const sub = O.map((x, k) => { const J = M[x.id], l = k === 0 && V.f !== 'dc' ? cap(x.lab) : x.lab; return `${hesc(l)} : ${pt(iE(J, 'a'))} contre ${pt(iE(J, 'b'))}`; }).join(' · ') + (O.length ? '.' : '');
+      return [I, ...O.map(x => M[x.id])].map(J => iNg(J, c.cx)).join('') + `<div class="vverd"><span class="ic">≠</span><div><h3>${h3}</h3><p>${sub}</p></div></div><p class="blk-note">Phrase recalculée en direct pour les deux valeurs choisies.</p>`; } catch (e) { return V2.apply(this, arguments); } }; }
 { const AS3 = applyStyle; applyStyle = function () { const r = AS3.apply(this, arguments); try { pfontApply(); } catch (e) { } return r; }; } // E3 : l'aperçu « polices de secours » suit le changement de modèle
 /* ---------- E1 (lot 2) : avec l'IA, la data story générée reçoit un titre et un chapeau rédigés (agent studio-redacteur) ----------
    Le texte renvoie aux chiffres par {{total}}, {{part_premier}}… ; le Studio les remplit, et la page publiée les recalcule (C1). */
