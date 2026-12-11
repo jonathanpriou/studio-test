@@ -12667,10 +12667,11 @@ function dgFix(html) { const dp = new DOMParser().parseFromString(`<!DOCTYPE htm
 /* ================= v72 · modèles DSFR (data story, tableau de bord) : graphiques remplacés par leurs équivalents DSFR =================
  * Barres, barres + Autres, sucettes → Classement (DSFR) ; treemap, anneau, gaufre → Tuiles de répartition (DSFR).
  * Seulement les blocs qui comptent des lignes (les blocs DSFR ne savent pas faire de somme ni de moyenne) et dont le champ est accepté par le bloc DSFR.
- * Une seule fois par bloc (_dsw garde le graphique d'origine) : un graphique remis à la main n'est plus remplacé ; quitter le modèle DSFR rétablit les originaux. */
+ * Au passage au modèle DSFR ou à la création de la page (DOC._dswK) ; un bloc ajouté ensuite garde le graphique choisi. Une seule fois par bloc (_dsw garde le graphique d'origine) : un graphique remis à la main n'est plus remplacé ; quitter le modèle DSFR rétablit les originaux. */
 const DSW = { bars: 'drank', barsplus: 'drank', lollipop: 'drank', treemap: 'dshare', donut: 'dshare', waffle: 'dshare' };
 const dswOn = () => typeof CUR !== 'undefined' && CUR && DIRS[CUR.dir] && DIRS[CUR.dir].dsfr && DIRS[CUR.dir].layout !== 'cmp' && !(typeof isPlanObs === 'function' && isPlanObs());
 function dsfrSwap() { if (typeof DOC === 'undefined' || !DOC || !DOC.blocks || typeof P === 'undefined' || !P) return 0; let n = 0;
+  if (dswOn()) { if (DOC._dswK === CUR.dir) return 0; DOC._dswK = CUR.dir; } else delete DOC._dswK; // seulement au passage au modèle DSFR ou à la création de la page : un bloc ajouté ensuite garde le graphique choisi
   if (dswOn()) DOC.blocks.forEach(b => { const k = DSW[b.kind]; if (!k || b._dsw || !KINDS[k] || !b.on || !b.field || b.field2 || b.slot || (b.ms && !/^count/.test(b.ms))) return;
       const f = fieldOf(P, b.field); if (!f || !kindsFor(f).includes(k)) return; b._dsw = b.kind; b.kind = k; n++; });
   else DOC.blocks.forEach(b => { if (!b._dsw) return; if (b.kind === DSW[b._dsw]) b.kind = b._dsw; delete b._dsw; });
@@ -14074,12 +14075,22 @@ body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inheri
 #iap .rb{display:block;width:100%;text-align:left;border:1.5px solid #dfe2ef;border-radius:12px;background:#fff;padding:8px 10px;margin-top:8px}#iap .rb b{display:block}#iap .rb small{color:#5b6080}
 body.iap-adj #out{position:fixed!important;z-index:2147482992;overflow:auto;border-radius:12px;box-shadow:0 6px 22px #0002;margin:0!important;transform:none!important}
 body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;outline:3px solid transparent;outline-offset:4px}body.iap-adj #out section[data-id]:hover{outline-color:rgba(51,85,255,.35)}body.iap-adj #out section.iap-sel{outline-color:#3355ff}#sip-tab{display:none!important}#tool #iap-rt{position:static!important;box-shadow:none!important;padding:9px 15px!important;font-size:13px!important}#iap-rt{position:fixed;top:72px;right:16px;z-index:60;border:0;border-radius:999px;background:#3355ff;color:#fff;font:700 13.5px system-ui,sans-serif;padding:9px 16px;box-shadow:0 6px 20px rgba(10,13,44,.25);cursor:pointer;display:none}#iap-rt.on{display:block}body.iap-rt-on #sip-tab{display:none!important}body.iap-man #drawer{display:flex!important;position:fixed!important;top:64px!important;right:0!important;bottom:0!important;height:auto!important;z-index:2147482999!important;box-shadow:-10px 0 30px #0003}body.iap-man #iap-side,body.iap-man #iap-rs{visibility:hidden}#iap-manbar{position:fixed;left:calc((100vw - 420px) / 2);transform:translateX(-50%);bottom:18px;z-index:2147483000;background:#0a0d2c;color:#fff;border-radius:16px;padding:10px 14px;display:flex;gap:12px;align-items:center;font:500 13.5px system-ui;box-shadow:0 10px 30px #0006;max-width:min(900px,92vw)}#iap-manbar span{opacity:.8}#iap-manbar button{border:0;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer;white-space:nowrap}#iap-manbar .b2{background:#fff;color:#0a0d2c}#iap-manbar .b1{background:#ffff64;color:#0a0d2c}#iap .iap-manb{margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#iap .iap-manb .b2{background:#fff;border:2px solid #3355ff;color:#3355ff;border-radius:99px;padding:8px 14px;font-weight:800;cursor:pointer}#iap .iap-mapic{font-size:40px;display:grid;place-items:center;height:90px}
+#iap .plq{background:#fff;border-radius:18px;padding:14px 16px;margin:0 0 16px;border:1.5px solid #d7dafb;box-shadow:0 14px 30px -26px rgba(20,24,80,.5)}
+#iap .plq .sub{color:#5b6080;font-size:12.5px;margin:6px 2px 0}#iap .plq .exq{margin-top:8px}
+#iap .plk{background:#fff;border-radius:18px;border:1.5px solid #e3e6f3;padding:12px 16px;margin-bottom:12px}#iap .plk h4{margin:0 0 8px;font-size:14.5px}#iap .plk h4 small{color:#5b6080;font-weight:500;margin-left:6px}
+#iap .plk .kg{display:flex;flex-wrap:wrap;gap:8px}#iap .plk .ki{border:1.5px solid #e3e6f3;border-bottom:3px solid #3355ff;border-radius:12px;padding:7px 11px;background:#fbfbff;font-size:12.5px;color:#5b6080;max-width:240px}#iap .plk .ki b{display:block;font-size:17px;color:#0b0b12}#iap .plk .ki.nw{background:#fffde0;border-bottom-color:#e3d400}
+#iap .plk .xb{display:flex;flex-wrap:wrap;gap:8px}#iap .plk .xi{display:inline-flex;gap:8px;align-items:center;border:1.5px solid #e3e6f3;border-radius:99px;padding:5px 6px 5px 12px;font-size:13px;background:#fbfbff}#iap .plk .xi.nw{background:#fffde0}#iap .plk .xi button{border:0;background:#fff;border-radius:99px;width:22px;height:22px;cursor:pointer;color:#5b6080}
+#iap .tg.nv{background:#ffff64;color:#1f2240}#iap .tg.md{background:#fff1c2;color:#7a5200}
+#iap .ch.nv{box-shadow:0 0 0 3px #ffff64}#iap .ch.md,#iap .ch.rt{box-shadow:0 0 0 3px #ffe08a}
+#iap .chm{border:0;background:none;color:#3355ff;font:700 12px 'Figtree';cursor:pointer;padding:3px 6px;border-radius:8px}#iap .chm:hover{background:#eef1ff}
+#iap .che{grid-column:2/-1;border-top:1px dashed #d7dafb;padding-top:10px;margin-top:2px}#iap .che .ask{margin-bottom:6px}
+#iap .plbusy{opacity:.55;pointer-events:none}
 @media (max-width:1050px){#iap .types{grid-template-columns:1fr}#iap .grid2{grid-template-columns:1fr}#iap .side{position:static}#iap .ch{grid-template-columns:34px 1fr}#iap .vis{grid-column:2;align-items:flex-start}#iap .st span{display:none}}`;
   function monter() {
     if ($('#iap')) return;
     const st = document.createElement('style'); st.id = 'iap-css'; st.textContent = CSS; document.head.appendChild(st);
     const d = document.createElement('div'); d.id = 'iap'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Studio avec l\'IA'); document.body.appendChild(d);
-    d.addEventListener('click', clic); d.addEventListener('input', saisie); d.addEventListener('change', change); d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'iap-cmd') envoyer(); });
+    d.addEventListener('click', clic); d.addEventListener('input', saisie); d.addEventListener('change', change); d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'iap-cmd') envoyer(); if (e.key === 'Enter' && e.target.id === 'iap-chq' && e.target.value.trim()) envoyerPlan(consigneChap(+e.target.dataset.chi, e.target.value.trim())); });
     window.addEventListener('resize', placer);
     document.addEventListener('click', e => { // sélection d'un chapitre dans la page (Ajuster)
       if (!document.body.classList.contains('iap-adj') || document.body.classList.contains('iap-man')) return; const s = e.target.closest && e.target.closest('#out section[data-id]'); if (!s) return;
@@ -14247,16 +14258,67 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return `<div class="grid2"><div>
     <h2>Valider le plan</h2><p>L'IA a proposé les chapitres ; le Studio a calculé et contrôlé chacun d'eux sur l'API du portail. Cochez, réordonnez, choisissez le graphique.</p>
     ${perCarte(P)}${lfCarte(P)}<div class="ctx">${per && !perCarte(P) ? `<span>📅 ${esc(per)}</span>` : ''}${(P.perimetre || []).length ? `<span>🎯 Périmètre : ${P.perimetre.map(x => esc(x.f) + ' = ' + x.vals.map(esc).join(', ')).join(' ; ')}</span>` : '<span>🎯 Périmètre : tout le jeu</span>'}<span>⏱ Plan prêt en ${s} s</span></div>
-    ${planVide(P, ecartes)}${cmpAB()}${attention(P)}${socleAvis(C)}
-    <div class="lst">${C.map((c, i) => { const o = options(c), on = !c.off, cur = c.viz || (o[0] || null); return `<article class="ch ${on ? '' : 'off'}"><div class="hd"><button data-up="${i}" aria-label="Monter">▲</button><button class="cb" data-tg="${i}" aria-label="${on ? 'Retirer' : 'Retenir'} ce chapitre">${on ? '✓' : ''}</button><button data-dn="${i}" aria-label="Descendre">▼</button></div>
-      <div><div class="no">CHAPITRE ${i + 1}</div><h3>${esc(c.q)}</h3><div class="how">${c.libre ? 'Requête libre · ' + esc(c.clair) : 'Calcul du Studio : ' + esc(c.clair)}</div>
-      <div class="tags">${c.origine === 'studio' ? '<span class="tg st">Proposé par le Studio</span>' : '<span class="tg ia">✦ Proposé par l\'IA</span>'}<span class="tg st">✓ calculé et contrôlé</span>${(c.alertes || []).concat(c.vizNote ? [c.vizNote] : []).map(a => `<span class="tg w">⚠ ${esc(a)}</span>`).join('')}${c.libre && P.obs ? '<span class="tg w">⚠ non reprise dans l\'Observatoire</span>' : ''}</div>
+    ${planVide(P, ecartes)}${cmpAB()}${attention(P)}${socleAvis(C)}${barrePlan()}${rangeesPlan()}
+    <div class="lst">${C.map((c, i) => { const o = options(c), on = !c.off, cur = c.viz || (o[0] || null); const dm = PA.diff && PA.diff[c.k]; return `<article class="ch ${on ? '' : 'off'}${dm ? ' ' + dm : ''}"><div class="hd"><button data-up="${i}" aria-label="Monter">▲</button><button class="cb" data-tg="${i}" aria-label="${on ? 'Retirer' : 'Retenir'} ce chapitre">${on ? '✓' : ''}</button><button data-dn="${i}" aria-label="Descendre">▼</button></div>
+      <div><div class="no">CHAPITRE ${i + 1}</div><h3>${esc(c.titreU || c.q)}</h3><div class="how">${c.libre ? 'Requête libre · ' + esc(c.clair) : 'Calcul du Studio : ' + esc(c.clair)}</div>
+      <div class="tags">${c.origine === 'studio' ? '<span class="tg st">Proposé par le Studio</span>' : '<span class="tg ia">✦ Proposé par l\'IA</span>'}<span class="tg st">✓ calculé et contrôlé</span>${(c.alertes || []).concat(c.vizNote ? [c.vizNote] : []).map(a => `<span class="tg w">⚠ ${esc(a)}</span>`).join('')}${c.libre && P.obs ? '<span class="tg w">⚠ non reprise dans l\'Observatoire</span>' : ''}${dm === 'nv' ? '<span class="tg nv">✦ Nouveau</span>' : dm === 'md' ? '<span class="tg md">✎ Modifié</span>' : dm === 'rt' ? '<span class="tg md">Retiré</span>' : ''}${barrePlanOK() && PA.chEdit !== i ? `<button class="chm" data-chmod="${i}">✦ Modifier</button>` : ''}</div>
       ${c.pourquoi ? `<div class="why">${esc(c.pourquoi)}</div>` : ''}</div>
-      <div class="vis">${minichart(c)}${cle(c) ? `<div class="kv" style="font-size:15px">${cle(c)}</div>` : ''}${o.length > 1 ? `<div class="vz">${o.slice(0, 5).map(t => `<button class="${t === cur ? 'on' : ''}" data-vz="${i}|${t}" title="${esc(libelleVz(t))}">${icone(t)}</button>`).join('')}</div><small style="color:#5b6080;font-size:12px">${esc(libelleVz(cur))}</small>` : ''}</div></article>`; }).join('')}</div>
+      <div class="vis">${minichart(c)}${cle(c) ? `<div class="kv" style="font-size:15px">${cle(c)}</div>` : ''}${o.length > 1 ? `<div class="vz">${o.slice(0, 5).map(t => `<button class="${t === cur ? 'on' : ''}" data-vz="${i}|${t}" title="${esc(libelleVz(t))}">${icone(t)}</button>`).join('')}</div><small style="color:#5b6080;font-size:12px">${esc(libelleVz(cur))}</small>` : ''}${PA.rempl && PA.rempl[c.k] && (KK()[PA.rempl[c.k]] || {}).label ? `<small style="color:#000091;font-size:12px;font-weight:700">Dans la page : ${esc(KK()[PA.rempl[c.k]].label)}</small>` : ''}</div>${PA.chEdit === i ? editeurChap(c, i) : ''}</article>`; }).join('')}</div>
     ${ecartes.length ? `<details class="more"><summary>${ecartes.length} chapitre${ecartes.length > 1 ? 's' : ''} écarté${ecartes.length > 1 ? 's' : ''} par le Studio</summary><ul>${ecartes.map(x => `<li><b>${esc(x.question)}</b> : ${esc(x.raison)}</li>`).join('')}</ul></details>` : ''}
-    </div><aside class="side"><div class="lab">Aperçu de la page</div><div class="ipv"><div class="k">${esc(P0().title || '')}</div><h4>${esc(PA.intent || P0().title || '')}</h4><ol>${C.filter(c => !c.off).map((c, i) => `<li><span class="n2">${String(i + 1).padStart(2, '0')}</span><span>${esc(c.q)}</span></li>`).join('')}</ol></div>
+    </div><aside class="side"><div class="lab">Aperçu de la page</div><div class="ipv"><div class="k">${esc(P0().title || '')}</div><h4>${esc(PA.intent || P0().title || '')}</h4><ol>${C.filter(c => !c.off).map((c, i) => `<li><span class="n2">${String(i + 1).padStart(2, '0')}</span><span>${esc(c.titreU || c.q)}</span></li>`).join('')}</ol></div>
     <div class="imeta"><div class="r"><span>Modèle</span><b>${esc((modeles(PA.type).find(m => m.k === (PA.type === 'obs' ? PA.obs : PA.dir)) || {}).t || '')}</b></div><div class="r"><span>Chapitres retenus</span><b>${C.filter(c => !c.off).length}</b></div><div class="r"><span>Lecture estimée</span><b>${Math.max(2, C.filter(c => !c.off).length)} min</b></div><div class="r"><span>Calculs</span><b>Studio · API Explore v2.1</b></div></div></aside></div>`;
   }
+  /* ---------------- Lot 9 · itérer sur le plan avec l'IA (étape « Valider le plan ») ----------------
+     La demande passe par le même agent et les mêmes opérations qu'à l'étape Ajuster. La page est composée (une fois, invisible) pour que le Studio
+     calcule le résultat ; le plan est ensuite mis à jour depuis la page. « Garder » valide, « Revenir » rétablit le plan et la page d'avant. */
+  const barrePlanOK = () => !!(SIA().isLive && SIA().isLive()) && PA.type !== 'obs';
+  function exemplesPlan() { const F = (P0().fields || []), C = (ST().prop || { chap: [] }).chap, pris = new Set(C.map(c => String(c.k || '').split('|')[1])), out = [];
+    const t = F.find(f => f.type === 'text' && !f.skip && !pris.has(f.name) && f.k >= 3 && f.k <= 40 && !(typeof g('isCode') === 'function' && g('isCode')(f))); const nl = f => { let l = String(f.label || f.name); try { l = g('natLab')(l); } catch (e) { } return l === l.toUpperCase() ? l.toLowerCase() : l; }; if (t) out.push(`Ajoute un chapitre par ${nl(t)}`);
+    const n = F.find(f => f.type === 'num' && !f.skip); if (n) out.push(`Ajoute en chiffre clé la moyenne de ${nl(n)}`);
+    const v = C.findIndex(c => !c.off && c.viz !== 'lollipop' && !c.libre && (ST().prop.chap.length > 1)); if (v >= 0 && C[v].ch && C[v].ch.vals && C[v].ch.vals.length > 2) out.push(`Passe le chapitre ${v + 1} en sucettes`);
+    return out.slice(0, 3); }
+  function barrePlan() { if (!barrePlanOK()) return '';
+    const rs = PA.prev ? PA.prev.html.replace('La page à gauche montre le résultat.', 'Le plan ci-dessous montre le résultat.') : (PA.rs || ''), occ = !!PA.rs && !PA.prev;
+    return `<div class="plq" id="iap-plq"><div class="ask"><span>✦</span><input id="iap-cmd" aria-label="Demande à l'IA sur le plan" placeholder="Ajoutez ou modifiez : un chapitre, un chiffre clé, un graphique… ex. « ajoute un chapitre sur … »" autocomplete="off" ${occ ? 'disabled' : ''}><button class="go" data-send ${occ ? 'disabled' : ''}>Envoyer</button></div>
+      <p class="sub">L'IA traduit la demande, le Studio la calcule sur l'API du portail ; vous gardez ou annulez le résultat. Autant de fois que nécessaire.</p><div id="iap-rs2">${rs}</div>${rs ? '' : `<div class="exq">Exemples :${exemplesPlan().map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>`}</div>`; }
+  function editeurChap(c, i) { return `<div class="che"><div class="ask"><span>✦</span><input id="iap-chq" data-chi="${i}" aria-label="Modification de ce chapitre" placeholder="Que faut-il changer dans ce chapitre ? ex. en part plutôt qu'en nombre, seulement les 10 premiers…" autocomplete="off"><button class="go" data-chsend="${i}">Envoyer</button></div>
+      <div class="chips">${["En part (%) plutôt qu'en nombre", 'Seulement les 10 premiers', 'Change de graphique', 'Reformule le titre'].map(x => `<button class="chip" data-chsug="${esc(x)}">${esc(x)}</button>`).join('')}<button class="chip" data-chmod="-1">Fermer</button></div></div>`; }
+  function rangeesPlan() { if (!PA.genere) return ''; const D = D0(), B = (D.blocks || []).filter(b => b.on !== false);
+    const K = B.filter(b => b.kind === 'kpis'), X = B.filter(b => b._ajout && !['kpis', 'mx'].includes(b.kind)), KK0 = KK();
+    if (!K.length && !X.length) return '';
+    const its = b => { try { return (g('kpiItems') || (x => x.items || []))(b); } catch (e) { return b.items || []; } }, val = it => { try { const v = g('kpiValue')(it); if (v == null) return '…'; const O = (g('KOPS') || {})[it.op] || {}; return g('F')(v, g('kpiDec')(it)) + (O.pct ? ' %' : ''); } catch (e) { return '…'; } }, lab = it => { try { return g('kpiLabel')(it); } catch (e) { return it.label || ''; } };
+    const nv = b => PA.diffB && PA.diffB.has(b.id) ? ' nw' : '';
+    return `${K.length ? `<div class="plk"><h4>Chiffres clés<small>${K.length > 1 ? K.length + ' rangées · ' : ''}en tête de page</small></h4><div class="kg">${K.map(b => its(b).map(it => `<div class="ki${nv(b)}"><b>${esc(val(it))}</b>${esc(lab(it))}</div>`).join('')).join('')}</div></div>` : ''}
+      ${X.length ? `<div class="plk"><h4>Ajouté à la page<small>hors chapitres · se règle à l'étape Ajuster</small></h4><div class="xb">${X.map(b => `<span class="xi${nv(b)}">${esc(String(b.title || (KK0[b.kind] || {}).label || b.kind).slice(0, 60))} <small style="color:#8a8fb0">${esc((KK0[b.kind] || {}).label || '')}</small><button data-xoff="${esc(b.id)}" title="Retirer de la page">✕</button></span>`).join('')}</div></div>` : ''}`; }
+  async function preparerPlan() { // la page est composée une fois (invisible), sur le plan tel qu'il est coché
+    if (PA.genere) { reporter(); return; }
+    PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio compose la page pour pouvoir calculer votre demande (une seule fois, 10 à 40 s)…</div></div>`; dessiner();
+    const yr = await perAvantComposer(), X0 = extras(); await composerPage(); remettre(X0); if (yr) { try { perFiltre(yr); } catch (e) { } } try { lfAppliquer(); } catch (e) { }
+    try { const n = await socleGarantir(true); void n; } catch (e) { } }
+  const photoPlan = () => ((ST().prop || { chap: [] }).chap).map(c => ({ k: c.k, q: c.q, off: !!c.off, viz: c.viz || null, titreU: c.titreU || null }));
+  function synchroPlan() { // la page (après l'opération) → le plan : cases, ordre, graphiques, titres
+    const S = ST(), C = S.prop && S.prop.chap, D = D0(); if (!C || !D.blocks) return;
+    const parK = new Map(); D.blocks.forEach(b => { if (b._iacR) return; const k = b._iac || cleB(b); if (k && !parK.has(k)) parK.set(k, b); });
+    C.forEach(c => { const b = parK.get(c.k); if (!b) return; if (D.type !== 'obs') c.off = b.on === false;
+      if (b.mx && b.mx.vizBy === 'u' && b.mx.viz) c.viz = b.mx.viz; if (b._titreU && b.title && b.title !== c.q) c.titreU = String(b.title); });
+    if (D.type !== 'obs') { const ord = b => D.blocks.indexOf(b); C.sort((a, z) => { const A = parK.get(a.k), Z = parK.get(z.k); return (A ? ord(A) : 1e6) - (Z ? ord(Z) : 1e6); }); } }
+  function marquerDiff(avant, blocsAvant) { const C = (ST().prop || { chap: [] }).chap, d = {};
+    C.forEach(c => { const a = avant.find(x => x.k === c.k); if (!a) { if (!c.off) d[c.k] = 'nv'; return; } if (!a.off && c.off) d[c.k] = 'rt'; else if (a.off !== !!c.off || (a.viz || null) !== (c.viz || null) || (a.titreU || null) !== (c.titreU || null)) d[c.k] = 'md'; });
+    PA.diff = d; PA.diffB = new Set((D0().blocks || []).filter(b => !blocsAvant.has(b.id)).map(b => b.id)); }
+  function restaurerPlan(av) { const C = (ST().prop || { chap: [] }).chap; C.forEach(c => { const a = av.find(x => x.k === c.k); if (a) { c.off = a.off; c.viz = a.viz || undefined; if (a.titreU) c.titreU = a.titreU; else delete c.titreU; } });
+    C.sort((x, z) => { const i = av.findIndex(a => a.k === x.k), j = av.findIndex(a => a.k === z.k); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j); }); }
+  async function envoyerPlan(txt) {
+    if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; }
+    const i = $('#iap-cmd'); const consigne = (txt || (i && i.value) || '').trim(); if (!consigne) return;
+    const av = photoPlan(), cases = (ST().prop || { chap: [] }).chap.map(c => [c.k, !!c.off]);
+    try { await preparerPlan(); } catch (e) { PA.rs = `<div class="cd"><p class="warn">La page n'a pas pu être composée : ${esc(e.message)}</p></div>`; dessiner(); return; }
+    const blocsAvant = new Set((D0().blocks || []).map(b => b.id)); void cases;
+    await envoyerCore(consigne);
+    synchroPlan(); if (PA.type !== 'obs') PA.dir = C0().dir || PA.dir;
+    if (PA.prev) { PA.prev.plan = av; marquerDiff(av, blocsAvant); } else { PA.diff = null; PA.diffB = null; }
+    PA.chEdit = null; dessiner(); const q = $('#iap-plq'); if (q && PA.prev) q.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  function consigneChap(i, txt) { const c = ST().prop.chap[i]; return `Dans le chapitre « ${c.titreU || c.q} » : ${txt}`; }
+
   function barre2() {
     const S = ST(), ok = etatPlan() === 'pret', C = ok ? S.prop.chap : [], n = C.filter(c => !c.off).length;
     const M = PL().matrice && PL().matrice(), ab = PA.type !== 'cmp' || !M || !M.S.cmp || (M.S.cmp.a != null && M.S.cmp.b != null && String(M.S.cmp.a) !== String(M.S.cmp.b) && !(PL().conflitCmp && PL().conflitCmp(M)));
@@ -14277,7 +14339,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (PA.compose) return; const S = ST(); if (!S.prop) return;
     if (PA.genere) { reporter(); aller(3); return; } // page déjà composée : le plan s'applique aux blocs existants
     PA.compose = true; dessiner();
-    try { const yr = await perAvantComposer(); await composerPage(); if (yr) { try { perFiltre(yr); } catch (e) { console.warn('[parcours IA] filtre Année', e); } } try { lfAppliquer(); } catch (e) { console.warn('[parcours IA] agrégat par défaut', e); } try { const n = await socleGarantir(true); if (n) { PA.socleNote = n; SIA().toast && SIA().toast('Carte socle : ' + n); } } catch (e) { console.warn('[parcours IA] carte socle', e); } PA.compose = false; aller(3); }
+    try { const yr = await perAvantComposer(), X0 = extras(); await composerPage(); remettre(X0); if (yr) { try { perFiltre(yr); } catch (e) { console.warn('[parcours IA] filtre Année', e); } } try { lfAppliquer(); } catch (e) { console.warn('[parcours IA] agrégat par défaut', e); } try { const n = await socleGarantir(true); if (n) { PA.socleNote = n; SIA().toast && SIA().toast('Carte socle : ' + n); } } catch (e) { console.warn('[parcours IA] carte socle', e); } PA.compose = false; aller(3); }
     catch (e) { PA.compose = false; PA.erreur = e.message; dessiner(); const m = $('#iap main'); if (m) m.insertAdjacentHTML('afterbegin', `<div class="err" style="margin-bottom:14px">La page n'a pas pu être composée : ${esc(String(e.message).replace(/\.+$/, ''))}. <a href="#" data-expert>Ouvrir la matrice (mode expert)</a></div>`); }
   }
   async function perAvantComposer() { // renvoie l'année à mettre dans le filtre, après avoir recalculé le plan sur toutes les périodes
@@ -14332,10 +14394,10 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     C.sort((a, b) => pos(a.q) - pos(b.q));
     await composerPage(); return avant;
   }
-  const cleB = b => b._iak || (b.kind === 'mx' && b.mx ? b.mx.r + '|' + b.mx.c : null);
+  const cleB = b => b._iak || (b.kind === 'mx' && b.mx ? b.mx.r + '|' + b.mx.c : b._remplace && b._iac ? b._iac : null);
   function reporter() { // le plan validé (ordre, cases, graphiques, titres) appliqué aux blocs de la page
     const D = D0(), S = ST(); if (!D.blocks || !S.prop) return; const C = S.prop.chap, slots = [], B = [];
-    D.blocks.forEach((b, i) => { const c = C.find(x => x.k === cleB(b)); if (c) { slots.push(i); B.push([b, c]); } });
+    D.blocks.forEach((b, i) => { if (b._iacR) return; /* chapitre remplacé par un bloc du modèle (DSFR) : c'est le remplaçant qui suit le plan */ const c = C.find(x => x.k === cleB(b)); if (c) { slots.push(i); B.push([b, c]); } });
     if (D.type !== 'obs') { B.sort((x, y) => C.indexOf(x[1]) - C.indexOf(y[1])); slots.forEach((i, j) => { D.blocks[i] = B[j][0]; }); }
     B.forEach(([b, c]) => { b._iac = c.k; if (D.type !== 'obs') b.on = !c.off; if (c.origine === 'ia' && c.q && !b._titreU) b.title = c.q; if (c.viz && b.mx && !c.libre) { b.mx.viz = c.viz; b.mx.vizBy = 'u'; } });
     rendre();
@@ -14881,7 +14943,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const M = N(consigne).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !V.has(w)), d = pageDesc();
     const sc = d.blocs.map(b => { const t = N([b.libelle, b.titre, b.type, b.champ].join(' ')); return { id: b.id, s: M.filter(w => t.includes(w.slice(0, 5))).length }; }).filter(x => x.s).sort((a, z) => z.s - a.s).slice(0, 3).map(x => x.id);
     return sc.length && !/titre|surtitre|chapeau|introduction|en-t[êe]te|page|mod[èe]le|fond|couleur|onglet|unit[ée]/i.test(consigne) ? sc : sc.concat(['page']); }
-  async function envoyer(txt) {
+  async function envoyer(txt) { if (PA.etape === 2) return envoyerPlan(txt); return envoyerCore(txt); }
+  async function envoyerCore(txt) {
     const i = $('#iap-cmd'), consigne = (txt || (i && i.value) || '').trim(); if (!consigne) return;
     if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; }
     const t0 = Date.now(); PA.rs = `<div class="cd"><div class="pg"><i></i>Le Studio prépare la modification…</div><p class="mute">« ${esc(consigne)} »</p></div>`; cotes();
@@ -15003,13 +15066,17 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (d.mo) { if (PA.type === 'obs') PA.obs = d.mo; else PA.dir = d.mo; if (PA.genere && PA.type !== 'obs') styler(PA.dir); dessiner(); return; }
     if (d.sans !== undefined) return sortir(true);
     if (d.next === '2') return aller(2);
-    if (d.next === '3') return composer();
+    if (d.next === '3') { if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; } return composer(); }
     if (d.step) { const n = +d.step; if (n >= 1 && n <= PA.max && n !== PA.etape) { if (n === 1 && PA.genere) { /* retour au choix du type : la page sera recomposée */ } aller(n); } return; }
     const S = ST(), C = S.prop && S.prop.chap;
     if (d.tg != null && C) { C[+d.tg].off = !C[+d.tg].off; dessiner(); return; }
     if (d.up != null && C && +d.up > 0) { const i = +d.up; [C[i - 1], C[i]] = [C[i], C[i - 1]]; dessiner(); return; }
     if (d.dn != null && C && +d.dn < C.length - 1) { const i = +d.dn; [C[i + 1], C[i]] = [C[i], C[i + 1]]; dessiner(); return; }
     if (d.vz && C) { const [i, v] = d.vz.split('|'); C[+i].viz = v; dessiner(); return; }
+    if (d.chmod != null) { PA.chEdit = +d.chmod >= 0 ? +d.chmod : null; dessiner(); const e2 = $('#iap-chq'); if (e2) e2.focus(); return; }
+    if (d.chsend != null) { const e2 = $('#iap-chq'), v = e2 && e2.value.trim(); if (v) return envoyerPlan(consigneChap(+d.chsend, v)); return; }
+    if (d.chsug && PA.chEdit != null) return envoyerPlan(consigneChap(PA.chEdit, d.chsug));
+    if (d.xoff) { const x = (D0().blocks || []).find(y => y.id === d.xoff); if (x) { x.on = false; rendre(); } dessiner(); return; }
     // Ajuster
     if (d.tab != null) { PA.tab = +d.tab; dessiner(); return; }
     if (d.desel !== undefined) { PA.sel = null; cotes(); return; }
@@ -15028,10 +15095,10 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (d.add) { const x = (D0().blocks || []).find(y => y.id === d.add); if (x) { const D = D0(), V = chapitres().filter(y => y.on); D.blocks.splice(D.blocks.indexOf(x), 1); D.blocks.splice(V.length ? D.blocks.indexOf(V[V.length - 1]) + 1 : D.blocks.length, 0, x); x.on = true; } rendre(); dessiner(); return; }
     if (d.send !== undefined) return envoyer();
     if (d.ex) { const i = $('#iap-cmd'); if (i) i.value = d.ex; return envoyer(d.ex); }
-    if (d.keep !== undefined) { PA.prev = null; dessiner(); return; }
-    if (d.undo !== undefined && PA.prev) { const pv = PA.prev; PA.prev = null;
-      if (pv.avant) { PA.rs = '<div class="cd"><div class="pg"><i></i>Retour à la page précédente : le Studio recalcule…</div></div>'; cotes(); recomposer(rep => { Object.keys(rep).forEach(k => delete rep[k]); Object.assign(rep, pv.avant); }).then(() => { PA.rs = null; restaurerOrdre(pv.snap); rendre(); dessiner(); }, e => { PA.rs = `<div class="cd"><p class="warn">${esc(e.message)}</p></div>`; cotes(); }); return; }
-      restaurerPage(pv.snap); rendre(); dessiner(); return; }
+    if (d.keep !== undefined) { PA.prev = null; PA.diff = null; PA.diffB = null; dessiner(); return; }
+    if (d.undo !== undefined && PA.prev) { const pv = PA.prev; PA.prev = null; PA.diff = null; PA.diffB = null; const rplan = () => { if (pv.plan) restaurerPlan(pv.plan); };
+      if (pv.avant) { PA.rs = '<div class="cd"><div class="pg"><i></i>Retour à la page précédente : le Studio recalcule…</div></div>'; cotes(); recomposer(rep => { Object.keys(rep).forEach(k => delete rep[k]); Object.assign(rep, pv.avant); }).then(() => { PA.rs = null; restaurerOrdre(pv.snap); rplan(); rendre(); dessiner(); }, e => { PA.rs = `<div class="cd"><p class="warn">${esc(e.message)}</p></div>`; cotes(); }); return; }
+      restaurerPage(pv.snap); rplan(); rendre(); dessiner(); return; }
     if (d.rsx !== undefined) { PA.rs = null; cotes(); return; }
     if (d.pub) return rediger(d.pub);
     if (d.use !== undefined && PA.redacO) { const D = D0(); D.title = PA.redacO.titre; D.lead = PA.redacO.chapeau; PA.redac = ''; PA.redacO = null; rendre(); cotes(); return; }
