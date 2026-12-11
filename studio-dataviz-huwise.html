@@ -14059,7 +14059,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
       const f = (P0().fields || []).find(x => x.name === s.field); if (!f || f.type !== 'text' || !(f.k >= 3)) return null;
       const vals = s.vals.filter(x => x.hit.length === s.best && x.hit.some(t => String(t).length >= 4)).map(x => x.v).slice(0, 3);
       return vals.length && vals.length <= 3 ? { f: s.field, vals } : null; } catch (e) { return null; } }
-  const typeOK = k => { try { return g('typeOK')(k); } catch (e) { return true; } };
+  const typeOK = k => { try { return g('typeOK')(k === 'ia' ? 'obs' : k); } catch (e) { return true; } };
   function ouvrir(k) { // la matrice du type choisi, invisible : l'agent et le Studio y préparent le plan
     const S0 = ST(); S0.sansOff = k === 'obs';
     try { g('typeAsk')(k); } catch (e) { console.warn('[parcours IA]', e); }
@@ -14082,7 +14082,8 @@ body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inheri
 #iap .intent{display:flex;gap:16px;align-items:center;background:#0b0b12;color:#fff;border-radius:20px;padding:16px 22px;margin-bottom:22px}
 #iap .intent .q{font-weight:800;font-size:18px;color:#ffff64}#iap .intent .m{color:#aab0d6;font-size:13px}#iap .intent .ds{margin-left:auto;text-align:right;font-size:13px;color:#cfd3f1}#iap .intent .ds b{display:block;color:#fff;font-size:15px}
 #iap h2{font-size:30px;letter-spacing:-.02em;font-weight:900;margin:0}#iap h2 + p{color:#5b6080;margin:4px 0 18px}
-#iap .types{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:12px}
+#iap .mini0.ia i:last-child{background:conic-gradient(#e5b04a,#d6456f,#3355ff,#4aa58a,#e5b04a)!important;opacity:.85}
+#iap .types{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:12px}
 #iap .ty{position:relative;text-align:left;background:#fff;border:2px solid transparent;border-radius:22px;padding:18px;display:grid;grid-template-columns:96px 1fr;gap:16px;align-items:center;transition:.2s;box-shadow:0 1px 0 #e3e6f3;color:inherit}
 #iap .ty:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(29,43,216,.12)}#iap .ty.on{border-color:#3355ff;background:linear-gradient(180deg,#fff,#f3f5ff)}#iap .ty[disabled]{opacity:.45;cursor:not-allowed}
 #iap .ty b{font-size:18px;display:block}#iap .ty span{color:#5b6080;font-size:13.5px}#iap .ty .rec{position:absolute;top:-10px;right:16px;background:#ffff64;font:800 11.5px 'Figtree';padding:3px 10px;border-radius:99px;color:#0b0b12}
@@ -14193,7 +14194,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const P = P0(); return `<div class="intent"><div><div class="m">${PA.intent ? 'Votre intention' : 'Sans intention écrite'}</div><div class="q">${PA.intent ? '« ' + esc(PA.intent) + ' »' : 'L\'IA propose l\'essentiel du jeu'}</div></div><div class="ds"><b>${esc(P.title || P.ds || '')}</b>${esc(P.dom || '')}${P.N ? ' · ' + Number(P.N).toLocaleString('fr-FR') + ' lignes' : ''}${P.fields ? ' · ' + P.fields.length + ' champs' : ''}</div></div>`;
   }
   function aller(n) {
-    PA.etape = n; PA.max = Math.max(PA.max, n); const d = $('#iap'); d.classList.toggle('adj', n === 3); document.body.classList.toggle('iap-adj', n === 3);
+    PA.etape = n; PA.max = Math.max(PA.max, n); if (n === 3 && PA.ia) { const D = D0(); if (!D.agent || !D.agent.on) D.agent = { src: 'ex', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; if (!PA._iaTab) { PA._iaTab = 1; PA.tab = 3; PA.sel = null; } } const d = $('#iap'); d.classList.toggle('adj', n === 3); document.body.classList.toggle('iap-adj', n === 3);
     if (n !== 3) { const o = $('#out'); if (o) o.style.cssText = ''; }
     if (n === 3 && PA.type === 'obs') { const pl = D0().plan; if (pl && String(PA.obs || '')[0] === 'C' && String(pl.model || '')[0] !== 'C' && !PA.prev) PA.rs = `<div class="cd"><div class="cdh"><h4>Modèle remplacé</h4><button class="x" data-rsx>×</button></div><p class="mute">Les modèles « Carte socle » sont construits autour d'une carte-filtre (une carte par territoire qui filtre toute la page). Le plan retenu n'en a pas : le Studio a pris le modèle « ${esc((modeles('obs').find(m => m.k === pl.model) || {}).t || pl.model)} ». Pour une Carte socle, ajoutez au plan un chapitre « par territoire » affiché en carte.</p></div>`; }
     dessiner(); d.scrollTop = 0; try { if (n === 3) bancDessiner(); else { const bx = document.getElementById('iap-banc'); if (bx) bx.remove(); } } catch (e) { }
@@ -14208,7 +14209,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   }
 
   /* ---------------- 2. Votre page : type + modèle ---------------- */
-  const MINI = { story: [[8, 58, 40, 8], [8, 38, 60, 8], [8, 18, 25, 8]], cmp: [[8, 20, 38, 50], [54, 20, 38, 50]], obs: [[4, 8, 56, 84], [62, 8, 30, 38], [62, 52, 30, 40]] };
+  const MINI = { story: [[8, 58, 40, 8], [8, 38, 60, 8], [8, 18, 25, 8]], cmp: [[8, 20, 38, 50], [54, 20, 38, 50]], obs: [[4, 8, 56, 84], [62, 8, 30, 38], [62, 52, 30, 40]], ia: [[4, 8, 46, 84], [52, 8, 22, 38], [52, 52, 22, 40], [78, 8, 18, 84]] };
   function modeles(k) {
     const DIRS = g('DIRS') || {};
     if (k === 'obs') return (g('OBS_MODELS') || []).map(([m, t, d]) => ({ k: m, t: ((g('OPL_VAR') || {})[m]) || t, d: ((g('OPL_DESC') || {})[m]) || d, obs: 1 }));
@@ -14235,13 +14236,13 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       return h;
     } catch (e) { return ''; }
   }
-  const TYS = [['story', 'Data story', 'Un message, des constats commentés, une conclusion'], ['cmp', 'Comparateur', 'A face à B : deux valeurs côte à côte'], ['obs', 'Observatoire', 'Une carte des territoires et des onglets']];
+  const TYS = [['story', 'Data story', 'Un message, des constats commentés, une conclusion'], ['cmp', 'Comparateur', 'A face à B : deux valeurs côte à côte'], ['obs', 'Observatoire', 'Une carte des territoires et des onglets'], ['ia', 'Dashboard IA', 'Un observatoire et un assistant IA qui sait ce que regarde le lecteur']];
   function lirePer() { try { const E = ST().prop && ST().prop.essai, M = PL().matrice && PL().matrice(), v = E && E.perV !== undefined ? E.perV : M && M.S.per ? M.S.per.v : null; PA.perV = v != null && v !== '__all' && !Array.isArray(v) ? v : null; } catch (e) { } }
   function etatPlan() { const S = ST(), M = PL().matrice && PL().matrice(); if (S.status === 'erreur') return 'err'; return S.prop && M && S.prop.S === M.S ? 'pret' : 'cours'; }
   function ecran1() {
     const L = modeles(PA.type), cur = PA.type === 'obs' ? PA.obs : PA.dir;
     return `<h2>Votre page</h2><p>Choisissez la forme, puis le modèle. Pendant ce temps, l'IA prépare le plan.</p>
-    <div class="types">${TYS.map(([k, t, ds]) => { const ok = typeOK(k); return `<button class="ty ${k === PA.type ? 'on' : ''}" data-ty2="${k}" ${ok ? '' : 'disabled title="Ce jeu n\'a pas les champs nécessaires"'}>${k === PA.rec ? '<span class="rec">Recommandé</span>' : ''}<div class="mini0">${MINI[k].map(([x, y, w, h]) => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</div><div><b>${t}</b><span>${ds}</span></div></button>`; }).join('')}</div>
+    <div class="types">${TYS.map(([k, t, ds]) => { const ok = typeOK(k); return `<button class="ty ${(k === 'ia' ? PA.ia : !PA.ia && k === PA.type) ? 'on' : ''}" data-ty2="${k}" ${ok ? '' : 'disabled title="Ce jeu n\'a pas les champs nécessaires"'}>${k === PA.rec ? '<span class="rec">Recommandé</span>' : ''}<div class="mini0${k === 'ia' ? ' ia' : ''}">${MINI[k].map(([x, y, w, h]) => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</div><div><b>${t}</b><span>${ds}</span></div></button>`; }).join('')}</div>
     <p class="vide">Vous préférez composer vous-même ? <a href="#" data-sans>Continuer sans l'IA →</a></p>
     ${PA.type === 'cmp' ? '<div class="note">⚖️ <span>Comparateur : vous confirmerez les deux valeurs comparées (A et B) à l\'étape suivante.</span></div>' : ''}
     <div class="lab">Modèles · ${esc((TYS.find(x => x[0] === PA.type) || [])[1])}</div>
@@ -14516,7 +14517,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return `<div class="adjbar"><b>${esc(P0().title || '')}</b><span class="pill">${esc(D.type === 'obs' ? 'Observatoire' : D.type === 'cmp' ? 'Comparateur' : 'Data story')} · ${V.length} chapitre${V.length > 1 ? 's' : ''}${D.type === 'obs' && D.plan && D.plan.model && (g('OPL_VAR') || {})[D.plan.model] ? ' · ' + esc((g('OPL_VAR') || {})[D.plan.model]) : m.label ? ' · ' + esc(m.label) : ''}</span><span class="sp"></span><button class="b2" data-step="2">← Retour au plan</button><button class="go" data-fin>Générer la page →</button></div>
     <div class="adjw"><div class="ask"><span>✦</span><input id="iap-cmd" placeholder="Demandez une modification, comme à un collègue… ex. « passe le chapitre 3 en sucettes »" autocomplete="off"><button class="go" data-send>Envoyer</button></div>
     <div class="exq">Exemples :${exemples().map(t => `<button class="chip" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-    <div class="tabs">${[[0, 'Graphiques'], [1, 'Textes'], [2, 'Ajouter un bloc']].map(([i, t]) => `<button class="${i === PA.tab ? 'on' : ''}" data-tab="${i}">${t}</button>`).join('')}<button class="lnk" data-expert>Ouvrir dans la matrice (mode expert)</button></div></div>
+    <div class="tabs">${[[0, 'Graphiques'], [1, 'Textes'], [2, 'Ajouter un bloc'], [3, '✦ Assistant IA']].map(([i, t]) => `<button class="${i === PA.tab ? 'on' : ''}" data-tab="${i}">${t}</button>`).join('')}<button class="lnk" data-expert>Ouvrir dans la matrice (mode expert)</button></div></div>
     <div class="adjb"><div id="iap-prev"></div><div class="sidep"><div id="iap-rs"></div><div id="iap-side"></div></div></div>`;
   }
   function apercu(b, cls) { // aperçu réel d'un bloc (même dessin que la page), réduit
@@ -14552,6 +14553,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       <h4 style="margin-top:14px;font-size:14px">Ou demandez une proposition au Studio</h4><div class="chips">${['élus et direction', 'grand public', 'presse'].map(p => `<button class="chip ${PA.pub === p ? 'on' : ''}" data-pub="${p}">${p}</button>`).join('')}</div><div id="iap-redac">${PA.redac || ''}</div></div>
       <div class="cd"><h4>Titres des blocs</h4><p class="mute">Modifiés en direct dans la page.</p>${V.map((b, i) => `<label class="lbl">${String(i + 1).padStart(2, '0')}</label><input data-cl="${esc(b.id)}" value="${esc(b.title || '')}">`).join('')}</div>`;
     }
+    if (PA.tab === 3) { sd.innerHTML = `<div id="iap-agent"></div>`; try { SIA().assistant.afficher($('#iap-agent')); } catch (e) { sd.insertAdjacentHTML('beforeend', `<p class="err">${esc(e.message)}</p>`); } }
     if (PA.tab === 2) {
       const off = chapitres().filter(x => !x.on && !x._iacR), cat = catalogueBlocs(), tx = TXT(), Kc = cat.filter(c => ['kpis', 'filters', 'facts', 'pull'].includes(c.k)), Gc = cat.filter(c => !['kpis', 'filters', 'facts', 'pull'].includes(c.k));
       const carte = (c, i) => { const nb = { ...((g('cardBlock') || (x => g('mk')(x.k, x.f, x.f2)))(c)), id: 'pa' + i }; if (!c.go) todo.push(nb); return `<button class="rb" data-cat="${i}">${c.go ? '' : apercu(nb)}<b>${esc(c.t || (K[c.k] || {}).label)}</b><small>${esc((K[c.k] || {}).label)}${c.f ? ' · ' + esc(c.f.label) + (c.f2 ? ' × ' + esc(c.f2.label) : '') : c.s ? ' · ' + esc(c.s) : ''}</small></button>`; };
@@ -15158,6 +15160,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (d.iapill !== undefined) { const pb = $('#sia-pill'); if (pb) pb.click(); return; }
     if (d.quit !== undefined) return quitter();
     if (d.relance !== undefined) return relancerIA();
+    if (d.ty2 === 'ia' || (d.ty2 && PA.ia)) { const ia = d.ty2 === 'ia'; PA.ia = ia; const D = D0(); if (ia) D.agent = { on: true, src: 'ex', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; else if (D.agent) D.agent.on = false; const t = ia ? 'obs' : d.ty2; if (t !== PA.type) { PA.type = t; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); } dessiner(); return; }
     if (d.ty2 && d.ty2 !== PA.type) { PA.type = d.ty2; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); dessiner(); return; }
     if (d.mo) { if (PA.type === 'obs') PA.obs = d.mo; else PA.dir = d.mo; if (PA.genere && PA.type !== 'obs') styler(PA.dir); dessiner(); return; }
     if (d.sans !== undefined) return sortir(true);
@@ -15336,7 +15339,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const camel = s => norm(s).split(' ').filter(Boolean).map((w, i) => i ? w[0].toUpperCase() + w.slice(1) : w).join('').slice(0, 40) || 'valeur';
   const ART = /^(artifactName|artifactScopeType|artifactScopeId)$/;
-  const ST = { liste: null, tenant: '', err: '', charge: false, test: null, testEnCours: false, verif: '' };
+  const ST = { host: null, liste: null, tenant: '', err: '', charge: false, test: null, testEnCours: false, verif: '' };
   const DOC = () => g('DOC') || {}, P = () => g('P') || {};
   const ag = () => DOC().agent || null;
   const sauver = a => { const D = DOC(); D.agent = a; regen(); };
@@ -15469,11 +15472,15 @@ Chaque analyse commence par la question posée et le contexte (les informations 
 #hwa table{width:100%;border-collapse:collapse;margin-top:8px}#hwa td,#hwa th{padding:5px 6px;border-bottom:1px solid #262c66;text-align:left;vertical-align:middle}#hwa th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;opacity:.7}
 #hwa code{background:#0a0e2a;color:#cfe3ff;border-radius:5px;padding:1px 5px}#hwa .ok{color:#6fe3b2;font-weight:800}#hwa .wa{color:#ffc46b;font-weight:800}#hwa .ko{color:#ff8fa8;font-weight:800}
 #hwa .bil{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}#hwa .bil div{background:#0a0e2a;border-radius:12px;padding:8px 10px}#hwa .bil b{display:block;font-size:18px}
+#hwa.lt{background:#fff;color:#1F2240;border:1.5px solid #e3e6f3}#hwa.lt input[type=text],#hwa.lt select,#hwa.lt textarea,#hwa.lt code,#hwa.lt .bil div,#hwa.lt .rep{background:#f5f6fb;color:#1F2240;border-color:#d9ddef}#hwa.lt button{background:#f3ee3c}#hwa.lt button.s{background:#fff;color:#3355ff;border-color:#3355ff}#hwa.lt td,#hwa.lt th{border-color:#eceef6}#hwa.lt .ok{color:#127a4c}#hwa.lt .wa{color:#8a5200}#hwa.lt .ko{color:#b3261e}#hwa.lt table{table-layout:fixed}#hwa.lt td:first-child{width:30%;font-size:12px;overflow-wrap:anywhere}#hwa.lt td:last-child{width:22px}#hwa.lt select{max-width:100%;width:100%}#hwa.lt .bil{grid-template-columns:1fr 1fr}#hwa.lt .r>select{flex:1 1 100%}
 #hwa .rep{background:#0a0e2a;border-radius:12px;padding:10px 12px;margin-top:8px;white-space:pre-wrap}`;
-  function rendre() {
-    const pan = $('#hwpanel .ui-sheet'); if (!pan) return;
+  function rendre() { carte(ST.host); }
+  function carte(host) {
+    const pan = host || $('#hwpanel .ui-sheet'); if (!pan) return;
     if (!$('#hwa-css')) { const st = document.createElement('style'); st.id = 'hwa-css'; st.textContent = CSSP; document.head.appendChild(st); }
-    let box = $('#hwa'); if (!box) { box = document.createElement('div'); box.id = 'hwa'; const ref = $('#sia-pub') || pan.querySelector('.hint') || pan.firstElementChild; ref.insertAdjacentElement('afterend', box); }
+    let box = $('#hwa'); if (box && !pan.contains(box)) { box.remove(); box = null; }
+    if (!box) { box = document.createElement('div'); box.id = 'hwa'; if (host) host.appendChild(box); else { const ref = $('#sia-pub') || pan.querySelector('.hint') || pan.firstElementChild; ref.insertAdjacentElement('afterend', box); } }
+    box.classList.toggle('lt', !!host);
     const A = ag() || { on: false, src: 'ex', map: {} }, br = (window.StudioIA || {}).bridge, ext = br && br.via === 'extension';
     if (!A.on) { box.innerHTML = `<label><input type="checkbox" id="hwa-on"> <b class="t">Assistant IA de la page</b></label> <span class="m">— ajoute un agent d'agents-admin, ouvert par une icône ✦ sur chaque bloc, qui sait ce que regarde le lecteur.</span>`; $('#hwa-on').onchange = () => { sauver({ ...A, on: true, src: A.src || 'ex', tenant: A.tenant || (br && br.tenant) || '' }); rendre(); }; return; }
     const S = sources(), opt = (v, cur) => S.map(s => `<option value="${esc(s.k)}"${s.k === cur ? ' selected' : ''}>${esc(s.t)}</option>`).join('');
@@ -15529,11 +15536,11 @@ Chaque analyse commence par la question posée et le contexte (les informations 
       ST.verif = r.error ? '✗ ' + r.error : x ? `✓ « ${x.affiche || x.nom} » existe dans l'espace ${r.tenant}${x.actif ? '' : ' (inactif)'} · ${varsCtx(x).length} variable(s) lue(s)` : `✗ aucun agent « ${a.nom} » dans l'espace ${r.tenant}`; rendre(); };
   }
   function brancherPanneau() { const HR = window.hwRefresh; if (typeof HR !== 'function' || HR._hwa) return;
-    const f = async function () { const r = await HR.apply(this, arguments); try { rendre(); } catch (e) { console.warn(e); } return r; }; f._hwa = 1; window.hwRefresh = f; }
+    const f = async function () { const r = await HR.apply(this, arguments); try { const hp = $('#hwpanel'); if (hp && hp.classList.contains('open')) { ST.host = null; carte(null); } } catch (e) { console.warn(e); } return r; }; f._hwa = 1; window.hwRefresh = f; }
   function init() { brancherExport(); brancherPanneau(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 0)); else setTimeout(init, 0);
   setTimeout(init, 1500);
-  const api = { _test: { setListe: (l, t) => { ST.liste = l; ST.tenant = t || ''; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab }, rendre, lire, tester };
+  const api = { afficher: h => { ST.host = h || null; carte(ST.host); }, _test: { setListe: (l, t) => { ST.liste = l; ST.tenant = t || ''; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab }, rendre, lire, tester };
   if (window.StudioIA) window.StudioIA.assistant = api; else window.StudioIA = { assistant: api };
 })();
 
