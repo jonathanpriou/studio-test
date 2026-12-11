@@ -1894,7 +1894,7 @@ function rulerCap(f) { if (!(typeof TLAY === 'function' && TLAY()) || !f.hist ||
 const kpiCol = (b, it, k) => { const pc = (b && b.pc) || {}, c = it.col || (k === 0 ? pc.a : pc.b) || ''; return c ? ` style="color:${c};--kc:${c}"` : ''; };
 function kpiItems(b) { if (!b.items) b.items = [{ op: 'count' }, ...(b.fields || []).map(f => ({ op: 'avg', field: f }))]; return b.items; }
 function kpiLabel(it) { if (it.label) return it.label; const f = fieldOf(P, it.field), l = f ? f.label : '';
-  return { count: cap(UP()), distinct: `${cap(l)} : valeurs différentes`, eq: `${cap(l)} = «\u00a0${it.val}\u00a0»`, share: `Part ${cap(l)} = «\u00a0${it.val}\u00a0»`, filled: `${cap(l)} renseigné`,
+  return { count: typeof DOC !== 'undefined' && DOC && DOC.pm ? 'Lignes du jeu' : cap(UP()), distinct: `${cap(l)} : valeurs différentes`, eq: `${cap(l)} = «\u00a0${it.val}\u00a0»`, share: `Part ${cap(l)} = «\u00a0${it.val}\u00a0»`, filled: `${cap(l)} renseigné`,
     ratio: `${cap(l)} ÷ ${(fieldOf(P, it.field2) || {}).label || ''}`, sum: `${cap(l)} au total`, avg: `${cap(l)} moyen`, med: `${cap(l)} médian`, min: `${cap(l)} minimum`, max: `${cap(l)} maximum` }[it.op] || l; }
 const kpiDec = it => KOPS[it.op].pct || ((it.op === 'avg' || it.op === 'med') && !(fieldOf(P, it.field) || {}).int) || (it.op === 'avg') ? 1 : 0;
 const kpiKey = it => `${it.op}|${it.field || ''}|${it.field2 || ''}|${it.val ?? ''}`;
@@ -4802,7 +4802,7 @@ function terriSetup() { if (!P || !DOC || DOC._tset) return; DOC._tset = true; c
   if (!DOC.blocks.some(b => b.kind === 'kpis')) { const kb = mk('kpis'); kb.items = (typeof kpiSuggest === 'function' ? kpiSuggest() : [{ op: 'count' }]).slice(0, 4); kb.title = 'Les chiffres clés'; DOC.blocks.unshift(kb); add.push('les chiffres clés de l\'en-tête'); }
   if (!DOC.blocks.some(b => b.kind === 'facts')) { const fb = mk('facts'); fb.title = 'Trois chiffres pour comprendre'; fb.facts = factsAuto(); fb.fdate = new Date().toLocaleDateString('fr-FR'); if (fb.facts.length) { DOC.blocks.splice(1, 0, fb); add.push('la bande « À retenir »'); } }
   const hk = DOC.blocks.find(b => b.kind === 'kpis'); if (hk) kpiItems(hk).forEach(it => { if (it.label) return; const f = fieldOf(P, it.field), l = f ? f.label.toLowerCase() : '';
-    if (it.op === 'count') it.label = `${UP()} au total`; else if (it.op === 'eq' && /^oui$/i.test(String(it.val))) it.label = `${UP()} ${l}${/s$/.test(l) ? '' : 's'}`; else if (it.op === 'avg') it.label = `de ${l} en moyenne`; else if (it.op === 'med') it.label = `de ${l} (médiane)`; });
+    if (it.op === 'count') it.label = DOC.pm ? 'lignes du jeu' : `${UP()} au total`; else if (it.op === 'eq' && /^oui$/i.test(String(it.val))) it.label = `${UP()} ${l}${/s$/.test(l) ? '' : 's'}`; else if (it.op === 'avg') it.label = `de ${l} en moyenne`; else if (it.op === 'med') it.label = `de ${l} (médiane)`; });
   if (DOC.title2 === undefined) { const pl = placeOf(); DOC.title2 = ''; if (pl) { DOC.title1 = DOC.title; DOC.title = `Tout ${pl},`; DOC.title2 = `en ${UP()}.`; } }
   terriPrep(); if (add.length && typeof toast === 'function') toast(`Modèle Territoire — ajout : ${add.join(' et ')} (réglables comme les autres blocs)`); }
 // Carte de l'en-tête : la carte du territoire de la page si elle existe, sinon la ville trouvée d'après les lieux et le champ qui s'y relie le mieux
@@ -9044,11 +9044,11 @@ const fbChapW = b => { if (!b || b.kind !== 'mx' || !b.mx || typeof fltOf !== 'f
 { const ML = mxLive; mxLive = function (b) { const W = fbChapW(b); if (!W) return ML(b);
     if (b.mx.c === 'gpt') { const sn = b.mx.snap || {}; return ML({ ...b, mx: { ...b.mx, snap: { ...sn, where: [sn.where, W].filter(Boolean).map(x => '(' + x + ')').join(' and ') } } }); }
     const m0 = typeof MXE_SYNC !== 'undefined' ? MXE_SYNC : null; let r0 = null; try { r0 = m0 && mxRow(m0, b); } catch (e) { }
-    const lfK = !!(r0 && r0.lfW) || (typeof lfFocSuit === 'function' && lfFocSuit()), oSel = typeof isPlanObs === 'function' && isPlanObs() && typeof OPL !== 'undefined' && OPL.sel && !oplTerrAxis(b) ? OPL.sel : null, oFF = oSel ? oplFF() : null, KEY = W + '|lf:' + (lfK ? 1 : 0) + '|opl:' + (oSel || ''); // 10 déc. : la carte-filtre s'ajoute aux chapitres suivis par la barre
+    const lfK = !!(r0 && r0.lfW) || (typeof lfFocSuit === 'function' && lfFocSuit()), oSel = typeof isPlanObs === 'function' && isPlanObs() && typeof OPL !== 'undefined' && OPL.sel && !oplTerrAxis(b) ? OPL.sel : null, oFF = oSel ? oplFF() : null, noLF = !!(DOC.lfDef && (b.fx || []).includes(DOC.lfDef.f)), KEY = W + '|lf:' + (lfK ? 1 : 0) + '|opl:' + (oSel || '') + '|nolf:' + (noLF ? 1 : 0); // 12 déc. : un chapitre qui fixe lui-même le poste (« frais de personnel », répartition par poste) n'hérite pas du poste par défaut // 10 déc. : la carte-filtre s'ajoute aux chapitres suivis par la barre
     let fd = FBX.get(KEY); if (!fd) { fd = { mx: DOC.mx }; FBX.set(KEY, fd); const D0 = DOC, fb = fltOf(b), ax = String(b.mx.c || '').replace(/^y:/, '');
       MXE.set(fd, mxEng(fd).then(m => { const S = m.state, F = (fb.filters || []).filter(Fi => Fi.field !== ax), pf = S.per && F.find(Fi => Fi.field === S.per.f && ((fb.sel || {})[Fi.field] || []).length);
         if (pf) { const v = fb.sel[pf.field].map(x => S.per.num ? +x : x); S.per = { ...S.per, v: v.length === 1 ? v[0] : v }; } // la barre choisit l'année : elle remplace la période du chapitre au lieu de s'y ajouter (sinon : résultat vide)
-        const LD = D0.lfDef, lfi = lfK && LD && F.find(Fi => Fi.field === LD.f && ((fb.sel || {})[Fi.field] || []).length);
+        const LD = D0.lfDef, lfi = !noLF && lfK && LD && F.find(Fi => Fi.field === LD.f && ((fb.sel || {})[Fi.field] || []).length); if (noLF && LD) S.foc = (S.foc || []).filter(x => !(x.f === LD.f && !x.terr));
         if (lfi) S.foc = (S.foc || []).map(x => x.f === LD.f && !x.terr && !x.not ? { ...x, vals: fb.sel[LD.f].slice() } : x); // périmètre sur l'agrégat = valeur par défaut : la barre la remplace
         if (lfi) S.rows.forEach(R => { if (R.lfW && String(R.w || '').includes(R.lfW)) R.w = String(R.w).split(R.lfW).join(`${LD.f} in (${fb.sel[LD.f].map(ksql).join(', ')})`); }); // la barre remplace la valeur par défaut de l'agrégat au lieu de s'y ajouter
         if (oSel && oFF) S.foc = [...(S.foc || []).filter(x => !x.terr), { f: oFF, vals: [oSel], not: false, terr: 1 }];
@@ -12702,6 +12702,20 @@ async function hvRepair() { try { const b = typeof tHV === 'function' && tHV(); 
     if (typeof render === 'function') render(); if (typeof toast === 'function') toast(`Carte de l'en-tête : « ${esc(old)} » ne relie pas les zones (${Math.round(e.cov * 100)} % des lignes reliées) ; remplacée par ${g ? 'la carte des lieux' : 'rien'}`); } catch (x) { console.warn('[hvRepair]', x); } }
 { const R8 = render; render = function () { const r = R8.apply(this, arguments); try { if (typeof DOC !== 'undefined' && DOC && DOC.blocks && DOC.blocks.some(b => b.slot === 'hvis' && b.kind === 'terr' && b.field && !b._covOk)) setTimeout(hvRepair, 0); } catch (x) { } return r; }; }
 
+/* ================= v74 · chiffres clés proposés (12 déc.) =================
+ * Plus de « moyenne d'un montant » ni de comptage de lignes affiché en euros : une mesure additionnable est additionnée, une valeur par habitant
+ * ou un taux est moyenné ; dans un jeu en format long, les chiffres portent sur le poste par défaut (« Dépenses totales »), pas sur tous les postes mélangés. */
+{ const KS0 = kpiSuggest; kpiSuggest = function () {
+    const NA = /par_hab|habitant|per_capita|taux|part\b|pourcent|ratio|moyen|indice|prix|population|^ptot|\bage\b/i, ok = f => f && !f.failed && !f.skip, L = DOC && DOC.lfDef, pm = DOC && DOC.pm && /^sum:([^:]+):/.exec(DOC.pm);
+    const nums = P.fields.filter(f => f.type === 'num' && ok(f)), add = f => !NA.test(f.name + ' ' + (f.label || '')), pw = String(P.where || '');
+    if (!L && !pm) return KS0.apply(this, arguments).map(it => { const f = fieldOf(P, it.field); return it.op === 'avg' && f && add(f) && /montant|€|euro|co[uû]t|budget|d[ée]pense|recette|chiffre|effectif|nombre/i.test(f.name + ' ' + (f.label || '')) ? { ...it, op: 'sum' } : it; })
+      .filter(it => !(it.field && new RegExp('\\b' + it.field + '\\b').test(pw))); // un champ déjà fixé par le périmètre de la page n'apporte rien
+    const W = L && L.v != null ? `${fq(L.f)} = ${ksql(L.v)}` : null, wv = W ? { w: W, val: 'w:' + W } : {}, out = [];
+    const main = pm ? fieldOf(P, pm[1]) : nums.find(add); if (main) out.push({ op: 'sum', field: main.name, ...wv, label: L && L.v ? String(L.v) : `${main.label} au total` });
+    const pc = nums.find(f => /par_hab|habitant|per_capita/i.test(f.name + ' ' + (f.label || ''))); if (pc) out.push({ op: 'avg', field: pc.name, ...wv, label: `${L && L.v ? L.v + ' ' : ''}par habitant` });
+    nums.filter(f => f !== main && f !== pc && add(f) && !(main && f.name.startsWith(main.name))).slice(0, 4 - out.length).forEach(f => out.push({ op: 'sum', field: f.name, ...wv, label: `${f.label}${L && L.v ? ' · ' + L.v : ''}` }));
+    return out.length ? out : KS0.apply(this, arguments); }; }
+
 { const AS3 = applyStyle; applyStyle = function () { const r = AS3.apply(this, arguments); try { pfontApply(); } catch (e) { } return r; }; } // E3 : l'aperçu « polices de secours » suit le changement de modèle
 /* ---------- E1 (lot 2) : avec l'IA, la data story générée reçoit un titre et un chapeau rédigés (agent studio-redacteur) ----------
    Le texte renvoie aux chiffres par {{total}}, {{part_premier}}… ; le Studio les remplit, et la page publiée les recalcule (C1). */
@@ -12750,6 +12764,7 @@ async function redStory() { const SIA = window.StudioIA; if (!SIA || !SIA.isLive
     const fromExt = ev.source === window, fromAdmin = ev.origin === ADMIN;
     if (m.kind === 'studio-bridge-ready' && fromExt) setBridge({ via: 'extension', ready: !!m.ready, tenant: m.tenant, why: m.why, portails: m.portails || [] });
     if (m.kind === 'studio-portail-reponse' && fromExt && WAITP[m.id]) { WAITP[m.id](m); delete WAITP[m.id]; }
+    if (m.kind === 'studio-agents-reponse' && fromExt && WAITP[m.id]) { WAITP[m.id](m); delete WAITP[m.id]; } // 12 déc. : liste des agents (extension 2.5, lecture seule)
     if (m.kind === 'studio-pong' && fromAdmin) setBridge({ via: 'favori', ready: true, tenant: m.tenant });
     if (m.kind === 'studio-ack' && (fromExt || fromAdmin)) ACK[m.id] = 1;
     if (m.kind === 'studio-answer' && WAIT[m.id] && (fromExt || fromAdmin)) WAIT[m.id](m);
@@ -12984,6 +12999,7 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
   window.StudioIA = {
     get mode() { return IA.mode; }, get bridge() { return IA.bridge; }, get journal() { return IA.journal.slice(); },
     ask, log, toast, onChange: f => IA.listeners.push(f), isLive: () => IA.mode === 'live' && !!(IA.bridge && IA.bridge.ready) || IA.mode === 'rec',
+    agents: { lister: tenant => portailMsg('studio-agents-liste', { tenant: tenant || '' }, 20000).then(r => r.error && /ne répond pas/.test(r.error) ? { error: "l'extension ne sait pas lire les agents : installez la version 2.5" } : r) },
     portail: { etat: dom => portailMsg('studio-portail-etat', { domaine: dom }, 8000), publier: (dom, page) => portailMsg('studio-portail-publier', { domaine: dom, page }, 70000), etape4 },
     _test: { rawAsk, setBridge, IA, bookmarklet }
   };
@@ -13030,6 +13046,9 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
     if (f.skip) return N && f.k > 0.5 * N ? (f.id ? 'code' : 'texte_libre') : 'libelle';
     return f.k != null && f.k > 300 ? 'libelle' : 'categorie';
   }
+  /* mesures qu'on n'additionne pas : taux, parts, moyennes, valeurs par habitant ou par unité, indices, prix, âges, populations */
+  const NONADD = /taux|part\b|pourcent|ratio|moyen|indice|prix|\bage\b|_age\b|par_hab|par habitant|per_capita|_ph$|par_eleve|par élève|par_km|par km|population|^ptot|\bpop\b/i;
+  const RX_LONG = /agr[eé]gat|indicateur|variable|^nature$|nature_(de_)?(la_)?(d[eé]pense|recette|compte)|^type_(de_)?mesure|categorie_de_mesure|libelle_indic|poste|rubrique/i;
   const CODE = /code|^id$|^id_|_id$|identifiant|num[ée]ro|siret|siren|uai|insee|postal|zip|url|lien|link|mail|phone|t[ée]l[ée]phone|facebook|twitter|messenger|rnb/i;
   const TYPE = { text: 'texte', num: 'nombre', date: 'date', geo: 'lieu' };
 
@@ -13044,11 +13063,12 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
     if (f.type === 'num' && role !== 'coordonnee') {
       Object.assign(c, { min: r3(f.mn), max: r3(f.mx), moyenne: r3(f.moy), mediane: r3(f.med) });
       if (f.int) c.entier = true;
-      if (role === 'mesure') c.additif = !!(a.unit === '€' || ADD.test(f.name)) && !/taux|part|pourcent|ratio|moyen|indice|prix|age/i.test(f.name);
+      if (role === 'mesure') c.additif = !!(a.unit === '€' || ADD.test(f.name)) && !NONADD.test(f.name + ' ' + (f.label || ''));
     }
     if (f.type === 'date' && f.years && f.years.length) { const ys = f.years.map(y => y.x).filter(x => x != null).sort((x, y) => x - y); c.annees = ys.length > 12 ? { de: ys[0], a: ys[ys.length - 1], nombre: ys.length } : ys; }
     if (role === 'periode' && f.type === 'text' && f.top) c.annees = f.top.map(t => String(t.label)).sort();
-    if (f.top && f.type === 'text' && role !== 'periode') c.exemples = f.top.filter(t => t.label != null && t.label !== '').slice(0, 5).map(t => cut(t.label, 40));
+    if (f._vals && f._vals.length && f.type === 'text' && role !== 'periode') c.valeurs = f._vals.map(v => cut(v, 50)); // 12 déc. : toutes les valeurs (≤ 150) : l'agent ne peut pas construire un plan sur des valeurs qu'il ne voit pas
+    else if (f.top && f.type === 'text' && role !== 'periode') c.exemples = f.top.filter(t => t.label != null && t.label !== '').slice(0, 5).map(t => cut(t.label, 40));
     if (f.failed) c.profil_incomplet = true;
     return c;
   }
@@ -13099,7 +13119,9 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
     res.champs.forEach(c => { if (!c._m && c.role === 'mesure') res.champs.forEach(d => { if (d !== c && !d._m && d.role === 'mesure' && stem(d.nom) === stem(c.nom)) c._sc = Math.max(c._sc, d._sc); }); });
     const asc = () => res.champs.filter(c => !c.racines).sort((x, y) => x._sc - y._sc || y._i - x._i);
     const steps = [
+      c => { if (c.valeurs && c.valeurs.length > 40 && !c.format_long) c.valeurs = c.valeurs.slice(0, 40); },
       c => { if (c.exemples) c.exemples = c.exemples.slice(0, 3); },
+      c => { if (c.valeurs && !c.format_long) { c.exemples = c.valeurs.slice(0, 5); delete c.valeurs; } },
       c => { delete c.distinct; delete c.remplissage; },
       c => { if (c.role === 'mesure') { delete c.moyenne; delete c.min; } },
       c => { delete c.libelle; delete c.exemples; delete c.mediane; delete c.annees; delete c.max; delete c.entier; delete c.additif; delete c.unite; delete c.profil_incomplet; }
@@ -13142,6 +13164,8 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
       champs_vides: all.filter(vide).map(c => c.nom),
       champs
     };
+    { const lf = champs.find(c => c.role === 'categorie' && c.distinct >= 3 && c.distinct <= 150 && RX_LONG.test(c.nom + ' ' + (c.libelle || '')) && !/juridique|statut/i.test(c.nom)), ms = champs.filter(c => c.role === 'mesure').map(c => c.nom);
+      if (lf && ms.length) { lf.format_long = true; out.format_long = { champ_poste: lf.nom, mesures: ms, lecture: `chaque ligne porte UN poste (« ${lf.nom} ») et son montant : toujours filtrer « ${lf.nom} » sur un poste (ou des postes de même niveau, sans total ni sous-total) avant d'additionner ; ne jamais additionner tous les postes` }; } }
     out = fit(out, out.intention, max);
     out.champs.forEach(c => delete c._i); if (!out.champs_vides.length) delete out.champs_vides;
     const manque = P.fields.map(f => f.name).filter(x => !nomsDuProfil(out).has(x));
@@ -13203,12 +13227,17 @@ body.editing .sia-pill{display:none!important}.sia-toast{position:fixed;left:50%
   function messageIA(intention, opts) {
     opts = opts || {}; const cat = opts.catalogue === false ? null : catalogueCompact(opts.modele);
     const reserve = cat ? size({ catalogue: cat }) + 20 : 0;
-    const pr = profilIA(intention, MAX - reserve); if (pr.erreur) return pr;
+    const pr = profilIA(intention, MAX - reserve - (opts.reserve || 0)); if (pr.erreur) return pr;
     const out = cat ? { ...pr, catalogue: cat } : pr;
-    if (size(out) > MAX) return { erreur: 'message trop long malgré la réduction (' + size(out) + ' caractères)' };
+    if (size(out) > MAX - (opts.reserve || 0)) return { erreur: 'message trop long malgré la réduction (' + size(out) + ' caractères)' };
     return out;
   }
-  const api = { nomsDuProfil, catalogueIA, catalogueCompact, profilIA, messageIA, blocsPour, _contexte: { roleOf, fit, MAX } };
+  /* 12 déc. : valeurs complètes des champs catégoriels (≤ 60 valeurs, ≤ 150 pour un champ « poste » de format long), lues sur le jeu entier */
+  async function completerValeurs() { const P = g('P'), j = g('j'), base = g('apiBase'); if (!P || !P.fields || !j || !base) return;
+    const L = P.fields.filter(f => f.type === 'text' && !f.failed && !f._vals && f.k >= 2 && (f.k <= 60 || (f.k <= 150 && RX_LONG.test(f.name + ' ' + (f.label || '')))) && (!f.top || f.top.length < f.k));
+    await Promise.all(L.slice(0, 12).map(async f => { try { const r = await j(base(P.dom, P.ds) + '/records?' + new URLSearchParams({ select: 'count(*) as n', group_by: `\`${f.name}\` as v`, order_by: 'n desc', limit: 150 }));
+      f._vals = (r.results || []).map(x => x.v).filter(v => v != null && v !== '').map(String); } catch (e) { } })); }
+  const api = { completerValeurs, nomsDuProfil, catalogueIA, catalogueCompact, profilIA, messageIA, blocsPour, _contexte: { roleOf, fit, MAX } };
   if (window.StudioIA) Object.assign(window.StudioIA, api); else window.StudioIA = api;
 })();
 
@@ -13390,7 +13419,8 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     if (!SIA || !SIA.isLive || !SIA.isLive() || !P || !P.fields || !P.ds) return;
     const key = P.dom + '|' + P.ds + '|' + intention();
     if (ST.key === key) return;
-    Object.assign(ST, { reouvert: false, manuel: false, key, status: 'attente', t0: Date.now(), ms: 0, rep: null, err: null, prop: null, snap: null, applied: false, hidden: false, frame: null });
+    Object.assign(ST, { corr: false, reouvert: false, manuel: false, key, status: 'attente', t0: Date.now(), ms: 0, rep: null, err: null, prop: null, snap: null, applied: false, hidden: false, frame: null });
+    try { if (SIA.completerValeurs) await Promise.race([SIA.completerValeurs(), new Promise(r => setTimeout(r, 6000))]); } catch (e) { } if (ST.key !== key) return; // valeurs complètes des catégories (6 s au plus)
     const msg = SIA.messageIA(intention() || undefined);
     if (msg.erreur) { Object.assign(ST, { status: 'erreur', err: msg.erreur }); return; }
     const r = await SIA.ask(AGENT, msg, checkForme);
@@ -13484,7 +13514,10 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     }
     function indicateur(I) {
       if (I && I.calcul === 'ratio') {
-        const a = simple(I.numerateur || I.numerator), b = simple(I.denominateur || I.denominator); if (a.err || b.err) return { err: 'ratio : ' + (a.err || b.err) };
+        const Na = I.numerateur || I.numerator, Db = I.denominateur || I.denominator; let a = simple(Na), b = simple(Db); if (a.err || b.err) return { err: 'ratio : ' + (a.err || b.err) };
+        // 12 déc. : chaque terme du rapport peut avoir son propre filtre (ex. encours de dette ÷ épargne brute dans un jeu en format long)
+        const sub = (x, T0) => { if (!T0 || !T0.filtre || !Object.keys(T0.filtre).length) return x; const F = filtrer(x.key, T0.filtre, []); return { key: F.key, verif: [...(x.verif || []), ...(F.verif || [])] }; };
+        a = sub(a, Na); b = sub(b, Db); if (a.key === b.key) return { err: 'ratio : numérateur et dénominateur identiques' };
         const key = 'ia:r:' + hash(a.key + '/' + b.key + I.pourcentage);
         if (!row(key)) S.rows.push({ key, type: 'cmp', ak: a.key, bk: b.key, op: I.pourcentage === false ? 'rat' : 'pct', name: `${aggLab(row(a.key))} ÷ ${aggLab(row(b.key))}${I.pourcentage === false ? '' : ' (en %)'}`, ia: 1 });
         return { key, verif: [...(a.verif || []), ...(b.verif || [])] };
@@ -13568,6 +13601,14 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
         if (cur && cur.inc) { const prec = perFaits.filter(x => x.k < cur.k && !x.inc).slice(-1)[0];
           if (prec) { if (PER0.v === undefined) PER0.v = JSON.parse(JSON.stringify(S.per.v)); periode.push(`la période ${cur.k} semble incomplète (${cur.n} lignes contre ${cur.med} en médiane) : le plan calcule sur ${prec.k}`); S.per.v = prec.raw; S.cache = {}; } } }
     }
+    // 12 déc. : jeu « millésimé » (les mêmes entités reviennent chaque période, ex. une ligne par commune et par année) sans période choisie :
+    // additionner toutes les périodes donne des totaux sans sens → la page est calculée sur la dernière période complète (les chapitres « par année » montrent l'évolution)
+    if (S.per && S.per.v === '__all' && rep.periode_page == null && !(agentP && agentP.ok) && T.roles[S.per.f || S.per.c] !== 'date_evenement' && (perFaits || []).length > 1) {
+      const last = perFaits.filter(x => !x.inc && !x.cours).slice(-1)[0], P1 = g('P') || {}, ent = (P1.fields || []).filter(f => f.type === 'text' && !f.failed && f.k > 50 && /code|^id|_id$|siren|siret|insee|uai|finess|^nom|_nom|name|libell|commune|etablissement/i.test(f.name)).sort((a, b) => b.k - a.k)[0];
+      if (last && ent) { let n = null; try { const r = await api('/records', { select: `count(distinct ${ent.name}) as n`, where: `${S.per.g || S.per.c} = ${S.per.num || /^\d+$/.test(String(last.raw)) && !/'|"/.test(String(last.raw)) ? +last.raw || qv(last.raw) : qv(last.raw)}`, limit: 1 }); n = r.results && r.results[0] ? r.results[0].n : null; } catch (e) { }
+        if (n != null && n >= 0.8 * ent.k) { if (PER0.v === undefined) PER0.v = JSON.parse(JSON.stringify(S.per.v)); S.per.v = last.raw; S.cache = {};
+          periode.push(`page calculée sur ${last.k}, la dernière période complète : chaque « ${T.lab(ent.name)} » revient à chaque période, additionner les ${perFaits.length} périodes donnerait des totaux sans sens ; les chapitres « par année » montrent l'évolution`);
+          perProp = { v: last.k, par: 'studio', raison: 'dernière période complète (jeu millésimé)' }; } } }
     // 8 décembre (2) : périodes incomplètes — exclues des évolutions (et du filtre Année) sauf si l'utilisateur les garde, ou si la page est calculée sur l'une d'elles
     if (S.per) { const incR = (perFaits || []).filter(x => x.inc).map(x => x.raw), cur = Array.isArray(S.per.v) ? S.per.v.map(String) : [String(S.per.v)];
       S.per.inc = incR.length ? incR : undefined; S.per.exc = incR.length && rep.periode_incompletes !== 'inclure' ? incR.filter(v => !cur.includes(String(v))) : undefined; if (S.per.exc && !S.per.exc.length) S.per.exc = undefined; S.cache = {}; }
@@ -13579,29 +13620,33 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
         try {
           const RQ = window.StudioIA.requete; if (!RQ) { ecarte('module « requête libre » absent'); continue; }
           const per = S.per && S.per.v != null && S.per.v !== '__all' && !Array.isArray(S.per.v) ? { g: S.per.g || S.per.c, v: S.per.v, vals: S.per.vals || [], num: !!S.per.num } : S.per && S.per.v === '__all' && rep._perFiltre ? { g: S.per.g || S.per.c, v: S.per.num ? +rep._perFiltre : String(rep._perFiltre), vals: S.per.vals || [], num: !!S.per.num, fixe: 1 } : null; // page à filtre Année : une requête libre reste calculée sur l'année retenue
-          const extra = (S.foc || []).filter(x => x.vals && x.vals.length).map(x => `${x.not ? 'not ' : ''}(${x.f} in (${x.vals.map(v => T.lit(x.f, v)).join(', ')}))`);
+          const hors = !!(c.hors_perimetre || (c.requete && c.requete.hors_perimetre)); // 12 déc. : comparaison avec d'autres entités (ex. la commune face à sa strate)
+          const extra = hors ? [] : (S.foc || []).filter(x => x.vals && x.vals.length).map(x => `${x.not ? 'not ' : ''}(${x.f} in (${x.vals.map(v => T.lit(x.f, v)).join(', ')}))`);
           const c2 = { ...c, requete: { ...(c.requete || {}) } };
           ['where', 'group_by', 'order_by'].forEach(k => { if (c2.requete[k] == null || /^\s*null\s*$/i.test(String(c2.requete[k]))) delete c2.requete[k]; }); // « null » écrit en texte par l'agent
           { const m = /^\s*`?([A-Za-z_]\w*)`?(\s+as\s+\w+)\s*$/i.exec(String(c2.requete.group_by || '')), fd = m && ((g('P') || {}).fields || []).find(x => x.name === m[1]); if (fd && fd.type === 'date') c2.requete.group_by = `year(${m[1]})${m[2]}`; } // une date regroupée : par année
           if (LF && !new RegExp('\\b' + LF.f + '\\b').test(String(c2.requete.where || '') + ' ' + String(c2.requete.group_by || ''))) { const v = agrDe(q); c2.requete.where = [c2.requete.where && c2.requete.where !== 'null' ? `(${c2.requete.where})` : '', `${LF.f} = ${qv(v)}`].filter(Boolean).join(' and '); c2._lfNote = `le jeu mélange ${LF.vals.length} « ${LF.lab} » : le Studio calcule sur « ${v} »`; }
           const tok = /\{\{(periode|jusqua_periode)\}\}/.test(String(c2.requete.where || ''));
           if (per && !tok && c.forme !== 'evolution') c2.requete.where = [c2.requete.where && c2.requete.where !== 'null' ? `(${c2.requete.where})` : '', '{{periode}}' && `${per.g} = {{periode}}`].filter(Boolean).join(' and ');
-          const ctxL = [...(per && (c.forme !== 'evolution' || tok) ? [`${S.per.lab || per.g} ${per.v}`] : []), ...(S.foc || []).filter(x => x.vals && x.vals.length).map(x => `${T.lab(x.f)} ${x.not ? '≠' : '='} ${x.vals.join(' ou ')}`)].join(' · ');
+          const ctxL = [...(per && (c.forme !== 'evolution' || tok) ? [`${S.per.lab || per.g} ${per.v}`] : []), ...(hors ? ['hors du périmètre de la page'] : (S.foc || []).filter(x => x.vals && x.vals.length).map(x => `${T.lab(x.f)} ${x.not ? '≠' : '='} ${x.vals.join(' ou ')}`))].join(' · ');
           const p = await RQ.preparer(c2, g('P'), per, extra, ctxL);
-          const al = [...(c2._lfNote ? [c2._lfNote] : []), ...(per && per.fixe && c.forme !== 'evolution' ? [`calculé sur ${per.v} : cette requête libre ne suit pas le filtre Année de la page`] : []), ...p.alertes, 'calcul décrit par l\'agent : le Studio a vérifié la requête et son résultat, mais pas que le calcul répond exactement à la question'];
+          const al = [...(hors ? ['calculé hors du périmètre de la page, pour comparer'] : []), ...(c2._lfNote ? [c2._lfNote] : []), ...(per && per.fixe && c.forme !== 'evolution' ? [`calculé sur ${per.v} : cette requête libre ne suit pas le filtre Année de la page`] : []), ...p.alertes, 'calcul décrit par l\'agent : le Studio a vérifié la requête et son résultat, mais pas que le calcul répond exactement à la question'];
           out.push({ q, libre: p, k: 'iaq|' + i, alertes: al, pourquoi: String(c.pourquoi || '').slice(0, 300), clair: p.b.clair || '(non décrit)', apercu: p.apercu, requeteTxt: p.b.forme === 'colonnes' ? p.b.colonnes.map(x => `${x.etiquette} = ${x.expression}`).join(' ; ') + (p.b.where ? ` · where ${p.b.where}` : '') : `select ${p.b.q.select}${p.b.q.group_by ? ' · group_by ' + p.b.q.group_by : ''}${p.b.where ? ' · where ' + p.b.where : ''}` });
         } catch (e) { ecarte('requête libre refusée : ' + e.message); }
         continue;
       }
       try {
+        { const NA = /par_hab|par habitant|per_capita|_ph$|taux|pourcent|ratio|moyen|indice|prix/i, Fd = n => ((g('P') || {}).fields || []).find(x => x.name === n), na = [];
+          const fx = I0 => { if (!I0 || typeof I0 !== 'object') return I0; if (I0.calcul === 'ratio') return { ...I0, numerateur: fx(I0.numerateur), denominateur: fx(I0.denominateur) }; const f = I0.champ && Fd(I0.champ); if (I0.calcul === 'somme' && f && NA.test(f.name + ' ' + (f.label || ''))) { na.push(T.lab(f.name)); return { ...I0, calcul: 'moyenne' }; } return I0; };
+          c.indicateur = fx(c.indicateur); if (na.length) c._naNote = `« ${na.join(' », « ')} » ne s'additionne pas (valeur par habitant, taux…) : moyenne calculée à la place de la somme`; } // 12 déc.
         let I = T.indicateur(c.indicateur); if (I.err) { ecarte(I.err); continue; }
         const notes = []; { const r0 = row(I.key); if (r0 && r0.approx) notes.push('nombre de valeurs différentes calculé par le portail : valeur approchée (écart mesuré de l\'ordre de 0,5 % sur un jeu test : à lire comme un ordre de grandeur)'); }
         if (LF && !c._lf) { const cal = (c.indicateur || {}).calcul; c._lf = 1;
           if (c.axe === LF.f) { const Q = nrm(q), th = /depens|charge|cout/.test(Q) ? 'depens' : /recett|ressourc|produit/.test(Q) ? 'recett' : /dette|emprunt/.test(Q) ? 'dette' : null, sel = th && !(c.filtre && c.filtre[LF.f]) ? LF.vals.filter(v => nrm(v).includes(th) && !/total/.test(nrm(v))) : [];
             if (sel.length >= 2) { c.filtre = { ...(c.filtre || {}), [LF.f]: sel }; c._lfNote = `seulement les ${sel.length} « ${LF.lab} » qui parlent de ${th === 'depens' ? 'dépenses' : th === 'recett' ? 'recettes' : 'dette'}, totaux exclus ; certains se recoupent (ex. un poste et son « hors … »)`; }
             else c._lfNote = `les « ${LF.lab} » se recoupent (totaux et sous-totaux) : ne comparer que des postes de même niveau`; }
-          else if (['somme', 'moyenne', 'minimum', 'maximum', 'ratio'].includes(cal) && !(c.filtre && c.filtre[LF.f])) { const v = agrDe(q); c.filtre = { ...(c.filtre || {}), [LF.f]: [v] }; c._lfNote = v === LFD ? `calculé sur « ${v} », la valeur de « ${LF.lab} » retenue pour la page` : `le jeu mélange ${LF.vals.length} « ${LF.lab} » : ce chapitre est calculé sur « ${v} », le poste dont parle sa question`; } }
-        if (c._lfNote) notes.push(c._lfNote);
+          else if (['somme', 'moyenne', 'minimum', 'maximum', 'ratio'].includes(cal) && !(c.filtre && c.filtre[LF.f]) && !(cal === 'ratio' && [(c.indicateur || {}).numerateur, (c.indicateur || {}).denominateur].some(t => t && t.filtre && t.filtre[LF.f]))) { const v = agrDe(q); c.filtre = { ...(c.filtre || {}), [LF.f]: [v] }; c._lfNote = v === LFD ? `calculé sur « ${v} », la valeur de « ${LF.lab} » retenue pour la page` : `le jeu mélange ${LF.vals.length} « ${LF.lab} » : ce chapitre est calculé sur « ${v} », le poste dont parle sa question`; } }
+        if (c._lfNote) notes.push(c._lfNote); if (c._naNote) notes.push(c._naNote);
         if (LF && c.partition_de && c.axe === LF.f) { // 10 déc. : « postes sans double comptage » : la somme des postes doit égaler le total annoncé, vérifié sur les données
           const L0 = [].concat((c.filtre || {})[LF.f] || []).map(String), tot = String(c.partition_de), champM = (c.indicateur || {}).champ || (LF.main && LF.main.f);
           if (L0.length < 2 || !LF.vals.map(String).includes(tot) || !champM) { ecarte('postes sans double comptage : liste de postes ou total absent du jeu'); continue; }
@@ -13629,7 +13674,8 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
         let manque = []; for (const [f, v] of (I.verif || [])) { if (f === T.perF()) continue; const ex = await existe(api, f, v.map(String), T.lit); manque = manque.concat(ex.manque.map(x => `« ${x} » (${T.lab(f)})`)); }
         if (manque.length) { ecarte('valeur(s) absente(s) du jeu : ' + manque.join(', ')); continue; }
         let R; try { if (col.gpt) { const d = await M.get('ptsData')(r, col); R = (d && d.pts || []).map(p => ({ k: `${p.lat}, ${p.lon}`, v: p.v })); } else R = await calc(r, col); } catch (e) { ecarte('calcul impossible : ' + e.message); continue; }
-        const vals = (R || []).filter(x => x.v != null), alertes = [...notes];
+        let vals = (R || []).filter(x => x.v != null); const alertes = [...notes];
+        if (r.type === 'cmp' && r.op === 'pct' && vals.some(x => x.v > 100.01)) { r.op = 'rat'; r.name = String(r.name || '').replace(' (en %)', ''); S.cache = {}; try { R = await calc(r, col); vals = (R || []).filter(x => x.v != null); alertes.push('rapport entre deux grandeurs (pas une part) : affiché tel quel, sans pourcentage'); } catch (e) { } } // 12 déc. : encours ÷ épargne, etc.
         if (col.key === 'tot') { if (!vals.length) { ecarte('aucune valeur calculée'); continue; } }
         else {
           if (!vals.length) { ecarte('aucune valeur calculée'); continue; }
@@ -13640,7 +13686,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
         if (col.key !== 'tot' && vals.filter(x => /;/.test(String(x.k))).length >= Math.max(2, vals.length * 0.1)) alertes.push('des catégories sont des listes (« a;b ») : chaque combinaison est comptée à part, une même activité apparaît sous plusieurs libellés');
         if (col.key === 'tot' && S.per && /ensemble de la p[ée]riode|toutes les ann[ée]es|depuis \d{4}|au total sur|cumul/i.test(q)) alertes.push(`la question vise plusieurs années, mais le chiffre est calculé sur ${S.per.v === '__all' ? 'toutes les périodes' : 'la seule période ' + S.per.v}`);
         const pc = PCT(r) || (vals.length && /%/.test(String(fmt(r, vals[0].v))));
-        if (pc && col.key !== 'tot' && vals.length >= 2 && vals.every(x => x.v >= 99.9)) { ecarte(`chaque catégorie vaut 100 % : la part est calculée à l'intérieur de chaque « ${col.lab} », elle ne dit rien ; pour une répartition, compter les lignes par « ${col.lab} »`); continue; }
+        if (pc && col.key !== 'tot' && vals.length >= 2 && vals.every(x => x.v >= 99.9 && x.v <= 100.1)) { ecarte(`chaque catégorie vaut 100 % : la part est calculée à l'intérieur de chaque « ${col.lab} », elle ne dit rien ; pour une répartition, compter les lignes par « ${col.lab} »`); continue; }
         if (pc && vals.some(x => x.v < -0.0001 || x.v > 100.01)) { ecarte('part hors de 0 à 100 % : le calcul compte probablement deux fois les mêmes lignes'); continue; }
         if (r.agg === 'avg' && r.f) { const pf = (g('P').fields || []).find(x => x.name === r.f); if (pf && pf.mn === 0 && pf.mx === 1) alertes.push(`« ${T.lab(r.f)} » vaut 0 ou 1 : sa moyenne est la part des lignes renseignées qui valent 1 (${String(Math.round(vals[0] ? vals[0].v * 100 : 0))} % ici)`); }
         if (/^(avg|median)$/.test(r.agg) && /taux|part|pourcent|ratio|_pct|moyenne/i.test((r.f || '') + ' ' + (r.lab || ''))) alertes.push('moyenne simple de taux : chaque ligne pèse autant, quelle que soit sa taille (ce n\'est pas le taux de l\'ensemble)');
@@ -13879,6 +13925,21 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
 
   /* ---------------- 8. Boucle : lancer l'appel, préparer la proposition quand la matrice est prête ---------------- */
   let busy = false;
+  /* 12 déc. : boucle de correction. Les chapitres écartés par le Studio (avec la raison) sont renvoyés une fois à l'agent, qui les corrige ou y renonce. */
+  async function corrigerEcartes(prop) { const SIA = window.StudioIA, rep = ST.rep; if (ST.corr || !rep || !SIA || !SIA.isLive || !SIA.isLive()) return;
+    const qs = new Set((rep.chapitres || []).map(c => String(c.question || '').slice(0, 200))), ec = (prop.ecartes || []).filter(x => !x.agent && qs.has(x.question)).slice(0, 6); if (!ec.length) return;
+    ST.corr = true; const key = ST.key, prop0 = ST.prop, cut = (v, n) => String(v == null ? '' : v).slice(0, n);
+    const extra = { plan_precedent: (rep.chapitres || []).map(c => ({ question: cut(c.question, 140), indicateur: c.indicateur, axe: c.axe, filtre: c.filtre, ...(c.requete ? { forme: c.forme, requete: c.requete } : {}) })),
+      chapitres_ecartes: ec.map(x => ({ question: x.question, raison: cut(x.raison, 300) })),
+      demande_de_correction: "Le Studio a calculé ton plan et écarté ces chapitres pour la raison indiquée. Pour chacun, propose une version corrigée qui garde l'intention et que le Studio peut calculer (autre indicateur, autre axe, filtre, rapport, requête libre, hors_perimetre pour comparer), ou renonce-y dans non_realisables. Réponds au même format ; « chapitres » = uniquement les chapitres corrigés." };
+    let x = JSON.stringify(extra); while (x.length > 3200 && extra.plan_precedent.length > 2) { extra.plan_precedent.pop(); x = JSON.stringify(extra); }
+    const msg = SIA.messageIA(intention() || undefined, { reserve: x.length + 50 }); if (msg.erreur) return; Object.assign(msg, extra);
+    SIA.log({ agent: AGENT, statut: 'correction', detail: `${ec.length} chapitre(s) écarté(s) renvoyé(s) à l'agent` });
+    Object.assign(ST, { status: 'correction', prop: null }); dessiner(); // le plan attend la correction : pas de plan à moitié faux à valider
+    const r = await SIA.ask(AGENT, msg, checkForme); if (ST.key !== key) return; if (r.error || !r.obj) { SIA.log({ agent: AGENT, statut: 'erreur', detail: 'correction : ' + (r.error || 'réponse vide') }); Object.assign(ST, { status: 'recu', prop: prop0 }); dessiner(); return; }
+    const out = r.obj, EQ = new Set(ec.map(e => e.question)), neufs = (out.chapitres || []).filter(c => !(rep.chapitres || []).some(o => String(o.question || '') === String(c.question || '') && !EQ.has(String(o.question || '').slice(0, 200))));
+    ST.rep = { ...rep, chapitres: [...(rep.chapitres || []).filter(c => !EQ.has(String(c.question || '').slice(0, 200))), ...neufs], non_realisables: [...(rep.non_realisables || []), ...(out.non_realisables || [])], _corrige: { ecartes: ec.length, proposes: neufs.length } };
+    ST.status = 'recu'; ST.prop = null; ST.frame = null; ST.applied = false; SIA.log({ agent: AGENT, statut: 'correction reçue', detail: `${neufs.length} chapitre(s) corrigé(s)` }); dessiner(); tick(); }
   async function tick() {
     if (busy) return; busy = true;
     try {
@@ -13887,7 +13948,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
       if ($('#typm.open') || matrice()) lancer();
       const M = matrice();
       if (M && ST.applied && ST.prop && ST.prop.S !== M.S && ST.frame !== M.S) { ST.frame = M.S; ST.reouvert = true; ST.hidden = false; } // matrice rouverte depuis la page : le plan y est déjà
-      else if (M && ST.status === 'recu' && !ST.reouvert && (!ST.prop || ST.prop.S !== M.S) && ST.frame !== M.S) { ST.frame = M.S; ST.prop = null; ST.applied = false; dessiner(); let tt; const { prop } = await Promise.race([essayer(M, ST.rep), new Promise((_, rej) => { tt = setInterval(() => { if (!M.f.isConnected) rej(new Error('matrice remplacée pendant le calcul du plan')); }, 400); })]).finally(() => clearInterval(tt)); /* une matrice fermée (changement de type) ne bloque pas la boucle */ prop.S = M.S; ST.prop = prop; window.StudioIA.log({ agent: AGENT, statut: 'plan contrôlé', detail: `${prop.chap.length} gardé(s), ${prop.ecartes.length} écarté(s)` }); }
+      else if (M && ST.status === 'recu' && !ST.reouvert && (!ST.prop || ST.prop.S !== M.S) && ST.frame !== M.S) { ST.frame = M.S; ST.prop = null; ST.applied = false; dessiner(); let tt; const { prop } = await Promise.race([essayer(M, ST.rep), new Promise((_, rej) => { tt = setInterval(() => { if (!M.f.isConnected) rej(new Error('matrice remplacée pendant le calcul du plan')); }, 400); })]).finally(() => clearInterval(tt)); /* une matrice fermée (changement de type) ne bloque pas la boucle */ prop.S = M.S; ST.prop = prop; window.StudioIA.log({ agent: AGENT, statut: 'plan contrôlé', detail: `${prop.chap.length} gardé(s), ${prop.ecartes.length} écarté(s)` }); corrigerEcartes(prop); }
       if (!$('#typm.open')) ajouterLibres();
       if (AUTO.on) dessinerAuto(); else dessiner();
     } catch (e) { console.warn('[Studio IA · plan]', e); } finally { busy = false; }
@@ -14232,7 +14293,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const S = ST(), s = Math.round(((S.ms || 0) || (Date.now() - (S.t0 || Date.now()))) / 1000);
     if (S.status === 'erreur') return `<h2>Valider le plan</h2><div class="err" style="margin-top:14px">L'IA n'a pas pu proposer de plan : ${esc(S.err)}</div><p style="margin-top:12px"><button class="ghost" data-sans>Continuer sans l'IA</button></p>`;
     const M = PL().matrice && PL().matrice();
-    return `<h2>Valider le plan</h2><p>L'IA propose les chapitres ; le Studio calcule et contrôle chacun d'eux sur l'API du portail.</p><div class="wait"><div class="dots"><i></i><i></i><i></i></div><h3 style="margin:0 0 4px">${!M ? 'Le Studio lit le jeu de données' : S.status === 'attente' ? 'L\'agent prépare les chapitres' : 'Le Studio calcule et contrôle chaque chapitre'}… ${s} s</h3><p>Comptez environ 15 à 40 secondes.</p></div>`;
+    return `<h2>Valider le plan</h2><p>L'IA propose les chapitres ; le Studio calcule et contrôle chacun d'eux sur l'API du portail.</p><div class="wait"><div class="dots"><i></i><i></i><i></i></div><h3 style="margin:0 0 4px">${!M ? 'Le Studio lit le jeu de données' : S.status === 'attente' ? 'L\'agent prépare les chapitres' : S.status === 'correction' ? 'L\'agent corrige les chapitres que le Studio n\'a pas pu calculer' : 'Le Studio calcule et contrôle chaque chapitre'}… ${s} s</h3><p>Comptez environ 15 à 40 secondes.</p></div>`;
   }
   function cmpAB() { // reprend les listes de la matrice (valeurs présentes dans le périmètre et la période retenus)
     const M = PL().matrice && PL().matrice(); if (PA.type !== 'cmp' || !M || !M.S.cmp) return '';
@@ -14397,7 +14458,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       if (m && P1 && (P1.fields || []).some(f => f.name === m) && D.pm !== `sum:${m}:`) { D.pm = `sum:${m}:`; const u = g('msUnit')(g('msFind')(D.pm)); Object.assign(D, { unitS: u.s, unitP: u.p, unit: u.p }); } } catch (e) { console.warn('[parcours IA] mesure de l\'en-tête', e); }
     const rows = (D.mx && D.mx.prof && D.mx.prof.rows) || [], rx = new RegExp('\\b' + L.f + '\\b');
     blocsPage().forEach(b => { if (b.kind !== 'mx' || !b.mx) return; const ax = String(b.mx.c || '').replace(/^y:/, ''), pr = rows.find(r => r.key === b.mx.r), x = pr && (pr.x || pr), w = String((x && x.w) || '');
-      if (ax === L.f || (rx.test(w) && !(x && x.lfW))) b.fx = [...new Set([...(b.fx || []), L.f])]; }); // poste précis ou répartition par poste : ignore le filtre de la page
+      const cmpLF = pr && (pr.x || pr).type === 'cmp' && [(pr.x || pr).ak, (pr.x || pr).bk].some(k => { const q = rows.find(r0 => r0.key === k); return q && rx.test(String((q.x || q).w || '')); }); // rapport dont les termes filtrent le poste
+      if (ax === L.f || cmpLF || (rx.test(w) && !(x && x.lfW))) b.fx = [...new Set([...(b.fx || []), L.f])]; }); // poste précis ou répartition par poste : ignore le filtre de la page
+    try { (D.blocks || []).filter(b => b.kind === 'kpis' && !b._ajout && !b._kUser).forEach(b => { b.items = g('kpiSuggest')().slice(0, 4); }); } catch (e) { } // 12 déc. : chiffres clés recalculés sur le poste par défaut
     const avecF = !((PA.lfChoix || {}).filtre === false || PA.type === 'cmp'), labL = L.lab || L.f;
     if (D.lead && !D.lead.includes(labL + ' :')) D.lead = D.lead.replace("filtre « Choisir l'année »", 'filtres en haut de page').replace(/\.?\s*$/, ` · ${labL} : ${L.v}${avecF ? ' par défaut, au choix du lecteur' : ''}.`);
     if (!avecF) return;
@@ -14441,7 +14504,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function exemples() { // tirés de la page et du jeu, pour qu'ils aient un sens ici
     const V = blocsPage(), out = [], n = b => V.indexOf(b) + 1, F = P0().fields || [];
     const se = V.find(b => b.kind === 'mx' && (chOf(b) || {}).ord && vizPossibles(b).includes('line')); if (se) out.push(`Passe le chapitre ${n(se)} en courbe`);
-    const t = F.filter(f => f.type === 'text' && !f.skip && f.k >= 2 && f.k <= 6 && f.top && f.top.length > 1).sort((a, b) => a.k - b.k)[0]; if (t) out.push(`Ajoute une rangée de chiffres : total puis ${t.top.slice(0, 2).map(x => x.label).join(' et ')}`);
+    const pw = String(P0().where || ''), LD = D0().lfDef, fl = LD && F.find(f => f.name === LD.f); /* 12 déc. : jamais un champ déjà fixé par le périmètre ; en format long, les postes */
+    if (fl && fl.top && fl.top.length > 2) out.push(`Ajoute une rangée de chiffres : ${fl.top.map(x => x.label).filter(x => x !== LD.v).slice(0, 2).concat(LD.v ? [LD.v] : []).join(', ')}`);
+    else { const t = F.filter(f => f.type === 'text' && !f.skip && f.k >= 2 && f.k <= 6 && f.top && f.top.length > 1 && !new RegExp('\\b' + f.name + '\\b').test(pw)).sort((a, b) => a.k - b.k)[0]; if (t) out.push(`Ajoute une rangée de chiffres : total puis ${t.top.slice(0, 2).map(x => x.label).join(' et ')}`); }
     const d = F.find(f => f.type === 'date' && f.years && f.years.length > 1) || F.find(f => f.type === 'text' && !f.skip && f.k >= 2 && f.k <= 30); if (d && !(D0().blocks || []).some(x => x.kind === 'filters' && x.on !== false && (x.filters || []).some(Fi => Fi.field === d.name))) out.push(`Ajoute un filtre sur « ${d.label} »`);
     if (estDsfr()) out.push('Ajoute un encadré « À retenir » en fin de page'); else { const L = modeles(D0().type === 'cmp' ? 'cmp' : 'story').filter(m => m.k !== C0().dir && !/^dsfr/.test(m.k)); if (D0().type !== 'obs' && L[0]) out.push(`Passe la page en style ${L[0].t.toLowerCase()}`); }
     return out.slice(0, 4);
