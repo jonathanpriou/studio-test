@@ -14187,24 +14187,30 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('#drawer button'); if (t && PA.man && /^\s*Fermer\s*$/.test(t.textContent)) setTimeout(() => { if (PA.man) manuelFin(false); }, 50); }, true); // « Fermer » du panneau Édition : fin du réglage à la main
   }
   const P0 = () => g('P') || {}, D0 = () => g('DOC') || {}, C0 = () => g('CUR') || {};
+  function barreAgent() { const ok = !!((SIA().assistant || {}).pret && SIA().assistant.pret());
+    return `<div class="iapbar"><div class="in"><button class="ghost" data-step="2">← Plan</button><div class="sum" id="iap-agsum">${ok ? '<b>✓ Agent prêt</b>' : 'Crée ou choisis l’agent de la page'} · <a href="#" data-agskip>continuer sans assistant</a></div><button class="cta" data-agok ${ok ? '' : 'disabled'}>Continuer : ajuster la page →</button></div></div>`; }
+  function majBarreAgent() { const b = $('#iap [data-agok]'), s = $('#iap-agsum'), ok = !!((SIA().assistant || {}).pret && SIA().assistant.pret()); if (b) b.disabled = !ok; if (s) s.innerHTML = `${ok ? '<b>✓ Agent prêt</b>' : 'Crée ou choisis l’agent de la page'} · <a href="#" data-agskip>continuer sans assistant</a>`; }
   function entete() {
+    if (PA.ia || PA.agentEcran) { const cur = PA.etape < 3 ? PA.etape : PA.etape === 3 ? (PA.agentEcran ? 3 : 4) : 5, L = [['Accueil', 0], ['Votre page', 1], ['Valider le plan', 2], ['Agent', 'agent'], ['Ajuster', 3], ['Générer', 4]];
+      return `<header class="top"><div class="in"><button class="wm" data-quit title="Quitter et revenir à l'accueil">[-]uwise <small>STUDIO DATAVIZ</small></button><nav class="steps">${L.map(([s, st], i) => `<button class="st ${i < cur ? 'done' : i === cur ? 'on' : ''}" data-step="${st}" ${i === 0 || i === 5 || (i > 2 && PA.max < 3) || (i === 4 && !PA.agentVu && !(SIA().assistant && SIA().assistant.pret && SIA().assistant.pret())) ? 'disabled' : ''}><i>${i < cur ? '✓' : i + 1}</i><span>${s}</span>${s === 'Agent' ? '' : ''}</button>`).join('')}</nav><button class="ia" data-iapill title="Réglages et journal de l'IA"><b></b>IA reliée</button><button class="quit" data-quit title="Quitter la création et revenir à l'accueil">✕ Quitter</button></div></header>`; }
     return `<header class="top"><div class="in"><button class="wm" data-quit title="Quitter et revenir à l'accueil">[-]uwise <small>STUDIO DATAVIZ</small></button><nav class="steps">${STEPS.map((s, i) => `<button class="st ${i < PA.etape ? 'done' : i === PA.etape ? 'on' : ''}" data-step="${i}" ${i === 0 || i > PA.max || i === 4 ? 'disabled' : ''}><i>${i < PA.etape ? '✓' : i + 1}</i><span>${s}</span></button>`).join('')}</nav><button class="ia" data-iapill title="Réglages et journal de l'IA"><b></b>IA reliée</button><button class="quit" data-quit title="Quitter la création et revenir à l'accueil">✕ Quitter</button></div></header>`;
   }
   function bandeau() {
     const P = P0(); return `<div class="intent"><div><div class="m">${PA.intent ? 'Votre intention' : 'Sans intention écrite'}</div><div class="q">${PA.intent ? '« ' + esc(PA.intent) + ' »' : 'L\'IA propose l\'essentiel du jeu'}</div></div><div class="ds"><b>${esc(P.title || P.ds || '')}</b>${esc(P.dom || '')}${P.N ? ' · ' + Number(P.N).toLocaleString('fr-FR') + ' lignes' : ''}${P.fields ? ' · ' + P.fields.length + ' champs' : ''}</div></div>`;
   }
   function aller(n) {
-    PA.etape = n; PA.max = Math.max(PA.max, n); if (n === 3 && PA.ia) { const D = D0(); if (!D.agent || !D.agent.on) D.agent = { src: 'ex', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; if (!PA._iaTab) { PA._iaTab = 1; PA.tab = 3; PA.sel = null; } } const d = $('#iap'); d.classList.toggle('adj', n === 3); document.body.classList.toggle('iap-adj', n === 3);
-    if (n !== 3) { const o = $('#out'); if (o) o.style.cssText = ''; }
+    PA.etape = n; PA.max = Math.max(PA.max, n); PA.agentEcran = n === 3 && (PA.agentForce || (PA.ia && !PA.agentVu)); PA.agentForce = false; if (n === 3 && PA.ia) { const D = D0(); if (!D.agent || !D.agent.on) D.agent = { src: 'new', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; } if (PA.agentEcran) { const D = D0(); if (!D.agent) D.agent = { src: 'new', map: {}, on: true, tenant: ((SIA().bridge || {}).tenant) || '' }; else D.agent.on = true; } const d = $('#iap'), adj = n === 3 && !PA.agentEcran; d.classList.toggle('adj', adj); document.body.classList.toggle('iap-adj', adj);
+    if (n !== 3 || PA.agentEcran) { const o = $('#out'); if (o) o.style.cssText = ''; }
     if (n === 3 && PA.type === 'obs') { const pl = D0().plan; if (pl && String(PA.obs || '')[0] === 'C' && String(pl.model || '')[0] !== 'C' && !PA.prev) PA.rs = `<div class="cd"><div class="cdh"><h4>Modèle remplacé</h4><button class="x" data-rsx>×</button></div><p class="mute">Les modèles « Carte socle » sont construits autour d'une carte-filtre (une carte par territoire qui filtre toute la page). Le plan retenu n'en a pas : le Studio a pris le modèle « ${esc((modeles('obs').find(m => m.k === pl.model) || {}).t || pl.model)} ». Pour une Carte socle, ajoutez au plan un chapitre « par territoire » affiché en carte.</p></div>`; }
-    dessiner(); d.scrollTop = 0; try { if (n === 3) bancDessiner(); else { const bx = document.getElementById('iap-banc'); if (bx) bx.remove(); } } catch (e) { }
+    dessiner(); d.scrollTop = 0; try { if (n === 3 && !PA.agentEcran) bancDessiner(); else { const bx = document.getElementById('iap-banc'); if (bx) bx.remove(); } } catch (e) { }
   }
   function dessiner() {
     const d = $('#iap'); if (!d || !PA.actif) return;
     if (PA.etape === 1) d.innerHTML = entete() + `<main>${bandeau()}${ecran1()}</main>` + barre1();
     else if (PA.etape === 2) d.innerHTML = entete() + `<main>${bandeau()}${ecran2()}</main>` + barre2();
+    else if (PA.etape === 3 && PA.agentEcran) { d.innerHTML = entete() + `<main id="iap-agm"></main>` + barreAgent(); try { SIA().assistant.ecran($('#iap-agm'), majBarreAgent); } catch (e) { $('#iap-agm').innerHTML = `<div class="err">${esc(e.message)}</div>`; } }
     else if (PA.etape === 3) { d.innerHTML = entete() + `<main>${ecran3()}</main>`; placer(); }
-    if (PA.etape === 3) cotes();
+    if (PA.etape === 3 && !PA.agentEcran) cotes();
     if (PA.etape === 1) { $$('#iap .mo .mv-in').forEach(e => { const w = e.closest('.th').clientWidth; if (w) e.style.zoom = (w / 1100).toFixed(4); }); try { g('obsThumbsFill')($('#iap')); } catch (e) { } $$('#iap .mo .obs-th').forEach(e => { const w = e.closest('.th').clientWidth; if (w) { e.style.setProperty('--w', w + 'px'); e.style.setProperty('--k', (w / 1440).toFixed(4)); } }); }
   }
 
@@ -14553,7 +14559,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       <h4 style="margin-top:14px;font-size:14px">Ou demandez une proposition au Studio</h4><div class="chips">${['élus et direction', 'grand public', 'presse'].map(p => `<button class="chip ${PA.pub === p ? 'on' : ''}" data-pub="${p}">${p}</button>`).join('')}</div><div id="iap-redac">${PA.redac || ''}</div></div>
       <div class="cd"><h4>Titres des blocs</h4><p class="mute">Modifiés en direct dans la page.</p>${V.map((b, i) => `<label class="lbl">${String(i + 1).padStart(2, '0')}</label><input data-cl="${esc(b.id)}" value="${esc(b.title || '')}">`).join('')}</div>`;
     }
-    if (PA.tab === 3) { sd.innerHTML = `<div id="iap-agent"></div>`; try { SIA().assistant.afficher($('#iap-agent')); } catch (e) { sd.insertAdjacentHTML('beforeend', `<p class="err">${esc(e.message)}</p>`); } }
+    if (PA.tab === 3) { sd.innerHTML = `<div id="iap-agent"></div>`; try { SIA().assistant.resume($('#iap-agent')); } catch (e) { sd.insertAdjacentHTML('beforeend', `<p class="err">${esc(e.message)}</p>`); } }
     if (PA.tab === 2) {
       const off = chapitres().filter(x => !x.on && !x._iacR), cat = catalogueBlocs(), tx = TXT(), Kc = cat.filter(c => ['kpis', 'filters', 'facts', 'pull'].includes(c.k)), Gc = cat.filter(c => !['kpis', 'filters', 'facts', 'pull'].includes(c.k));
       const carte = (c, i) => { const nb = { ...((g('cardBlock') || (x => g('mk')(x.k, x.f, x.f2)))(c)), id: 'pa' + i }; if (!c.go) todo.push(nb); return `<button class="rb" data-cat="${i}">${c.go ? '' : apercu(nb)}<b>${esc(c.t || (K[c.k] || {}).label)}</b><small>${esc((K[c.k] || {}).label)}${c.f ? ' · ' + esc(c.f.label) + (c.f2 ? ' × ' + esc(c.f2.label) : '') : c.s ? ' · ' + esc(c.s) : ''}</small></button>`; };
@@ -15160,12 +15166,17 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (d.iapill !== undefined) { const pb = $('#sia-pill'); if (pb) pb.click(); return; }
     if (d.quit !== undefined) return quitter();
     if (d.relance !== undefined) return relancerIA();
-    if (d.ty2 === 'ia' || (d.ty2 && PA.ia)) { const ia = d.ty2 === 'ia'; PA.ia = ia; const D = D0(); if (ia) D.agent = { on: true, src: 'ex', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; else if (D.agent) D.agent.on = false; const t = ia ? 'obs' : d.ty2; if (t !== PA.type) { PA.type = t; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); } dessiner(); return; }
+    if (d.ty2 === 'ia' || (d.ty2 && PA.ia)) { const ia = d.ty2 === 'ia'; PA.ia = ia; const D = D0(); if (ia) D.agent = { on: true, src: 'new', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; else if (D.agent) D.agent.on = false; const t = ia ? 'obs' : d.ty2; if (t !== PA.type) { PA.type = t; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); } dessiner(); return; }
     if (d.ty2 && d.ty2 !== PA.type) { PA.type = d.ty2; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); dessiner(); return; }
     if (d.mo) { if (PA.type === 'obs') PA.obs = d.mo; else PA.dir = d.mo; if (PA.genere && PA.type !== 'obs') styler(PA.dir); dessiner(); return; }
     if (d.sans !== undefined) return sortir(true);
     if (d.next === '2') return aller(2);
     if (d.next === '3') { if (PA.prev) { SIA().toast && SIA().toast('Gardez ou annulez d\'abord la modification proposée'); return; } return composer(); }
+    if (d.step === 'agent') { PA.agentForce = true; aller(3); return; }
+    if (d.agedit !== undefined) { PA.agentForce = true; aller(3); return; }
+    if (d.agok !== undefined) { PA.agentVu = true; PA.tab = 3; PA.sel = null; aller(3); return; }
+    if (d.agskip !== undefined) { const D = D0(); if (D.agent) D.agent.on = false; PA.agentVu = true; aller(3); return; }
+    if (d.step === '3' && PA.agentEcran) { if ((SIA().assistant || {}).pret && SIA().assistant.pret()) { PA.agentVu = true; aller(3); } return; }
     if (d.step) { const n = +d.step; if (n >= 1 && n <= PA.max && n !== PA.etape) { if (n === 1 && PA.genere) { /* retour au choix du type : la page sera recomposée */ } aller(n); } return; }
     const S = ST(), C = S.prop && S.prop.chap;
     if (d.tg != null && C) { C[+d.tg].off = !C[+d.tg].off; dessiner(); return; }
@@ -15419,128 +15430,212 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function regen() { try { const PP = P(), D = DOC(), r = window.genHuwise(PP, D, g('CUR'), g('HWDOM')); const h = $('#hwhtml'), c = $('#hwcss'); if (h) h.value = r.html; if (c) c.value = r.css; } catch (e) { console.warn(e); } }
 
   /* ---------- Extension : liste des agents et test ---------- */
-  function msg(kind, extra, attend, ms) { return new Promise(res => { const id = 'hwa' + Math.random().toString(36).slice(2), to = setTimeout(() => { removeEventListener('message', f); res({ error: "l'extension ne répond pas (Huwise bridge 2.6 installée ?)" }); }, ms);
+  /* ---------- Portails : où la page est publiée, où sont les données ---------- */
+  const SIA = () => window.StudioIA || {};
+  const portailPage = () => domOf((((SIA().bridge || {}).portails) || [])[0] || g('HWDOM') || P().dom);
+  const portailDonnees = () => domOf(P().dom);
+
+  /* ---------- Extension : liste, ressources, création, test ---------- */
+  function msg(kind, extra, attend, ms) { return new Promise(res => { const id = 'hwa' + Math.random().toString(36).slice(2), to = setTimeout(() => { removeEventListener('message', f); res({ error: "l'extension ne répond pas (Huwise bridge 2.7 installée ?)" }); }, ms);
     function f(e) { const m = e.data; if (e.source !== window || !m || m.id !== id || m.kind !== attend) return; clearTimeout(to); removeEventListener('message', f); res(m); }
     addEventListener('message', f); window.postMessage({ kind, id, ...extra }, location.origin); }); }
+  const ext = () => { const b = SIA().bridge; return !!(b && b.via === 'extension'); };
+  const STUDIO_INTERNE = /^studio-/; // agents internes du Studio (plan, retouche, rédacteur…) : jamais proposés comme assistant de page
   async function lire(t) { ST.charge = true; ST.err = ''; rendre(); const r = await msg('studio-agents-liste', { tenant: t }, 'studio-agents-reponse', 45000); ST.charge = false;
-    if (r.error) { ST.err = r.error; ST.liste = null; } else { ST.liste = r.agents || []; ST.tenant = r.tenant; } rendre(); return r; }
-  function contexteExemple(A) { const D = DOC(), PP = P(), S = sources(), c = {};
-    Object.entries(A.map || {}).forEach(([v, k]) => { if (!k || ART.test(v)) return; let x = '';
-      if (k.startsWith('filtre:')) { const f = k.slice(7), fb = (D.blocks || []).find(b => b.kind === 'filters' && b.sel && b.sel[f] && b.sel[f].length), fo = (typeof fieldOf === 'function' && fieldOf(PP, f)) || {};
-        x = fb ? fb.sel[f].join(', ') : D.scope && D.scope.field === f ? (D.scope.values || []).join(', ') : ((fo.top || [])[0] || {}).label || ''; }
-      else if (k === 'blocInfo') { const b = (D.blocks || []).find(b => b.on !== false && b.kind !== 'filters' && b.title); x = b ? String(b.title).replace(/\*\*/g, '') + (b.sub ? ' · ' + b.sub : '') : ''; }
-      else if (k === 'bloc') { const b = (D.blocks || []).find(b => b.on !== false && b.kind !== 'filters' && b.title); x = b ? String(b.title).replace(/\*\*/g, '') : 'page entière'; }
-      else if (k === 'titre') x = String(D.title || '').replace(/\*\*/g, ''); else if (k === 'jeu') x = PP.ds || ''; else if (k === 'portail') x = pageDom(); else if (k === 'texte') x = (A.textes || {})[v] || '';
-      if (x !== '') c[v] = String(x).slice(0, 200); });
+    if (r.error) { ST.err = r.error; ST.liste = null; } else { ST.liste = (r.agents || []).filter(a => !STUDIO_INTERNE.test(a.nom)); ST.tenant = r.tenant; } rendre(); return r; }
+  async function ressources(t) { if (ST.ress && ST.ress.tenant === t) return ST.ress; ST.ressCours = true; const r = await msg('studio-agents-ressources', { tenant: t }, 'studio-agents-reponse', 45000); ST.ressCours = false;
+    if (r.error) { ST.ressErr = r.error; ST.ress = null; } else { ST.ressErr = ''; ST.ress = r; } return ST.ress; }
+  function contexteExemple(A) { const D = DOC(), PP = P(), c = {};
+    Object.entries(A.map || {}).forEach(([v, k]) => { if (!k || ART.test(v)) return; const x = exemple(k, A, v); if (x !== '') c[v] = String(x).slice(0, 200); });
     if (A.art || (A.src === 'new' && A.analyses)) Object.assign(c, { artifactName: A.analyses || 'analyses-test', artifactScopeType: 'project', artifactScopeId: 'test-studio' });
     return c; }
-  async function tester() { const A = ag(); if (!A || !A.nom) return; ST.testEnCours = true; ST.test = null; rendre(); const ctx = contexteExemple(A);
-    const r = await msg('studio-ask', { agent: A.nom, tenant: A.tenant || '', context: ctx, payload: "Test technique du Studio : n'appelle aucun outil. Réponds en une ou deux phrases : quelles informations la page t'indique-t-elle (reprends chaque valeur reçue) ?" }, 'studio-answer', 100000);
-    ST.testEnCours = false; ST.test = { ctx, r }; rendre(); }
+  function exemple(k, A, v) { const D = DOC(), PP = P();
+    if (k.startsWith('filtre:')) { const f = k.slice(7), fb = (D.blocks || []).find(b => b.kind === 'filters' && b.sel && b.sel[f] && b.sel[f].length), fo = (typeof fieldOf === 'function' && fieldOf(PP, f)) || {};
+      return fb ? fb.sel[f].join(', ') : D.scope && D.scope.field === f ? (D.scope.values || []).join(', ') : ((fo.top || [])[0] || {}).label || ''; }
+    const b0 = (D.blocks || []).find(b => b.on !== false && b.kind !== 'filters' && b.title);
+    if (k === 'bloc') return b0 ? String(b0.title).replace(/\*\*/g, '') : 'page entière';
+    if (k === 'blocInfo') return b0 ? String(b0.title).replace(/\*\*/g, '') + (b0.sub ? ' · ' + b0.sub : '') : '';
+    if (k === 'titre') return String(D.title || '').replace(/\*\*/g, ''); if (k === 'jeu') return PP.ds || ''; if (k === 'portail') return portailDonnees(); if (k === 'texte') return (A.textes || {})[v] || '';
+    return ''; }
+  async function tester(question) { const A = ag(); if (!A || !A.nom) return; ST.testEnCours = true; ST.test = null; rendre(); const ctx = contexteExemple(A);
+    const q = question || "Test technique du Studio : n'appelle aucun outil. Réponds en une ou deux phrases : quelles informations la page t'indique-t-elle (reprends chaque valeur reçue) ?";
+    const r = await msg('studio-ask', { agent: A.nom, tenant: A.tenant || '', context: ctx, payload: q }, 'studio-answer', 100000);
+    ST.testEnCours = false; ST.test = { ctx, r, q }; rendre(); }
 
-  /* ---------- Consigne d'un nouvel agent ---------- */
-  function consigneNouvel(A) { const D = DOC(), PP = P(), S = sources(), titre = String(D.title || PP.title || '').replace(/\*\*/g, '');
+  /* ---------- Nouvel agent : consigne et envoi ---------- */
+  const TONS = ['Pédagogique, pour des élus et des agents', 'Expert, pour des techniciens et des analystes', 'Grand public, phrases courtes'];
+  const REGLES = ['Chaque chiffre avec son jeu de données et son millésime', 'Décrire sans inventer de cause ; une hypothèse est écrite comme telle', 'Il ne touche pas à la page : il dit au lecteur quel filtre changer', 'Les comparaisons se font au même millésime et sur le même périmètre', 'Chaque analyse commence par la question et le contexte qui l’ont produite'];
+  const titrePage = () => String(DOC().title || P().title || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').trim();
+  function consigneNouvel(A) { const PP = P(), S = sources();
     const lignes = Object.entries(A.map || {}).filter(([v, k]) => k && !ART.test(v)).map(([v, k]) => `- ${(S.find(s => s.k === k) || {}).t || k} : \${${v}}`);
-    return `Tu es l'assistant de la page « ${titre} » du portail ${pageDom()}.
+    return `Tu es « ${A.affiche || 'Assistant'} », l'assistant de la page « ${titrePage()} » publiée sur ${portailPage()}.
+Thème : ${A.theme || titrePage()}. Ton : ${A.ton || TONS[0]}.
 
 CE QUE LE LECTEUR REGARDE (fourni par la page, à jour à chaque clic)
 ${lignes.join('\n') || '- (aucune information reliée)'}
 Réponds d'abord sur ce contexte. S'il a changé depuis la question précédente, dis-le et repars du nouveau contexte.
 
 DONNÉES (lis-les avec tes outils, jamais de mémoire)
-- Jeu principal : ${PP.ds || ''} (${PP.title || ''}) sur ${PP.dom || ''}
+- Jeu principal : ${PP.ds || ''} (« ${PP.title || ''} »), sur le portail ${portailDonnees()}
+Avant de répondre, lis la structure du jeu (champs, valeurs possibles) avec tes outils.
 
 RÈGLES
-1. Chaque chiffre a sa source : jeu et millésime.
-2. Tu décris, tu n'expliques pas par une cause absente des données. Une hypothèse est écrite comme telle.
-3. Tu ne peux pas modifier la page (filtre, année, sélection) : indique au lecteur le geste à faire.
-4. Les comparaisons se font au même millésime et sur le même périmètre.
+${REGLES.slice(0, A.analyses ? 5 : 4).map((r, i) => `${i + 1}. ${r}.`).join('\n')}
 ${A.analyses ? `
 ANALYSES
 Tu écris les analyses longues dans l'artifact \${artifactName} (portée \${artifactScopeType}, identifiant \${artifactScopeId}).
-Cherche-le par son nom exact ; ne modifie jamais un autre artifact.
-Chaque analyse commence par la question posée et le contexte (les informations ci-dessus).` : ''}`; }
-  function varsNouvel() { const S = sources().filter(s => s.f); const o = {}; S.forEach(s => { o[camel(s.lab)] = s.k; }); o.bloc = 'bloc'; return o; }
+Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim(); }
+  function varsNouvel() { const S = sources().filter(s => s.f); const o = {}; S.forEach(s => { o[camel(s.lab)] = s.k; }); o.bloc = 'bloc'; o.detailBloc = 'blocInfo'; return o; }
+  function nomDefaut() { return ('assistant-' + norm(P().ds || titrePage()).replace(/ /g, '-')).replace(/^studio-/, '').slice(0, 50).replace(/-+$/, ''); }
+  function envoi(A) { return { technical_name: A.nom, display_name: A.affiche, display_names: { fr: A.affiche, en: A.affiche }, description: `Assistant de la page « ${titrePage()} » (${portailPage()}), créé par le Studio dataviz.`,
+    system_prompt: consigneNouvel(A), suggested_questions: (A.questions || []).filter(Boolean).length ? { fr: (A.questions || []).filter(Boolean).slice(0, 3) } : null,
+    initial_messages: { fr: `Bonjour ! Je vois ce que vous regardez sur la page : posez une question, ou cliquez sur ✦ à côté d'un graphique.` }, model_id: A.modele || null, mcp_server_ids: A.serveurs || [] }; }
+  function serveursProposes(R, A) { if (!R) return []; const pd = portailDonnees(), al = domOf(g('HWDOM')); const vise = x => x.domaines.map(domOf).some(d => d === pd || (al && d === al));
+    const ex = R.serveurs.filter(x => /explore-(catalog|records)|huwise-mcp-production/.test(x.nom) && vise(x)).map(x => x.id);
+    const art = A.analyses ? R.serveurs.filter(x => x.nom === 'huwise-artifacts').map(x => x.id) : []; return [...ex, ...art]; }
+  async function creer() { const A = ag(); ST.creation = { cours: true }; rendre();
+    const r = await msg('studio-agent-creer', { tenant: A.tenant || '', agent: envoi(A) }, 'studio-agents-reponse', 60000);
+    if (r.error) ST.creation = { err: r.error }; else { ST.creation = null; sauver({ ...ag(), cree: { ok: true, id: r.id, tenant: r.tenant, quand: new Date().toISOString() } }); ST.liste = null; }
+    rendre(); }
 
-  /* ---------- Carte du panneau « Code Huwise » ---------- */
-  const CSSP = `#hwa{background:#13183f;border:1px solid #2a3170;border-radius:18px;padding:14px 18px;margin:0 0 16px;color:#e8ecff;font:500 13.5px var(--hw-f,system-ui)}
-#hwa b.t{font-size:16px}#hwa .m{opacity:.8}#hwa .r{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
-#hwa input[type=text],#hwa select,#hwa textarea{background:#0a0e2a;color:#e8ecff;border:1px solid #39407e;border-radius:10px;padding:6px 9px;font:inherit}
-#hwa textarea{width:100%;height:220px;font:12px/1.45 ui-monospace,Menlo,monospace}
-#hwa button{background:#ffff64;color:#0a0d2c;border:0;border-radius:99px;padding:6px 14px;font:800 13px var(--hw-f,system-ui);cursor:pointer}#hwa button.s{background:transparent;color:#ffff64;border:1px solid #ffff64}
-#hwa button:disabled{opacity:.5;cursor:wait}
-#hwa table{width:100%;border-collapse:collapse;margin-top:8px}#hwa td,#hwa th{padding:5px 6px;border-bottom:1px solid #262c66;text-align:left;vertical-align:middle}#hwa th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;opacity:.7}
-#hwa code{background:#0a0e2a;color:#cfe3ff;border-radius:5px;padding:1px 5px}#hwa .ok{color:#6fe3b2;font-weight:800}#hwa .wa{color:#ffc46b;font-weight:800}#hwa .ko{color:#ff8fa8;font-weight:800}
-#hwa .bil{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}#hwa .bil div{background:#0a0e2a;border-radius:12px;padding:8px 10px}#hwa .bil b{display:block;font-size:18px}
-#hwa.lt{background:#fff;color:#1F2240;border:1.5px solid #e3e6f3}#hwa.lt input[type=text],#hwa.lt select,#hwa.lt textarea,#hwa.lt code,#hwa.lt .bil div,#hwa.lt .rep{background:#f5f6fb;color:#1F2240;border-color:#d9ddef}#hwa.lt button{background:#f3ee3c}#hwa.lt button.s{background:#fff;color:#3355ff;border-color:#3355ff}#hwa.lt td,#hwa.lt th{border-color:#eceef6}#hwa.lt .ok{color:#127a4c}#hwa.lt .wa{color:#8a5200}#hwa.lt .ko{color:#b3261e}#hwa.lt table{table-layout:fixed}#hwa.lt td:first-child{width:30%;font-size:12px;overflow-wrap:anywhere}#hwa.lt td:last-child{width:22px}#hwa.lt select{max-width:100%;width:100%}#hwa.lt .bil{grid-template-columns:1fr 1fr}#hwa.lt .r>select{flex:1 1 100%}
-#hwa .rep{background:#0a0e2a;border-radius:12px;padding:10px 12px;margin-top:8px;white-space:pre-wrap}`;
-  function rendre() { carte(ST.host); }
-  function carte(host) {
-    const pan = host || $('#hwpanel .ui-sheet'); if (!pan) return;
-    if (!$('#hwa-css')) { const st = document.createElement('style'); st.id = 'hwa-css'; st.textContent = CSSP; document.head.appendChild(st); }
-    let box = $('#hwa'); if (box && !pan.contains(box)) { box.remove(); box = null; }
-    if (!box) { box = document.createElement('div'); box.id = 'hwa'; if (host) host.appendChild(box); else { const ref = $('#sia-pub') || pan.querySelector('.hint') || pan.firstElementChild; ref.insertAdjacentElement('afterend', box); } }
-    box.classList.toggle('lt', !!host);
-    const A = ag() || { on: false, src: 'ex', map: {} }, br = (window.StudioIA || {}).bridge, ext = br && br.via === 'extension';
-    if (!A.on) { box.innerHTML = `<label><input type="checkbox" id="hwa-on"> <b class="t">Assistant IA de la page</b></label> <span class="m">— ajoute un agent d'agents-admin, ouvert par une icône ✦ sur chaque bloc, qui sait ce que regarde le lecteur.</span>`; $('#hwa-on').onchange = () => { sauver({ ...A, on: true, src: A.src || 'ex', tenant: A.tenant || (br && br.tenant) || '' }); rendre(); }; return; }
-    const S = sources(), opt = (v, cur) => S.map(s => `<option value="${esc(s.k)}"${s.k === cur ? ' selected' : ''}>${esc(s.t)}</option>`).join('');
-    let h = `<label><input type="checkbox" id="hwa-on" checked> <b class="t">Assistant IA de la page</b></label>
-      <div class="r"><label><input type="radio" name="hwa-src" value="ex"${A.src !== 'new' ? ' checked' : ''}> Brancher un agent existant</label><label><input type="radio" name="hwa-src" value="new"${A.src === 'new' ? ' checked' : ''}> Créer un nouvel agent</label>
-      <span class="m">Espace agents-admin</span><input type="text" id="hwa-ten" value="${esc(A.tenant || '')}" size="14" aria-label="Espace agents-admin"></div>`;
-    if (!ext) h += `<div class="r wa">Extension Huwise bridge non détectée : sans elle, saisissez le nom technique de l'agent ; la liste et le test ne sont pas disponibles.</div>`;
-    if (A.src !== 'new') {
-      h += `<div class="r"><button type="button" id="hwa-lire"${ST.charge ? ' disabled' : ''}>${ST.charge ? 'Lecture…' : ST.liste ? 'Relire les agents' : 'Lire les agents de l’espace'}</button>`;
-      if (ST.liste) { const L = ST.liste.filter(a => a.actif).map(a => ({ a, s: score(a) })).sort((x, y) => (y.s.n - x.s.n) || (y.s.t - x.s.t) || x.a.nom.localeCompare(y.a.nom));
-        h += `<select id="hwa-sel" aria-label="Agent"><option value="">— choisir un agent (${L.length} actifs) —</option>${L.map(({ a, s }) => `<option value="${esc(a.nom)}"${a.nom === A.nom ? ' selected' : ''}>${esc(a.affiche || a.nom)} · ${s.t ? s.n + '/' + s.t + ' informations reliables' : 'ne lit pas le contexte'}</option>`).join('')}</select>`; }
-      else h += `<input type="text" id="hwa-nom" value="${esc(A.nom || '')}" placeholder="nom technique de l'agent" aria-label="Nom technique de l'agent">`;
-      h += `</div>${ST.err ? `<div class="r ko">${esc(ST.err)}</div>` : ''}`;
-      const D0 = ST.liste && ST.liste.find(a => a.nom === A.nom);
-      if (A.nom && D0) {
-        const V = varsCtx(D0), mapped = V.filter(v => (A.map || {})[v]).length, art = (D0.variables || []).includes('artifactName');
-        const doms = [...new Set((D0.mcp || []).flatMap(m => m.domaines).map(domOf))], pd = pageDom(), dOK = doms.includes(pd) || doms.includes(domOf(P().dom));
-        h += `<div class="m" style="margin-top:8px">${esc(D0.description || '')}</div>`;
-        h += V.length ? `<table><tr><th>Variable de l'agent</th><th>Élément de la page qui la remplit</th><th></th></tr>${V.map(v => { const k = (A.map || {})[v] || ''; return `<tr><td><code>\${${esc(v)}}</code></td><td><select data-hwv="${esc(v)}">${opt(v, k)}</select>${k === 'texte' ? ` <input type="text" data-hwt="${esc(v)}" value="${esc((A.textes || {})[v] || '')}" placeholder="texte (200 car.)" maxlength="200">` : ''}</td><td class="${k ? 'ok' : 'wa'}">${k ? '✓' : '⚠'}</td></tr>`; }).join('')}</table>`
-          : `<div class="r wa">Sa consigne ne lit aucune information de la page : il répondra sans savoir ce que regarde le lecteur. Préférez « Créer un nouvel agent » à partir de sa consigne.</div>`;
-        if (art) h += `<div class="r"><span class="m">Analyses (onglet Analyses de l'agent) : nom</span><input type="text" id="hwa-ana" value="${esc(A.analyses || '')}" size="28"></div>`;
-        h += `<div class="bil"><div><b class="${mapped === V.length && V.length ? 'ok' : 'wa'}">${mapped}/${V.length}</b>informations reliées</div><div><b class="${dOK ? 'ok' : doms.length ? 'ko' : 'wa'}">${dOK ? '✓' : doms.length ? '✗' : '?'}</b>${doms.length ? 'portail visé : ' + esc(doms.join(', ')) : 'aucun domaine lu'}${dOK ? '' : ' · la page lit ' + esc(pd)}</div><div><b class="${art ? 'ok' : 'wa'}">${art ? '✓' : '—'}</b>${art ? 'sait remplir Analyses' : 'pas d’analyses'}</div><div><b>${esc(D0.modele || '?')}</b>${esc(D0.modeleId || '')}${D0.public ? ' · public' : ' · privé'}</div></div>`;
-        h += `<div class="r"><button type="button" id="hwa-test"${ST.testEnCours || !ext ? ' disabled' : ''}>${ST.testEnCours ? 'Test en cours… (jusqu’à 90 s)' : 'Tester l’agent avec un contexte d’exemple'}</button><span class="m">Envoie une question de contrôle et les valeurs ci-dessous ; aucune donnée n'est modifiée.</span></div>`;
-        if (ST.test && ST.test.r) { const r = ST.test.r, rec = Object.values(ST.test.ctx).filter(x => x && r.text && r.text.includes(String(x).split(',')[0].trim())).length;
-          h += `<div class="rep"><b>Contexte envoyé :</b> ${esc(Object.entries(ST.test.ctx).filter(([k]) => !ART.test(k)).map(([k, x]) => k + ' = ' + x).join(' · '))}\n<b>Réponse${r.ms ? ' (' + Math.round(r.ms / 1000) + ' s)' : ''} :</b> ${esc(r.error || r.text || '')}\n${r.error ? '' : `<span class="${rec ? 'ok' : 'wa'}">${rec} valeur(s) du contexte reprise(s) dans la réponse</span>`}</div>`; }
-      } else if (A.nom && !ST.liste) h += `<div class="r m">Agent « ${esc(A.nom)} » : lisez les agents de l'espace pour relier ses variables et vérifier son portail.</div>`;
+  /* ---------- Écran « Agent » (parcours IA, entre « Valider le plan » et « Ajuster ») ---------- */
+  const CSSE = `#hwe{max-width:1320px;margin:0 auto;color:#1F2240;font:15px/1.5 Figtree,system-ui,sans-serif}
+#hwe .card{background:#fff;border-radius:20px;border:1.5px solid #e3e6f3;padding:20px 22px;margin-bottom:16px}
+#hwe h1{font:800 28px 'Bricolage Grotesque',Figtree;margin:0 0 4px}#hwe h2{font:800 19px 'Bricolage Grotesque',Figtree;margin:0 0 8px}
+#hwe .hl{color:#5b6080;max-width:80ch;margin:0}#hwe .hn{font-size:12.5px;color:#5b6080}
+#hwe .src{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+#hwe .src button{text-align:left;border:2px solid #e3e6f3;background:#fbfbff;border-radius:16px;padding:14px 16px;cursor:pointer;font:inherit;color:inherit}
+#hwe .src button.on{border-color:#3355ff;background:#f3f5ff;box-shadow:0 0 0 4px #3355ff22}#hwe .src b{display:block;font:800 16px 'Bricolage Grotesque',Figtree}#hwe .src small{color:#5b6080}
+#hwe .g3{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:start}
+#hwe .idt{display:flex;gap:16px;align-items:center}#hwe .av{width:58px;height:58px;border-radius:50%;background:conic-gradient(#e5b04a,#d6456f,#3355ff,#4aa58a,#e5b04a);display:grid;place-items:center;flex:none}#hwe .av span{width:42px;height:42px;border-radius:50%;background:#1f2d3d;color:#e5b04a;display:grid;place-items:center;font-size:20px}
+#hwe .fld{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;align-items:center;margin-top:12px;font-size:14px}#hwe .fld label{color:#5b6080;font-weight:600}
+#hwe input[type=text],#hwe select,#hwe textarea{border:1.5px solid #e3e6f3;border-radius:10px;padding:8px 10px;font:inherit;width:100%;background:#fff;color:#1F2240}
+#hwe table{width:100%;border-collapse:collapse;font-size:13.5px}#hwe th{text-align:left;color:#5b6080;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1.5px solid #e3e6f3}#hwe td{padding:7px 8px;border-bottom:1px solid #f0f1f7;vertical-align:middle}
+#hwe td code,#hwe code{background:#f3f4fa;border-radius:5px;padding:1px 6px;font-size:12.5px}#hwe td select{padding:5px 8px;font-size:13px}
+#hwe .gauge{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;margin:6px 0 10px}#hwe .gauge div{flex:1;height:8px;border-radius:4px;background:#eef0f8;overflow:hidden}#hwe .gauge i{display:block;height:100%;background:#4aa58a}
+#hwe .rule{display:flex;gap:10px;font-size:14px;padding:6px 0;border-bottom:1px solid #f0f1f7}#hwe .rule i{font-style:normal;color:#4aa58a;font-weight:800}
+#hwe pre{white-space:pre-wrap;background:#0f1730;color:#dfe4ff;border-radius:14px;padding:14px 16px;font:12.5px/1.55 ui-monospace,Menlo,monospace;max-height:460px;overflow:auto;margin:0}#hwe pre em{color:#f3ee3c;font-style:normal}
+#hwe .create{border:2px solid #3355ff;background:#f6f7ff}
+#hwe .bo{border:0;border-radius:30px;padding:11px 20px;font:800 15px Figtree,system-ui;cursor:pointer}#hwe .bo.y{background:#f3ee3c;color:#1F2240}#hwe .bo.w{background:#fff;border:1.5px solid #e3e6f3;color:#1F2240}#hwe .bo.b{background:#3355ff;color:#fff}#hwe .bo:disabled{opacity:.45;cursor:not-allowed}
+#hwe .status{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px;font-weight:700}#hwe .status.ko{background:#fff4e5;color:#8a5200}#hwe .status.ok{background:#e6f6ef;color:#1d6b4f}#hwe .status.er{background:#fde8ee;color:#a3244b}
+#hwe .chk{display:flex;gap:10px;align-items:flex-start;border:1.5px solid #e3e6f3;border-radius:12px;padding:9px 12px;margin-top:8px;font-size:14px;cursor:pointer;background:#fff}#hwe .chk.on{border-color:#3355ff;background:#f6f7ff}#hwe .chk small{display:block;color:#5b6080}
+#hwe .sc{margin-left:auto;font-weight:800;font-size:12px;border-radius:6px;padding:1px 7px;white-space:nowrap}#hwe .sc.g{background:#e6f6ef;color:#1d6b4f}#hwe .sc.o{background:#fff4e5;color:#8a5200}
+#hwe .ok{color:#1d6b4f;font-weight:800}#hwe .wa{color:#8a5200;font-weight:800}#hwe .ko{color:#a3244b;font-weight:800}
+#hwe .bil{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}#hwe .bil div{border-radius:12px;padding:10px;font-size:13px;background:#f6f7fb}#hwe .bil b{display:block;font:800 19px 'Bricolage Grotesque',Figtree}
+#hwe .q{display:flex;gap:8px;margin-top:8px}#hwe .rep{margin-top:10px;font-size:13.5px;background:#fbfbff;border:1.5px solid #e3e6f3;border-radius:10px;padding:10px 12px;white-space:pre-wrap}
+#hwe .mod{position:fixed;inset:0;background:#0d1a5c88;display:grid;place-items:center;z-index:2147483000}#hwe .mod .box{background:#fff;border-radius:22px;max-width:780px;width:92%;padding:22px 24px;max-height:90vh;overflow:auto}
+#hwe .kv{display:grid;grid-template-columns:180px 1fr;gap:4px 12px;font-size:14px;margin:10px 0}#hwe .kv span{color:#5b6080}
+#hwe .diff{font:12.5px/1.55 ui-monospace,Menlo,monospace;background:#f6fff9;border:1.5px solid #bfe7d3;border-radius:12px;padding:10px 12px;max-height:260px;overflow:auto;white-space:pre-wrap}
+#hwe .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}`;
+  const tableCtx = (A, nouvel) => { const S = sources(), M = Object.entries(A.map || {}).filter(([v]) => !ART.test(v)), n = M.filter(([, k]) => k).length;
+    return `<div class="gauge">${n} / 20<div><i style="width:${Math.min(100, n * 5)}%"></i></div></div>
+    <table><tr><th>${nouvel ? 'Information' : 'Variable de l’agent'}</th><th>Exemple</th><th>Élément de la page qui la remplit</th>${nouvel ? '' : '<th></th>'}</tr>${M.map(([v, k]) => `<tr><td><code>\${${esc(v)}}</code></td><td>${esc(k ? exemple(k, A, v) || '—' : '—')}</td><td><select data-hwv="${esc(v)}">${S.map(s => `<option value="${esc(s.k)}"${s.k === k ? ' selected' : ''}>${esc(s.t)}</option>`).join('')}</select>${k === 'texte' ? `<input type="text" data-hwt="${esc(v)}" value="${esc((A.textes || {})[v] || '')}" placeholder="texte fixe (200 car.)" maxlength="200" style="margin-top:4px">` : ''}</td>${nouvel ? '' : `<td class="${k ? 'ok' : 'wa'}">${k ? '✓' : '⚠'}</td>`}</tr>`).join('')}</table>`; };
+  function ecran(host) {
+    const D = DOC(); let A = D.agent; if (!A) { A = D.agent = { on: true, src: 'new', map: {} }; }
+    if (!A.tenant) A.tenant = ((SIA().bridge || {}).tenant) || ''; if (A.src === 'new') { if (!A.map || !Object.keys(A.map).length) A.map = varsNouvel(); if (!A.affiche) A.affiche = 'Assistant · ' + (P().title || titrePage()).slice(0, 50); if (!A.nom) A.nom = nomDefaut(); if (!A.theme) A.theme = titrePage(); if (!A.ton) A.ton = TONS[0]; if (!A.questions) A.questions = ['Explique ce graphique', 'Qu’est-ce qui ressort de cette page ?', '']; }
+    const cree = A.cree && A.cree.ok && A.cree.tenant === A.tenant, e = ext();
+    let h = `<div class="card"><h1>L'agent de la page</h1><p class="hl">L'assistant que le lecteur ouvre par l'icône ✦ de chaque bloc. Il reçoit ce que la page affiche à ce moment (filtres, bloc cliqué) et répond à partir des données.</p>
+      <div class="src"><button type="button" class="${A.src !== 'ex' ? 'on' : ''}" data-hwsrc="new"><b>Créer un nouvel agent</b><small>Le Studio écrit la consigne d'après le jeu et le plan ; tu la relis, puis il le crée sur ton espace.</small></button>
+      <button type="button" class="${A.src === 'ex' ? 'on' : ''}" data-hwsrc="ex"><b>Choisir un agent existant</b><small>Le Studio lit sa consigne, en tire les informations qu'il attend et les relie aux éléments de la page.</small></button></div>
+      ${e ? '' : '<p class="status ko">Extension Huwise bridge non détectée : la création, la liste et le test des agents ne sont pas disponibles.</p>'}</div>`;
+    if (A.src !== 'ex') {
+      const R = ST.ress && ST.ress.tenant === A.tenant ? ST.ress : null; if (R && !A._servInit) { A.serveurs = serveursProposes(R, A); if (!A.modele && R.modeles[0]) A.modele = R.modeles[0].id; A._servInit = 1; }
+      h += `<div class="g3"><div>
+        <div class="card"><div class="idt"><div class="av"><span>✦</span></div><div><h2 style="margin:0">Identité</h2><span class="hn">Ce que voit le lecteur en ouvrant le panneau</span></div></div>
+          <div class="fld"><label for="hwe-aff">Nom affiché</label><input type="text" id="hwe-aff" value="${esc(A.affiche)}" maxlength="80"${cree ? ' disabled' : ''}>
+          <label for="hwe-nom">Nom technique</label><input type="text" id="hwe-nom" value="${esc(A.nom)}" maxlength="60"${cree ? ' disabled' : ''}>
+          <label for="hwe-th">Thème</label><input type="text" id="hwe-th" value="${esc(A.theme)}" maxlength="120"${cree ? ' disabled' : ''}>
+          <label for="hwe-ton">Ton</label><select id="hwe-ton"${cree ? ' disabled' : ''}>${TONS.map(t => `<option${t === A.ton ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div></div>
+        <div class="card"><h2>Ce que l'agent saura de la page</h2><p class="hn">Transmis à chaque clic sur l'icône ✦ ; la plateforme limite à 20 informations de 200 caractères. Les exemples viennent de la page telle qu'elle est.</p>${tableCtx(A, true)}</div>
+        <div class="card"><h2>Données qu'il interroge</h2><table><tr><th>Jeu</th><th>Portail</th></tr><tr><td><code>${esc(P().ds || '')}</code> ${esc(P().title || '')}</td><td>${esc(portailDonnees())}</td></tr></table>
+          <p class="hn" style="margin-top:8px">La page sera publiée sur <b>${esc(portailPage())}</b> ; l'agent lit les données sur <b>${esc(portailDonnees())}</b> : ses serveurs MCP doivent viser ce portail.</p>
+          ${!e ? '' : ST.ressCours ? '<p class="hn">Lecture des serveurs MCP et des modèles de l’espace…</p>' : ST.ressErr ? `<p class="status er">${esc(ST.ressErr)}</p>` : R ? `<div>${R.serveurs.filter(x => /explore|artifacts|huwise-mcp/.test(x.nom)).map(x => { const on = (A.serveurs || []).includes(x.id), vise = x.domaines.map(domOf); return `<label class="chk ${on ? 'on' : ''}"><input type="checkbox" data-hwsv="${esc(x.id)}"${on ? ' checked' : ''}${cree ? ' disabled' : ''}><div><b>${esc(x.affiche || x.nom)}</b><small>${vise.length ? 'vise ' + esc(vise.join(', ')) : x.nom === 'huwise-artifacts' ? 'analyses (onglet Analyses)' : 'aucun domaine'}${vise.includes(portailDonnees()) ? ' · <span class="ok">✓ portail des données</span>' : vise.length ? ' · <span class="wa">autre portail</span>' : ''}</small></div></label>`; }).join('')}</div>
+            ${(A.serveurs || []).length ? '' : `<p class="status ko">Aucun serveur MCP de l'espace ${esc(A.tenant)} ne vise ${esc(portailDonnees())} : l'agent ne pourra pas lire les données. Ajoute-en un dans agents-admin (MCP Servers, en-tête X-HUWISE-DOMAIN), ou coche-en un ci-dessus.</p>`}` : ''}</div>
+        <div class="card"><h2>Règles de l'agent</h2>${REGLES.slice(0, A.analyses ? 5 : 4).map(r => `<div class="rule"><i>✓</i>${esc(r)}</div>`).join('')}
+          <label class="chk ${A.analyses ? 'on' : ''}" style="margin-top:12px"><input type="checkbox" id="hwe-ana"${A.analyses ? ' checked' : ''}${cree ? ' disabled' : ''}><div><b>Onglet Analyses</b><small>L'agent rédige des analyses longues dans un artifact${A.analyses ? ' : <code>' + esc(A.analyses) + '</code>' : ''}. Lecteur connecté uniquement.</small></div></label></div>
+        <div class="card"><h2>Questions suggérées</h2><p class="hn">Proposées au lecteur à l'ouverture (3 au plus, 120 caractères).</p>${[0, 1, 2].map(i => `<input type="text" data-hwq="${i}" value="${esc((A.questions || [])[i] || '')}" maxlength="120" placeholder="Question ${i + 1}" style="margin-top:6px"${cree ? ' disabled' : ''}>`).join('')}</div>
+      </div><div>
+        <div class="card create"><h2>Créer l'agent</h2><p class="hn">Obligatoire pour continuer. Rien n'est créé sans ta confirmation ; l'agent est privé.</p>
+          <div class="fld"><label for="hwe-ten">Espace agents-admin</label><input type="text" id="hwe-ten" value="${esc(A.tenant)}"${cree ? ' disabled' : ''}>
+          <label for="hwe-mod">Modèle</label><select id="hwe-mod"${cree || !R ? ' disabled' : ''}>${R ? R.modeles.map(m => `<option value="${esc(m.id)}"${m.id === A.modele ? ' selected' : ''}>${esc(m.nom)}${m.modele ? ' · ' + esc(m.modele) : ''}</option>`).join('') : '<option>— lecture de l’espace —</option>'}</select></div>
+          ${cree ? `<div class="status ok">✓ Agent créé : ${esc(A.nom)} · espace ${esc(A.tenant)} · privé</div>
+            <div class="rep" style="white-space:normal"><b>Tester l'agent</b> <span class="hn">avec le contexte d'exemple de la page</span><div class="q"><input type="text" id="hwe-tq" value="Explique ce graphique"><button type="button" class="bo b" id="hwe-test"${ST.testEnCours || !e ? ' disabled' : ''}>${ST.testEnCours ? 'Test… (jusqu’à 90 s)' : 'Tester'}</button></div>${repTest()}</div>`
+          : ST.creation && ST.creation.cours ? `<div class="status ko">Création en cours…</div>` : `${ST.creation && ST.creation.err ? `<div class="status er">✗ ${esc(ST.creation.err)}</div>` : '<div class="status ko">Agent pas encore créé</div>'}<button type="button" class="bo y" id="hwe-voir" style="margin-top:12px;width:100%"${!e || !R || !/^[a-z0-9][a-z0-9-]{2,60}$/.test(A.nom || '') ? ' disabled' : ''}>Voir l'envoi et créer l'agent</button>`}
+          <p class="hn" style="margin-top:10px">Sans l'extension, copie la consigne et crée l'agent dans agents-admin avec ce nom technique. <button type="button" class="bo w" id="hwe-copie" style="padding:4px 12px;font-size:12.5px">Copier la consigne</button></p></div>
+        <div class="card"><h2>Consigne générée</h2><p class="hn">Les valeurs en jaune sont remplies par la page à chaque clic.</p><pre>${esc(consigneNouvel(A)).replace(/\$\{[A-Za-z_]+\}/g, m => `<em>${m}</em>`)}</pre></div>
+      </div></div>`;
+      if (ST.modal) { const X = envoi(A), sv = (R ? R.serveurs : []).filter(x => (X.mcp_server_ids || []).includes(x.id)).map(x => x.affiche || x.nom), mo = (R ? R.modeles : []).find(m => m.id === X.model_id);
+        h += `<div class="mod"><div class="box"><h2>Créer l'agent sur l'espace ${esc(A.tenant)} ?</h2><p class="hl">Voici exactement ce que le Studio envoie à agents-admin. L'extension refuse un nom déjà pris et ne modifie jamais un agent existant.</p>
+          <div class="kv"><span>Espace</span><b>${esc(A.tenant)}</b><span>Nom technique</span><b>${esc(X.technical_name)}</b><span>Nom affiché</span><b>${esc(X.display_name)}</b><span>Visibilité</span><b>Privé, pas agent par défaut</b><span>Modèle</span><b>${esc(mo ? mo.nom : 'modèle par défaut de l’espace')}</b><span>Serveurs MCP</span><b>${esc(sv.join(', ') || 'aucun')}</b><span>Questions suggérées</span><b>${esc(((X.suggested_questions || {}).fr || []).join(' · ') || 'aucune')}</b></div>
+          <div class="hn" style="margin-bottom:6px">Consigne envoyée (intégrale) :</div><div class="diff">${esc(X.system_prompt)}</div>
+          <div class="row" style="justify-content:space-between;margin-top:14px"><button type="button" class="bo w" id="hwe-annul">Annuler</button><button type="button" class="bo y" id="hwe-creer">Créer l'agent</button></div></div></div>`; }
     } else {
-      const map = A.map && Object.keys(A.map).length ? A.map : varsNouvel();
-      h += `<div class="r"><span class="m">Nom technique à créer</span><input type="text" id="hwa-nom" value="${esc(A.nom || '')}" placeholder="ex. gps-assistant-budgets" size="28"><span class="m">Analyses</span><input type="text" id="hwa-ana" value="${esc(A.analyses || '')}" placeholder="nom de l'artifact (facultatif)" size="22"></div>
-        <table><tr><th>Information transmise</th><th>Élément de la page</th></tr>${Object.entries(map).map(([v, k]) => `<tr><td><code>\${${esc(v)}}</code></td><td><select data-hwv="${esc(v)}">${opt(v, k)}</select></td></tr>`).join('')}</table>
-        <div class="r m">1. Copiez la consigne · 2. Dans agents-admin : « Create New Agent », ce nom technique, la consigne, les serveurs MCP Explore Catalog et Records réglés sur ${esc(pageDom())}${A.analyses ? ' et Huwise Artifacts' : ''} · 3. « Vérifier qu'il existe ».</div>
-        <textarea id="hwa-cons" readonly>${esc(consigneNouvel({ ...A, map }))}</textarea>
-        <div class="r"><button type="button" class="s" id="hwa-copie">Copier la consigne</button><button type="button" id="hwa-verif"${!ext ? ' disabled' : ''}>Vérifier qu'il existe</button><span class="m" id="hwa-vres">${esc(ST.verif)}</span></div>`;
-      if (!A.map || !Object.keys(A.map).length) { A.map = map; DOC().agent = A; }
+      h += `<div class="g3"><div><div class="card"><h2>Agents de l'espace ${esc(A.tenant || '…')}</h2><p class="hn">Les agents internes du Studio (studio-…) ne sont pas proposés. Le score dit combien d'informations de la page chaque agent sait lire.</p>
+        <div class="row"><input type="text" id="hwe-ten" value="${esc(A.tenant)}" style="max-width:200px" aria-label="Espace agents-admin"><button type="button" class="bo w" id="hwe-lire"${ST.charge || !e ? ' disabled' : ''}>${ST.charge ? 'Lecture…' : ST.liste ? 'Relire' : 'Lire les agents'}</button></div>
+        ${ST.err ? `<p class="status er">${esc(ST.err)}</p>` : ''}
+        ${ST.liste ? (ST.liste.length ? ST.liste.filter(a => a.actif).map(a => ({ a, s: score(a) })).sort((x, y) => (y.s.n - x.s.n) || x.a.nom.localeCompare(y.a.nom)).map(({ a, s }) => `<label class="chk ${a.nom === A.nom ? 'on' : ''}"><input type="radio" name="hwe-ag" data-hwag="${esc(a.nom)}"${a.nom === A.nom ? ' checked' : ''}><div><b>${esc(a.affiche || a.nom)}</b> <code>${esc(a.nom)}</code><small>${esc(a.description || '')}</small></div><span class="sc ${s.n ? 'g' : 'o'}">${s.t ? s.n + '/' + s.t + ' informations' : 'aucune variable de contexte'}</span></label>`).join('') : '<p class="status ko">Aucun agent de page dans cet espace : crée-en un.</p>') : ''}</div>`;
+      const D0 = ST.liste && ST.liste.find(a => a.nom === A.nom);
+      if (D0) h += varsCtx(D0).length ? `<div class="card"><h2>Ce que l'agent attend de la page</h2><p class="hn">Variables trouvées dans sa consigne ; chacune devient un attribut de la page, mis à jour à chaque geste du lecteur.</p>${tableCtx(A, false)}</div>` : `<div class="card"><h2>Ce que l'agent attend de la page</h2><p class="status ko">Sa consigne ne lit aucune information de la page : il répondra sans savoir ce que regarde le lecteur. Préfère « Créer un nouvel agent ».</p></div>`;
+      h += `</div><div>`;
+      if (D0) { const V = varsCtx(D0), mapped = V.filter(v => (A.map || {})[v]).length, art = (D0.variables || []).includes('artifactName'), doms = [...new Set((D0.mcp || []).flatMap(m => m.domaines).map(domOf))], dOK = doms.includes(portailDonnees()) || doms.includes(domOf(g('HWDOM')));
+        h += `<div class="card"><h2>Bilan de compatibilité</h2><div class="bil"><div><b class="${mapped === V.length && V.length ? 'ok' : 'wa'}">${mapped} / ${V.length}</b>informations reliées</div><div><b class="${dOK ? 'ok' : 'wa'}">${dOK ? '✓' : '⚠'}</b>${doms.length ? 'vise ' + esc(doms.join(', ')) : 'aucun portail lu'}${dOK ? '' : ' · les données sont sur ' + esc(portailDonnees())}</div><div><b class="${art ? 'ok' : 'wa'}">${art ? '✓' : '—'}</b>${art ? 'sait remplir Analyses' : 'pas d’analyses'}</div><div><b>${esc(D0.modele || '?')}</b>${esc(D0.modeleId || '')} · ${D0.public ? 'public' : 'privé'}</div></div>
+          ${art ? `<div class="fld"><label for="hwe-ana2">Nom des analyses</label><input type="text" id="hwe-ana2" value="${esc(A.analyses || '')}"></div>` : ''}
+          <div class="row"><button type="button" class="bo b" id="hwe-test"${ST.testEnCours || !e ? ' disabled' : ''}>${ST.testEnCours ? 'Test… (jusqu’à 90 s)' : 'Tester l’agent avec le contexte de la page'}</button></div>${repTest()}</div>`; }
+      h += `</div></div>`;
     }
-    h += `<div class="r m">${A.nom ? `Code : la balise &lt;ods-agent agent-name="${esc(A.nom)}"&gt; et ${Object.values(A.map || {}).filter(Boolean).length} attribut(s) data-… sont ajoutés au HTML ci-dessous, avec une icône ✦ par bloc.` : 'Choisissez un agent : le code ci-dessous sera complété.'} Le lecteur doit être connecté au portail, et le domaine doit avoir la licence agents.</div>`;
-    box.innerHTML = h;
-    /* événements */
-    const maj = o => { sauver({ ...ag(), ...o }); };
-    $('#hwa-on').onchange = e => { maj({ on: e.target.checked }); rendre(); };
-    document.querySelectorAll('input[name=hwa-src]').forEach(r => r.onchange = () => { maj({ src: r.value, nom: '', map: {} }); ST.test = null; rendre(); });
-    const ten = $('#hwa-ten'); if (ten) ten.onchange = () => { maj({ tenant: ten.value.trim().toLowerCase() }); ST.liste = null; rendre(); };
-    const lb = $('#hwa-lire'); if (lb) lb.onclick = () => lire((ag() || {}).tenant || '').then(r => { if (!r.error && !(ag() || {}).tenant) maj({ tenant: r.tenant }); rendre(); });
-    const sel = $('#hwa-sel'); if (sel) sel.onchange = () => { const a = (ST.liste || []).find(x => x.nom === sel.value); const S2 = sources(), m = {}; if (a) varsCtx(a).forEach(v => { m[v] = devine(v, S2); });
-      maj({ nom: sel.value, map: m, art: !!(a && (a.variables || []).includes('artifactName')), analyses: a && (a.variables || []).includes('artifactName') ? ((ag() || {}).analyses || 'analyses-' + String(P().ds || 'page').slice(0, 40)) : '' }); ST.test = null; rendre(); };
-    const nm = $('#hwa-nom'); if (nm) nm.onchange = () => { const v = nm.value.trim().toLowerCase(); if (v && !/^[a-z0-9][a-z0-9_-]{1,80}$/.test(v)) { nm.style.borderColor = '#ff8fa8'; return; } maj({ nom: v }); rendre(); };
-    const an = $('#hwa-ana'); if (an) an.onchange = () => { maj({ analyses: an.value.trim().replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 60) }); rendre(); };
-    document.querySelectorAll('#hwa select[data-hwv]').forEach(s => s.onchange = () => { const a = ag(); maj({ map: { ...(a.map || {}), [s.dataset.hwv]: s.value } }); rendre(); });
-    document.querySelectorAll('#hwa input[data-hwt]').forEach(i => i.onchange = () => { const a = ag(); maj({ textes: { ...(a.textes || {}), [i.dataset.hwt]: i.value.slice(0, 200) } }); });
-    const tb = $('#hwa-test'); if (tb) tb.onclick = tester;
-    const cp = $('#hwa-copie'); if (cp) cp.onclick = () => { const t = $('#hwa-cons'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } cp.textContent = 'Copiée ✓'; };
-    const vf = $('#hwa-verif'); if (vf) vf.onclick = async () => { const a = ag(); if (!a.nom) { ST.verif = 'saisissez le nom technique'; rendre(); return; } ST.verif = 'vérification…'; rendre(); const r = await lire(a.tenant || ''); const x = (r.agents || []).find(y => y.nom === a.nom);
-      ST.verif = r.error ? '✗ ' + r.error : x ? `✓ « ${x.affiche || x.nom} » existe dans l'espace ${r.tenant}${x.actif ? '' : ' (inactif)'} · ${varsCtx(x).length} variable(s) lue(s)` : `✗ aucun agent « ${a.nom} » dans l'espace ${r.tenant}`; rendre(); };
+    const pret = agentPret();
+    h += `<div class="row" style="justify-content:space-between;margin:6px 0 40px"><span class="hn">${pret ? '✓ L’agent est prêt : l’étape suivante montre la page avec ses icônes ✦.' : A.src === 'ex' ? 'Choisis un agent pour continuer.' : 'Crée l’agent pour continuer.'}</span></div>`;
+    host.innerHTML = `<div id="hwe">${h}</div>`; brancherEcran(host);
   }
+  function repTest() { const T = ST.test; if (!T || !T.r) return ''; const r = T.r, vals = Object.entries(T.ctx).filter(([k]) => !ART.test(k)).map(([, x]) => String(x).split(',')[0].trim()).filter(Boolean), rec = vals.filter(x => r.text && r.text.toLowerCase().includes(x.toLowerCase())).length;
+    return `<div class="rep"><b>Contexte envoyé :</b> ${esc(Object.entries(T.ctx).filter(([k]) => !ART.test(k)).map(([k, x]) => k + ' = ' + x).join(' · '))}\n<b>Réponse${r.ms ? ' (' + Math.round(r.ms / 1000) + ' s)' : ''} :</b> ${esc(r.error || r.text || '')}${r.error ? '' : `\n<span class="${rec ? 'ok' : 'wa'}">${rec} valeur(s) du contexte sur ${vals.length} reprise(s) dans la réponse</span>`}</div>`; }
+  function agentPret() { const A = ag(); if (!A || !A.on || !A.nom) return false; if (A.src === 'ex') return !!(ST.liste ? ST.liste.find(a => a.nom === A.nom) : A.nom); return !!(A.cree && A.cree.ok && A.cree.tenant === A.tenant); }
+  function brancherEcran(host) {
+    const q = s => host.querySelector(s), qa = s => host.querySelectorAll(s), maj = o => { sauver({ ...ag(), ...o }); }, re = () => rendre();
+    qa('[data-hwsrc]').forEach(b => b.onclick = () => { const v = b.dataset.hwsrc, A = ag(); if (A.src === v) return; maj({ src: v, nom: '', map: {}, cree: null, affiche: '', _servInit: 0 }); ST.test = null; if (v === 'ex' && !ST.liste && ext()) lire(ag().tenant || ''); re(); });
+    const on = (id, f, ev) => { const el = q(id); if (el) el[ev || 'onchange'] = () => f(el); };
+    on('#hwe-aff', el => maj({ affiche: el.value.trim().slice(0, 80) }));
+    on('#hwe-nom', el => { const v = el.value.trim().toLowerCase(); if (!/^[a-z0-9][a-z0-9-]{2,60}$/.test(v) || /^studio-/.test(v)) { el.style.borderColor = '#a3244b'; el.title = 'minuscules, chiffres, tirets ; pas de « studio- »'; return; } maj({ nom: v }); re(); });
+    on('#hwe-th', el => { maj({ theme: el.value.trim().slice(0, 120) }); re(); });
+    on('#hwe-ton', el => { maj({ ton: el.value }); re(); });
+    on('#hwe-ten', el => { maj({ tenant: el.value.trim().toLowerCase(), cree: null, _servInit: 0 }); ST.liste = null; ST.ress = null; re(); });
+    on('#hwe-mod', el => maj({ modele: el.value }));
+    on('#hwe-ana', el => { maj({ analyses: el.checked ? 'analyses-' + norm(P().ds || 'page').replace(/ /g, '-').slice(0, 40) : '', _servInit: 0 }); re(); });
+    on('#hwe-ana2', el => maj({ analyses: el.value.trim().replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 60) }));
+    qa('[data-hwq]').forEach(i => i.onchange = () => { const Q = [...((ag().questions) || ['', '', ''])]; Q[+i.dataset.hwq] = i.value.trim().slice(0, 120); maj({ questions: Q }); re(); });
+    qa('select[data-hwv]').forEach(s => s.onchange = () => { maj({ map: { ...(ag().map || {}), [s.dataset.hwv]: s.value } }); re(); });
+    qa('input[data-hwt]').forEach(i => i.onchange = () => { maj({ textes: { ...(ag().textes || {}), [i.dataset.hwt]: i.value.slice(0, 200) } }); re(); });
+    qa('[data-hwsv]').forEach(c => c.onchange = () => { const S = new Set(ag().serveurs || []); c.checked ? S.add(c.dataset.hwsv) : S.delete(c.dataset.hwsv); maj({ serveurs: [...S] }); re(); });
+    qa('[data-hwag]').forEach(r => r.onchange = () => { const a = (ST.liste || []).find(x => x.nom === r.dataset.hwag), S2 = sources(), m = {}; if (a) varsCtx(a).forEach(v => { m[v] = devine(v, S2); });
+      maj({ nom: r.dataset.hwag, map: m, art: !!(a && (a.variables || []).includes('artifactName')), analyses: a && (a.variables || []).includes('artifactName') ? (ag().analyses || 'analyses-' + norm(P().ds || 'page').replace(/ /g, '-').slice(0, 40)) : '' }); ST.test = null; re(); });
+    const lb = q('#hwe-lire'); if (lb) lb.onclick = () => lire(ag().tenant || '').then(r => { if (!r.error && !ag().tenant) maj({ tenant: r.tenant }); re(); });
+    const tb = q('#hwe-test'); if (tb) tb.onclick = () => tester(((q('#hwe-tq') || {}).value || '').trim() ? `${q('#hwe-tq').value.trim()}` : '');
+    const vb = q('#hwe-voir'); if (vb) vb.onclick = () => { ST.modal = true; re(); };
+    const an = q('#hwe-annul'); if (an) an.onclick = () => { ST.modal = false; re(); };
+    const cb = q('#hwe-creer'); if (cb) cb.onclick = () => { ST.modal = false; creer(); };
+    const cp = q('#hwe-copie'); if (cp) cp.onclick = () => { const t = consigneNouvel(ag()); try { navigator.clipboard.writeText(t); cp.textContent = 'Copiée ✓'; } catch (e) { } };
+    /* lecture des ressources de l'espace (modèles, serveurs MCP) pour un nouvel agent */
+    const A = ag(); if (A.src !== 'ex' && ext() && A.tenant && !(ST.ress && ST.ress.tenant === A.tenant) && !ST.ressCours && !ST.ressErr) ressources(A.tenant).then(re);
+    if (A.src === 'ex' && ext() && !ST.liste && !ST.charge && !ST.err) lire(A.tenant || '');
+  }
+
+  /* ---------- Rendu : écran du parcours, ou résumé dans le panneau « Code Huwise » ---------- */
+  function rendre() { if (ST.host && document.body.contains(ST.host)) { if (ST.mode === 'ecran') ecran(ST.host); else resume(ST.host); } const hp = $('#hwpanel'); if (hp && hp.classList.contains('open')) panneau(); if (typeof ST.apres === 'function') try { ST.apres(); } catch (e) { } }
+  function resume(host) { const A = ag(), pret = agentPret();
+    host.innerHTML = `<div id="hwe" style="font-size:14px"><div class="card" style="padding:16px"><h2>✦ Assistant IA</h2>${A && A.on && A.nom ? `<p><b>${esc(A.affiche || A.nom)}</b> <code>${esc(A.nom)}</code> · espace ${esc(A.tenant || '?')}</p><p class="${pret ? 'ok' : 'wa'}">${pret ? (A.src === 'ex' ? '✓ agent existant branché' : '✓ agent créé') : 'agent pas encore créé'}</p><p class="hn">${Object.values(A.map || {}).filter(Boolean).length} information(s) transmise(s) ; une icône ✦ sur chaque bloc de la page publiée.</p>` : '<p class="hn">Aucun assistant sur cette page.</p>'}
+      <button type="button" class="bo y" data-agedit style="margin-top:8px">${A && A.on ? 'Modifier l’agent' : 'Ajouter un assistant IA'}</button>${A && A.on ? ' <button type="button" class="bo w" id="hwe-off" style="margin-top:8px">Retirer l’assistant</button>' : ''}</div></div>`;
+    const off = host.querySelector('#hwe-off'); if (off) off.onclick = () => { sauver({ ...ag(), on: false }); resume(host); }; }
+  const CSSP = `#hwa{background:#13183f;border:1px solid #2a3170;border-radius:18px;padding:12px 16px;margin:0 0 16px;color:#e8ecff;font:500 13.5px var(--hw-f,system-ui)}#hwa code{background:#0a0e2a;color:#cfe3ff;border-radius:5px;padding:1px 5px}#hwa .ok{color:#6fe3b2;font-weight:800}#hwa .wa{color:#ffc46b;font-weight:800}`;
+  function panneau() { const pan = $('#hwpanel .ui-sheet'); if (!pan) return; if (!$('#hwa-css')) { const st = document.createElement('style'); st.id = 'hwa-css'; st.textContent = CSSP; document.head.appendChild(st); }
+    let box = $('#hwa'); if (!box) { box = document.createElement('div'); box.id = 'hwa'; const ref = $('#sia-pub') || pan.querySelector('.hint') || pan.firstElementChild; ref.insertAdjacentElement('afterend', box); }
+    const A = ag(); box.innerHTML = A && A.on && A.nom ? `<b>✦ Assistant IA de la page :</b> <code>${esc(A.nom)}</code> (espace ${esc(A.tenant || '?')}) · <span class="${agentPret() ? 'ok' : 'wa'}">${agentPret() ? 'prêt' : 'agent pas encore créé'}</span> — la balise &lt;ods-agent&gt; et les icônes ✦ sont dans le code ci-dessous. Réglages : étape « Agent » du parcours.` : `<b>✦ Assistant IA :</b> aucun sur cette page (étape « Agent » du parcours, ou modèle « Dashboard IA »).`; }
   function brancherPanneau() { const HR = window.hwRefresh; if (typeof HR !== 'function' || HR._hwa) return;
-    const f = async function () { const r = await HR.apply(this, arguments); try { const hp = $('#hwpanel'); if (hp && hp.classList.contains('open')) { ST.host = null; carte(null); } } catch (e) { console.warn(e); } return r; }; f._hwa = 1; window.hwRefresh = f; }
-  function init() { brancherExport(); brancherPanneau(); }
+    const f = async function () { const r = await HR.apply(this, arguments); try { panneau(); } catch (e) { console.warn(e); } return r; }; f._hwa = 1; window.hwRefresh = f; }
+  function init() { brancherExport(); brancherPanneau(); if (!$('#hwe-css')) { const st = document.createElement('style'); st.id = 'hwe-css'; st.textContent = CSSE; document.head.appendChild(st); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 0)); else setTimeout(init, 0);
   setTimeout(init, 1500);
-  const api = { afficher: h => { ST.host = h || null; carte(ST.host); }, _test: { setListe: (l, t) => { ST.liste = l; ST.tenant = t || ''; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab }, rendre, lire, tester };
+  const api = { ecran: (h, apres) => { init(); ST.host = h; ST.mode = 'ecran'; ST.apres = apres; ecran(h); }, resume: h => { init(); ST.host = h; ST.mode = 'resume'; ST.apres = null; resume(h); }, pret: agentPret, rendre, lire, tester,
+    _test: { setListe: (l, t) => { ST.liste = l.filter(a => !STUDIO_INTERNE.test(a.nom)); ST.tenant = t || ''; }, setRess: r => { ST.ress = r; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab, envoi, ST } };
   if (window.StudioIA) window.StudioIA.assistant = api; else window.StudioIA = { assistant: api };
 })();
 
