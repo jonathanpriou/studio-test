@@ -15320,6 +15320,223 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   PA._test = { socleGarantir, tenir, reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, positions, modelesPage, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
 })();
 
+/* Studio dataviz Huwise · Lot 10 (12 déc.) : assistant IA de la page.
+   Dans le panneau « Code Huwise » : brancher un agent existant de l'espace agents-admin (liste lue par l'extension, en lecture seule),
+   relier chacune des variables de sa consigne à un élément de la page, vérifier le portail visé, tester l'agent avec un contexte d'exemple ;
+   ou préparer la consigne d'un nouvel agent à créer dans agents-admin.
+   À l'export : une balise <ods-agent> (aucun JavaScript), ses attributs data-… liés à l'état de la page, et une icône ✦ par bloc
+   qui ouvre l'assistant en lui disant quel bloc le lecteur regarde. */
+(function () {
+  'use strict';
+  const g = n => { try { return new Function('return ' + n)(); } catch (e) { return undefined; } };
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const jsq = s => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const kebab = v => String(v).replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/_/g, '-').toLowerCase();
+  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const camel = s => norm(s).split(' ').filter(Boolean).map((w, i) => i ? w[0].toUpperCase() + w.slice(1) : w).join('').slice(0, 40) || 'valeur';
+  const ART = /^(artifactName|artifactScopeType|artifactScopeId)$/;
+  const ST = { liste: null, tenant: '', err: '', charge: false, test: null, testEnCours: false, verif: '' };
+  const DOC = () => g('DOC') || {}, P = () => g('P') || {};
+  const ag = () => DOC().agent || null;
+  const sauver = a => { const D = DOC(); D.agent = a; regen(); };
+  const domOf = d => String(d || '').replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '').toLowerCase();
+  const pageDom = () => domOf(g('HWDOM') || P().dom);
+
+  /* Éléments de la page qui peuvent remplir une variable de l'agent */
+  function sources() {
+    const D = DOC(), PP = P(), out = [], vus = new Set(), fo = f => (typeof fieldOf === 'function' && fieldOf(PP, f)) || {};
+    const addF = (f, why) => { if (!f || vus.has(f)) return; vus.add(f); const o = fo(f); out.push({ k: 'filtre:' + f, f, lab: o.label || f, t: `Filtre « ${o.label || f} »${why ? ' · ' + why : ''}` }); };
+    (D.blocks || []).filter(b => b.kind === 'filters' && b.on !== false).forEach(b => (b.filters || []).forEach(Fi => addF(Fi.field, Fi.year ? 'année' : 'barre de filtres')));
+    if (D.plan && D.plan.filterField) addF(D.plan.filterField, 'clic sur la carte');
+    if (D.scope && D.scope.field) addF(D.scope.field, 'périmètre de la page');
+    out.push({ k: 'bloc', t: 'Bloc dont on a cliqué l’icône ✦' }, { k: 'blocInfo', t: 'Titre et sous-titre du bloc cliqué' }, { k: 'titre', t: 'Titre de la page' }, { k: 'jeu', t: 'Identifiant du jeu de données' }, { k: 'portail', t: 'Portail des données' }, { k: 'texte', t: 'Texte fixe…' }, { k: '', t: '— ne rien envoyer —' });
+    return out;
+  }
+  /* Proposition automatique : nom de la variable rapproché des champs filtrables ; sinon rien (l'utilisateur choisit) */
+  function devine(v, S) {
+    const n = norm(v).replace(/ /g, ''), F = S.filter(s => s.f), hay = s => norm(s.f + ' ' + s.lab).replace(/ /g, '');
+    const find = re => (F.find(s => re.test(hay(s))) || {}).k;
+    if (/code|insee|siren|uai/.test(n)) return find(/code|insee|siren|uai|com_?code|codgeo/) || '';
+    if (/annee|exercice|year|millesime|periode|date/.test(n)) return find(/annee|exer|year|millesime|date|periode|an\b/) || '';
+    if (/commune|territoire|zone|ville|departement|region|epci|perimetre|geo|arrondissement/.test(n)) return find(new RegExp(n.slice(0, 5) + '|com|territ|zone|dep|reg|epci|geo|arr|nom')) || '';
+    if (/valeur|chiffre|detail|info|resume/.test(n)) return 'blocInfo';
+    if (/focus|bloc|graph|vue|onglet|section|chapitre/.test(n)) return 'bloc';
+    if (/jeu|dataset/.test(n)) return 'jeu';
+    if (/^titre|^page/.test(n)) return 'titre';
+    const s = F.find(x => { const a = norm(x.f).replace(/ /g, ''), b = norm(x.lab).replace(/ /g, ''); return a === n || b === n || (n.length > 3 && (a.includes(n) || n.includes(a))); });
+    return s ? s.k : '';
+  }
+  const varsCtx = A => (A.variables || []).filter(v => !ART.test(v));
+  const score = A => { const S = sources(), V = varsCtx(A); return { n: V.filter(v => devine(v, S)).length, t: V.length }; };
+
+  /* ---------- Export : <ods-agent>, attributs liés à la page, icônes ✦ ---------- */
+  const HWA_CSS = `
+/* Assistant IA de la page (Studio, lot 10) : icône ✦ de chaque bloc */
+.hwp section[id^="b-"]{position:relative}
+.hwp .hwa-spark{position:absolute;top:12px;right:12px;z-index:5;width:34px;height:34px;border-radius:50%;border:0;padding:3px;cursor:pointer;background:#fff;box-shadow:0 0 0 2px #fff,0 2px 8px rgba(0,0,0,.18)}
+.hwp .hwa-spark span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:conic-gradient(#e5b04a,#d6456f,#3355ff,#4aa58a,#e5b04a);color:#fff;font-size:13px;line-height:1}
+.hwp .hwa-spark:hover,.hwp .hwa-spark:focus-visible{box-shadow:0 0 0 3px var(--c-accent,#e5b04a);outline:none}
+@media print{.hwp .hwa-spark{display:none}}`;
+  function exprDe(k, A, names, D, PP, domain) {
+    if (!k) return null;
+    if (k.startsWith('filtre:')) { const f = k.slice(7), ex = names.map(n => `${n}.parameters['refine.${f}']`).join(' || ');
+      const fixe = D.scope && D.scope.field === f && (D.scope.values || []).length ? ` || '${jsq(D.scope.values.join(', '))}'` : '';
+      return `{{ ((${ex}${fixe}) || '').toString() | limitTo:200 }}`; }
+    if (k === 'bloc') return `{{ hwa.bloc || 'page entière' }}`;
+    if (k === 'blocInfo') return `{{ hwa.info || '' }}`;
+    if (k === 'titre') return esc(String(D.title || PP.title || '').replace(/\*\*/g, '').slice(0, 200));
+    if (k === 'jeu') return esc(PP.ds || '');
+    if (k === 'portail') return esc(domain || PP.dom || '');
+    if (k === 'texte') return esc(String((A.textes || {})[A._v] || '').slice(0, 200));
+    return null;
+  }
+  function agentHw(html, D, domain) {
+    const A = D.agent; if (!A || !A.on || !A.nom) return null;
+    const dp = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, 'text/html'), B = dp.body, ctx = B.querySelector('ods-dataset-context');
+    if (!ctx) return null; const PP = P();
+    const names = (ctx.getAttribute('context') || '').split(',').map(s => s.trim()).filter(Boolean);
+    ctx.setAttribute('ng-init', [ctx.getAttribute('ng-init'), 'hwa = {}'].filter(Boolean).join('; '));
+    (D.blocks || []).filter(b => b.on !== false && b.kind !== 'filters').forEach(b => { const s = B.querySelector('#b-' + (window.CSS && CSS.escape ? CSS.escape(b.id) : b.id)); if (!s || s.querySelector(':scope > .hwa-spark')) return;
+      const t = String(b.title || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 150) || 'ce bloc';
+      const hd = [...s.querySelectorAll('h2,h3,.kicker,.sub,.lead,p')].slice(0, 3).map(e => e.textContent).join(' · ').replace(/\{\{[^}]*\}\}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 200);
+      s.insertAdjacentHTML('afterbegin', `<button type="button" class="hwa-spark" title="Demander à l’assistant" aria-label="Demander à l’assistant sur : ${esc(t)}" ng-click="hwa.bloc = '${esc(jsq(t))}'; hwa.info = '${esc(jsq(hd || t))}'; hwa.ag && hwa.ag.open()"><span aria-hidden="true">✦</span></button>`); });
+    const at = [`agent-name="${esc(A.nom)}"`, `on-mount="hwa.ag = $instance"`];
+    if (A.analyses && (A.art || A.src === 'new')) at.push(`artifact-name="${esc(A.analyses)}"`, `artifact-scope-type="project"`);
+    const tv = typeof themeVars === 'function' ? (themeVars(g('CUR')) || {}) : {}; const brand = String(tv['--c-brand'] || '').trim(); if (/^#[0-9a-f]{3,8}$/i.test(brand)) at.push(`theme-brand="${brand}"`);
+    let n = 0; Object.entries(A.map || {}).forEach(([v, k]) => { if (ART.test(v) || n >= 20) return; const ex = exprDe(k, { ...A, _v: v }, names, D, PP, domain); if (ex == null || ex === '') return; at.push(`data-${kebab(v)}="${ex}"`); n++; });
+    ctx.insertAdjacentHTML('beforeend', `\n<!-- Assistant IA de la page : agent « ${esc(A.nom)} » (espace ${esc(A.tenant || '')}). L'icône ✦ d'un bloc l'ouvre ; les attributs data-… lui disent ce que regarde le lecteur. -->\n<ods-agent ${at.join(' ')}></ods-agent>\n`);
+    return B.innerHTML;
+  }
+  function brancherExport() {
+    const G = window.genHuwise; if (typeof G !== 'function' || G._hwa) return;
+    const f = function (P0, D, cfg, domain) { const r = G.apply(this, arguments); try { if (!r || !r.html || !D || !D.agent || !D.agent.on) return r; const h = agentHw(r.html, D, domain); return h ? { ...r, html: h, css: (r.css || '') + '\n' + HWA_CSS } : r; } catch (e) { console.warn('[assistant]', e); return r; } };
+    f._hwa = 1; window.genHuwise = f;
+  }
+  function regen() { try { const PP = P(), D = DOC(), r = window.genHuwise(PP, D, g('CUR'), g('HWDOM')); const h = $('#hwhtml'), c = $('#hwcss'); if (h) h.value = r.html; if (c) c.value = r.css; } catch (e) { console.warn(e); } }
+
+  /* ---------- Extension : liste des agents et test ---------- */
+  function msg(kind, extra, attend, ms) { return new Promise(res => { const id = 'hwa' + Math.random().toString(36).slice(2), to = setTimeout(() => { removeEventListener('message', f); res({ error: "l'extension ne répond pas (Huwise bridge 2.6 installée ?)" }); }, ms);
+    function f(e) { const m = e.data; if (e.source !== window || !m || m.id !== id || m.kind !== attend) return; clearTimeout(to); removeEventListener('message', f); res(m); }
+    addEventListener('message', f); window.postMessage({ kind, id, ...extra }, location.origin); }); }
+  async function lire(t) { ST.charge = true; ST.err = ''; rendre(); const r = await msg('studio-agents-liste', { tenant: t }, 'studio-agents-reponse', 45000); ST.charge = false;
+    if (r.error) { ST.err = r.error; ST.liste = null; } else { ST.liste = r.agents || []; ST.tenant = r.tenant; } rendre(); return r; }
+  function contexteExemple(A) { const D = DOC(), PP = P(), S = sources(), c = {};
+    Object.entries(A.map || {}).forEach(([v, k]) => { if (!k || ART.test(v)) return; let x = '';
+      if (k.startsWith('filtre:')) { const f = k.slice(7), fb = (D.blocks || []).find(b => b.kind === 'filters' && b.sel && b.sel[f] && b.sel[f].length), fo = (typeof fieldOf === 'function' && fieldOf(PP, f)) || {};
+        x = fb ? fb.sel[f].join(', ') : D.scope && D.scope.field === f ? (D.scope.values || []).join(', ') : ((fo.top || [])[0] || {}).label || ''; }
+      else if (k === 'blocInfo') { const b = (D.blocks || []).find(b => b.on !== false && b.kind !== 'filters' && b.title); x = b ? String(b.title).replace(/\*\*/g, '') + (b.sub ? ' · ' + b.sub : '') : ''; }
+      else if (k === 'bloc') { const b = (D.blocks || []).find(b => b.on !== false && b.kind !== 'filters' && b.title); x = b ? String(b.title).replace(/\*\*/g, '') : 'page entière'; }
+      else if (k === 'titre') x = String(D.title || '').replace(/\*\*/g, ''); else if (k === 'jeu') x = PP.ds || ''; else if (k === 'portail') x = pageDom(); else if (k === 'texte') x = (A.textes || {})[v] || '';
+      if (x !== '') c[v] = String(x).slice(0, 200); });
+    if (A.art || (A.src === 'new' && A.analyses)) Object.assign(c, { artifactName: A.analyses || 'analyses-test', artifactScopeType: 'project', artifactScopeId: 'test-studio' });
+    return c; }
+  async function tester() { const A = ag(); if (!A || !A.nom) return; ST.testEnCours = true; ST.test = null; rendre(); const ctx = contexteExemple(A);
+    const r = await msg('studio-ask', { agent: A.nom, tenant: A.tenant || '', context: ctx, payload: "Test technique du Studio : n'appelle aucun outil. Réponds en une ou deux phrases : quelles informations la page t'indique-t-elle (reprends chaque valeur reçue) ?" }, 'studio-answer', 100000);
+    ST.testEnCours = false; ST.test = { ctx, r }; rendre(); }
+
+  /* ---------- Consigne d'un nouvel agent ---------- */
+  function consigneNouvel(A) { const D = DOC(), PP = P(), S = sources(), titre = String(D.title || PP.title || '').replace(/\*\*/g, '');
+    const lignes = Object.entries(A.map || {}).filter(([v, k]) => k && !ART.test(v)).map(([v, k]) => `- ${(S.find(s => s.k === k) || {}).t || k} : \${${v}}`);
+    return `Tu es l'assistant de la page « ${titre} » du portail ${pageDom()}.
+
+CE QUE LE LECTEUR REGARDE (fourni par la page, à jour à chaque clic)
+${lignes.join('\n') || '- (aucune information reliée)'}
+Réponds d'abord sur ce contexte. S'il a changé depuis la question précédente, dis-le et repars du nouveau contexte.
+
+DONNÉES (lis-les avec tes outils, jamais de mémoire)
+- Jeu principal : ${PP.ds || ''} (${PP.title || ''}) sur ${PP.dom || ''}
+
+RÈGLES
+1. Chaque chiffre a sa source : jeu et millésime.
+2. Tu décris, tu n'expliques pas par une cause absente des données. Une hypothèse est écrite comme telle.
+3. Tu ne peux pas modifier la page (filtre, année, sélection) : indique au lecteur le geste à faire.
+4. Les comparaisons se font au même millésime et sur le même périmètre.
+${A.analyses ? `
+ANALYSES
+Tu écris les analyses longues dans l'artifact \${artifactName} (portée \${artifactScopeType}, identifiant \${artifactScopeId}).
+Cherche-le par son nom exact ; ne modifie jamais un autre artifact.
+Chaque analyse commence par la question posée et le contexte (les informations ci-dessus).` : ''}`; }
+  function varsNouvel() { const S = sources().filter(s => s.f); const o = {}; S.forEach(s => { o[camel(s.lab)] = s.k; }); o.bloc = 'bloc'; return o; }
+
+  /* ---------- Carte du panneau « Code Huwise » ---------- */
+  const CSSP = `#hwa{background:#13183f;border:1px solid #2a3170;border-radius:18px;padding:14px 18px;margin:0 0 16px;color:#e8ecff;font:500 13.5px var(--hw-f,system-ui)}
+#hwa b.t{font-size:16px}#hwa .m{opacity:.8}#hwa .r{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+#hwa input[type=text],#hwa select,#hwa textarea{background:#0a0e2a;color:#e8ecff;border:1px solid #39407e;border-radius:10px;padding:6px 9px;font:inherit}
+#hwa textarea{width:100%;height:220px;font:12px/1.45 ui-monospace,Menlo,monospace}
+#hwa button{background:#ffff64;color:#0a0d2c;border:0;border-radius:99px;padding:6px 14px;font:800 13px var(--hw-f,system-ui);cursor:pointer}#hwa button.s{background:transparent;color:#ffff64;border:1px solid #ffff64}
+#hwa button:disabled{opacity:.5;cursor:wait}
+#hwa table{width:100%;border-collapse:collapse;margin-top:8px}#hwa td,#hwa th{padding:5px 6px;border-bottom:1px solid #262c66;text-align:left;vertical-align:middle}#hwa th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;opacity:.7}
+#hwa code{background:#0a0e2a;color:#cfe3ff;border-radius:5px;padding:1px 5px}#hwa .ok{color:#6fe3b2;font-weight:800}#hwa .wa{color:#ffc46b;font-weight:800}#hwa .ko{color:#ff8fa8;font-weight:800}
+#hwa .bil{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}#hwa .bil div{background:#0a0e2a;border-radius:12px;padding:8px 10px}#hwa .bil b{display:block;font-size:18px}
+#hwa .rep{background:#0a0e2a;border-radius:12px;padding:10px 12px;margin-top:8px;white-space:pre-wrap}`;
+  function rendre() {
+    const pan = $('#hwpanel .ui-sheet'); if (!pan) return;
+    if (!$('#hwa-css')) { const st = document.createElement('style'); st.id = 'hwa-css'; st.textContent = CSSP; document.head.appendChild(st); }
+    let box = $('#hwa'); if (!box) { box = document.createElement('div'); box.id = 'hwa'; const ref = $('#sia-pub') || pan.querySelector('.hint') || pan.firstElementChild; ref.insertAdjacentElement('afterend', box); }
+    const A = ag() || { on: false, src: 'ex', map: {} }, br = (window.StudioIA || {}).bridge, ext = br && br.via === 'extension';
+    if (!A.on) { box.innerHTML = `<label><input type="checkbox" id="hwa-on"> <b class="t">Assistant IA de la page</b></label> <span class="m">— ajoute un agent d'agents-admin, ouvert par une icône ✦ sur chaque bloc, qui sait ce que regarde le lecteur.</span>`; $('#hwa-on').onchange = () => { sauver({ ...A, on: true, src: A.src || 'ex', tenant: A.tenant || (br && br.tenant) || '' }); rendre(); }; return; }
+    const S = sources(), opt = (v, cur) => S.map(s => `<option value="${esc(s.k)}"${s.k === cur ? ' selected' : ''}>${esc(s.t)}</option>`).join('');
+    let h = `<label><input type="checkbox" id="hwa-on" checked> <b class="t">Assistant IA de la page</b></label>
+      <div class="r"><label><input type="radio" name="hwa-src" value="ex"${A.src !== 'new' ? ' checked' : ''}> Brancher un agent existant</label><label><input type="radio" name="hwa-src" value="new"${A.src === 'new' ? ' checked' : ''}> Créer un nouvel agent</label>
+      <span class="m">Espace agents-admin</span><input type="text" id="hwa-ten" value="${esc(A.tenant || '')}" size="14" aria-label="Espace agents-admin"></div>`;
+    if (!ext) h += `<div class="r wa">Extension Huwise bridge non détectée : sans elle, saisissez le nom technique de l'agent ; la liste et le test ne sont pas disponibles.</div>`;
+    if (A.src !== 'new') {
+      h += `<div class="r"><button type="button" id="hwa-lire"${ST.charge ? ' disabled' : ''}>${ST.charge ? 'Lecture…' : ST.liste ? 'Relire les agents' : 'Lire les agents de l’espace'}</button>`;
+      if (ST.liste) { const L = ST.liste.filter(a => a.actif).map(a => ({ a, s: score(a) })).sort((x, y) => (y.s.n - x.s.n) || (y.s.t - x.s.t) || x.a.nom.localeCompare(y.a.nom));
+        h += `<select id="hwa-sel" aria-label="Agent"><option value="">— choisir un agent (${L.length} actifs) —</option>${L.map(({ a, s }) => `<option value="${esc(a.nom)}"${a.nom === A.nom ? ' selected' : ''}>${esc(a.affiche || a.nom)} · ${s.t ? s.n + '/' + s.t + ' informations reliables' : 'ne lit pas le contexte'}</option>`).join('')}</select>`; }
+      else h += `<input type="text" id="hwa-nom" value="${esc(A.nom || '')}" placeholder="nom technique de l'agent" aria-label="Nom technique de l'agent">`;
+      h += `</div>${ST.err ? `<div class="r ko">${esc(ST.err)}</div>` : ''}`;
+      const D0 = ST.liste && ST.liste.find(a => a.nom === A.nom);
+      if (A.nom && D0) {
+        const V = varsCtx(D0), mapped = V.filter(v => (A.map || {})[v]).length, art = (D0.variables || []).includes('artifactName');
+        const doms = [...new Set((D0.mcp || []).flatMap(m => m.domaines).map(domOf))], pd = pageDom(), dOK = doms.includes(pd) || doms.includes(domOf(P().dom));
+        h += `<div class="m" style="margin-top:8px">${esc(D0.description || '')}</div>`;
+        h += V.length ? `<table><tr><th>Variable de l'agent</th><th>Élément de la page qui la remplit</th><th></th></tr>${V.map(v => { const k = (A.map || {})[v] || ''; return `<tr><td><code>\${${esc(v)}}</code></td><td><select data-hwv="${esc(v)}">${opt(v, k)}</select>${k === 'texte' ? ` <input type="text" data-hwt="${esc(v)}" value="${esc((A.textes || {})[v] || '')}" placeholder="texte (200 car.)" maxlength="200">` : ''}</td><td class="${k ? 'ok' : 'wa'}">${k ? '✓' : '⚠'}</td></tr>`; }).join('')}</table>`
+          : `<div class="r wa">Sa consigne ne lit aucune information de la page : il répondra sans savoir ce que regarde le lecteur. Préférez « Créer un nouvel agent » à partir de sa consigne.</div>`;
+        if (art) h += `<div class="r"><span class="m">Analyses (onglet Analyses de l'agent) : nom</span><input type="text" id="hwa-ana" value="${esc(A.analyses || '')}" size="28"></div>`;
+        h += `<div class="bil"><div><b class="${mapped === V.length && V.length ? 'ok' : 'wa'}">${mapped}/${V.length}</b>informations reliées</div><div><b class="${dOK ? 'ok' : doms.length ? 'ko' : 'wa'}">${dOK ? '✓' : doms.length ? '✗' : '?'}</b>${doms.length ? 'portail visé : ' + esc(doms.join(', ')) : 'aucun domaine lu'}${dOK ? '' : ' · la page lit ' + esc(pd)}</div><div><b class="${art ? 'ok' : 'wa'}">${art ? '✓' : '—'}</b>${art ? 'sait remplir Analyses' : 'pas d’analyses'}</div><div><b>${esc(D0.modele || '?')}</b>${esc(D0.modeleId || '')}${D0.public ? ' · public' : ' · privé'}</div></div>`;
+        h += `<div class="r"><button type="button" id="hwa-test"${ST.testEnCours || !ext ? ' disabled' : ''}>${ST.testEnCours ? 'Test en cours… (jusqu’à 90 s)' : 'Tester l’agent avec un contexte d’exemple'}</button><span class="m">Envoie une question de contrôle et les valeurs ci-dessous ; aucune donnée n'est modifiée.</span></div>`;
+        if (ST.test && ST.test.r) { const r = ST.test.r, rec = Object.values(ST.test.ctx).filter(x => x && r.text && r.text.includes(String(x).split(',')[0].trim())).length;
+          h += `<div class="rep"><b>Contexte envoyé :</b> ${esc(Object.entries(ST.test.ctx).filter(([k]) => !ART.test(k)).map(([k, x]) => k + ' = ' + x).join(' · '))}\n<b>Réponse${r.ms ? ' (' + Math.round(r.ms / 1000) + ' s)' : ''} :</b> ${esc(r.error || r.text || '')}\n${r.error ? '' : `<span class="${rec ? 'ok' : 'wa'}">${rec} valeur(s) du contexte reprise(s) dans la réponse</span>`}</div>`; }
+      } else if (A.nom && !ST.liste) h += `<div class="r m">Agent « ${esc(A.nom)} » : lisez les agents de l'espace pour relier ses variables et vérifier son portail.</div>`;
+    } else {
+      const map = A.map && Object.keys(A.map).length ? A.map : varsNouvel();
+      h += `<div class="r"><span class="m">Nom technique à créer</span><input type="text" id="hwa-nom" value="${esc(A.nom || '')}" placeholder="ex. gps-assistant-budgets" size="28"><span class="m">Analyses</span><input type="text" id="hwa-ana" value="${esc(A.analyses || '')}" placeholder="nom de l'artifact (facultatif)" size="22"></div>
+        <table><tr><th>Information transmise</th><th>Élément de la page</th></tr>${Object.entries(map).map(([v, k]) => `<tr><td><code>\${${esc(v)}}</code></td><td><select data-hwv="${esc(v)}">${opt(v, k)}</select></td></tr>`).join('')}</table>
+        <div class="r m">1. Copiez la consigne · 2. Dans agents-admin : « Create New Agent », ce nom technique, la consigne, les serveurs MCP Explore Catalog et Records réglés sur ${esc(pageDom())}${A.analyses ? ' et Huwise Artifacts' : ''} · 3. « Vérifier qu'il existe ».</div>
+        <textarea id="hwa-cons" readonly>${esc(consigneNouvel({ ...A, map }))}</textarea>
+        <div class="r"><button type="button" class="s" id="hwa-copie">Copier la consigne</button><button type="button" id="hwa-verif"${!ext ? ' disabled' : ''}>Vérifier qu'il existe</button><span class="m" id="hwa-vres">${esc(ST.verif)}</span></div>`;
+      if (!A.map || !Object.keys(A.map).length) { A.map = map; DOC().agent = A; }
+    }
+    h += `<div class="r m">${A.nom ? `Code : la balise &lt;ods-agent agent-name="${esc(A.nom)}"&gt; et ${Object.values(A.map || {}).filter(Boolean).length} attribut(s) data-… sont ajoutés au HTML ci-dessous, avec une icône ✦ par bloc.` : 'Choisissez un agent : le code ci-dessous sera complété.'} Le lecteur doit être connecté au portail, et le domaine doit avoir la licence agents.</div>`;
+    box.innerHTML = h;
+    /* événements */
+    const maj = o => { sauver({ ...ag(), ...o }); };
+    $('#hwa-on').onchange = e => { maj({ on: e.target.checked }); rendre(); };
+    document.querySelectorAll('input[name=hwa-src]').forEach(r => r.onchange = () => { maj({ src: r.value, nom: '', map: {} }); ST.test = null; rendre(); });
+    const ten = $('#hwa-ten'); if (ten) ten.onchange = () => { maj({ tenant: ten.value.trim().toLowerCase() }); ST.liste = null; rendre(); };
+    const lb = $('#hwa-lire'); if (lb) lb.onclick = () => lire((ag() || {}).tenant || '').then(r => { if (!r.error && !(ag() || {}).tenant) maj({ tenant: r.tenant }); rendre(); });
+    const sel = $('#hwa-sel'); if (sel) sel.onchange = () => { const a = (ST.liste || []).find(x => x.nom === sel.value); const S2 = sources(), m = {}; if (a) varsCtx(a).forEach(v => { m[v] = devine(v, S2); });
+      maj({ nom: sel.value, map: m, art: !!(a && (a.variables || []).includes('artifactName')), analyses: a && (a.variables || []).includes('artifactName') ? ((ag() || {}).analyses || 'analyses-' + String(P().ds || 'page').slice(0, 40)) : '' }); ST.test = null; rendre(); };
+    const nm = $('#hwa-nom'); if (nm) nm.onchange = () => { const v = nm.value.trim().toLowerCase(); if (v && !/^[a-z0-9][a-z0-9_-]{1,80}$/.test(v)) { nm.style.borderColor = '#ff8fa8'; return; } maj({ nom: v }); rendre(); };
+    const an = $('#hwa-ana'); if (an) an.onchange = () => { maj({ analyses: an.value.trim().replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 60) }); rendre(); };
+    document.querySelectorAll('#hwa select[data-hwv]').forEach(s => s.onchange = () => { const a = ag(); maj({ map: { ...(a.map || {}), [s.dataset.hwv]: s.value } }); rendre(); });
+    document.querySelectorAll('#hwa input[data-hwt]').forEach(i => i.onchange = () => { const a = ag(); maj({ textes: { ...(a.textes || {}), [i.dataset.hwt]: i.value.slice(0, 200) } }); });
+    const tb = $('#hwa-test'); if (tb) tb.onclick = tester;
+    const cp = $('#hwa-copie'); if (cp) cp.onclick = () => { const t = $('#hwa-cons'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } cp.textContent = 'Copiée ✓'; };
+    const vf = $('#hwa-verif'); if (vf) vf.onclick = async () => { const a = ag(); if (!a.nom) { ST.verif = 'saisissez le nom technique'; rendre(); return; } ST.verif = 'vérification…'; rendre(); const r = await lire(a.tenant || ''); const x = (r.agents || []).find(y => y.nom === a.nom);
+      ST.verif = r.error ? '✗ ' + r.error : x ? `✓ « ${x.affiche || x.nom} » existe dans l'espace ${r.tenant}${x.actif ? '' : ' (inactif)'} · ${varsCtx(x).length} variable(s) lue(s)` : `✗ aucun agent « ${a.nom} » dans l'espace ${r.tenant}`; rendre(); };
+  }
+  function brancherPanneau() { const HR = window.hwRefresh; if (typeof HR !== 'function' || HR._hwa) return;
+    const f = async function () { const r = await HR.apply(this, arguments); try { rendre(); } catch (e) { console.warn(e); } return r; }; f._hwa = 1; window.hwRefresh = f; }
+  function init() { brancherExport(); brancherPanneau(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 0)); else setTimeout(init, 0);
+  setTimeout(init, 1500);
+  const api = { _test: { setListe: (l, t) => { ST.liste = l; ST.tenant = t || ''; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab }, rendre, lire, tester };
+  if (window.StudioIA) window.StudioIA.assistant = api; else window.StudioIA = { assistant: api };
+})();
+
 </script>
 </body>
 </html>
