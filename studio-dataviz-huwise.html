@@ -15488,8 +15488,8 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
   function varsNouvel() { const S = sources().filter(s => s.f); const o = {}; S.forEach(s => { o[camel(s.lab)] = s.k; }); o.bloc = 'bloc'; o.detailBloc = 'blocInfo'; return o; }
   function nomDefaut() { return ('assistant-' + norm(P().ds || titrePage()).replace(/ /g, '-')).replace(/^studio-/, '').slice(0, 50).replace(/-+$/, ''); }
   function envoi(A) { return { technical_name: A.nom, display_name: A.affiche, display_names: { fr: A.affiche, en: A.affiche }, description: `Assistant de la page « ${titrePage()} » (${portailPage()}), créé par le Studio dataviz.`,
-    system_prompt: consigneNouvel(A), suggested_questions: (A.questions || []).filter(Boolean).length ? { fr: (A.questions || []).filter(Boolean).slice(0, 3) } : null,
-    initial_messages: { fr: `Bonjour ! Je vois ce que vous regardez sur la page : posez une question, ou cliquez sur ✦ à côté d'un graphique.` }, model_id: A.modele || null, mcp_server_ids: A.serveurs || [] }; }
+    system_prompt: consigneNouvel(A), suggested_questions: (A.questions || []).filter(Boolean).length ? { fr: (A.questions || []).filter(Boolean).slice(0, 3), en: (A.questions || []).filter(Boolean).slice(0, 3) } : null, /* l'API exige une entrée « en » (langue de repli) */
+    initial_messages: { fr: `Bonjour ! Je vois ce que vous regardez sur la page : posez une question, ou cliquez sur ✦ à côté d'un graphique.`, en: `Hello! I can see what you are looking at on the page: ask a question, or click ✦ next to a chart.` }, model_id: A.modele || null, mcp_server_ids: A.serveurs || [] }; }
   function serveursProposes(R, A) { if (!R) return []; const pd = portailDonnees(), al = domOf(g('HWDOM')); const vise = x => x.domaines.map(domOf).some(d => d === pd || (al && d === al));
     const ex = R.serveurs.filter(x => /explore-(catalog|records)|huwise-mcp-production/.test(x.nom) && vise(x)).map(x => x.id);
     const art = A.analyses ? R.serveurs.filter(x => x.nom === 'huwise-artifacts').map(x => x.id) : []; return [...ex, ...art]; }
@@ -15524,7 +15524,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
 #hwe .bil{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}#hwe .bil div{border-radius:12px;padding:10px;font-size:13px;background:#f6f7fb}#hwe .bil b{display:block;font:800 19px 'Bricolage Grotesque',Figtree}
 #hwe .q{display:flex;gap:8px;margin-top:8px}#hwe .rep{margin-top:10px;font-size:13.5px;background:#fbfbff;border:1.5px solid #e3e6f3;border-radius:10px;padding:10px 12px;white-space:pre-wrap}
 #hwe .mod{position:fixed;inset:0;background:#0d1a5c88;display:grid;place-items:center;z-index:2147483000}#hwe .mod .box{background:#fff;border-radius:22px;max-width:780px;width:92%;padding:22px 24px;max-height:90vh;overflow:auto}
-#hwe .kv{display:grid;grid-template-columns:180px 1fr;gap:4px 12px;font-size:14px;margin:10px 0}#hwe .kv span{color:#5b6080}
+#hwe .kv b,#hwe .kv span{text-align:left;color:#1F2240;font-size:14px;letter-spacing:0;text-transform:none}#hwe .kv span{color:#5b6080;font-weight:600}#hwe .kv{display:grid;grid-template-columns:180px 1fr;gap:4px 12px;font-size:14px;margin:10px 0}#hwe .kv span{color:#5b6080}
 #hwe .diff{font:12.5px/1.55 ui-monospace,Menlo,monospace;background:#f6fff9;border:1.5px solid #bfe7d3;border-radius:12px;padding:10px 12px;max-height:260px;overflow:auto;white-space:pre-wrap}
 #hwe .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}`;
   const tableCtx = (A, nouvel) => { const S = sources(), M = Object.entries(A.map || {}).filter(([v]) => !ART.test(v)), n = M.filter(([, k]) => k).length;
