@@ -2184,7 +2184,7 @@ function terrParts(b) { const J = terrJoin(b); if (!J) return null; const m = tm
   const useF = M.need.includes('f') && b.field, useG = M.need.includes('g') && g, P2 = (lo, la) => [10 + (lo * T.proj.kx - T.proj.x0) * T.proj.k, 10 + (-la - T.proj.y0) * T.proj.k];
   const inF = ([x, y], pad = 0) => x >= -pad && x <= T.W + pad && y >= -pad && y <= T.H + pad;
   const pts = useG && (m === 'pts' || m === 'choro_pts') && g.pts ? g.pts.slice(0, TPTS).map(([lo, la]) => P2(lo, la)).filter(p => inF(p)) : null;
-  const R = (Math.sqrt(T.W * T.H / Math.max(T.shapes.length, 1)) * .42).toFixed(1);
+  const R = (Math.sqrt(T.W * T.H / Math.max(T.n0 || T.shapes.length, 1)) * .42 * (T.n0 ? Math.max(.35, Math.sqrt(+String(T.vb).split(' ')[2] / T.W)) : 1)).toFixed(1); // carte cadrée sur une zone : bulles à l'échelle du cadrage
   return { J, T, m, M, useF, useG, g, pts, P2, inF, R, many: T.shapes.length > 40 }; }
 const zoneLabel = (T, z) => T.shapes.length > 1 ? (z.num != null && T.level === 'arm' ? z.num : z.name) : z.name;
 
@@ -4848,7 +4848,7 @@ function terriTop(DOC, P, ng, hk, hf, ed) { const e = ng ? hesc : esc, mb = tHV(
     let body = ''; if (ng) { const keep = CURB; CURB = mb; try { body = KINDS.terr.hw({ cx: 'ds' }, 'hm', null, '', null, '', mb); } finally { CURB = keep; } }
     map = `<div class="tmapw"${mb.pc && typeof pcVars === 'function' ? ` style="${pcVars(mb)}"` : ''}>${EB(mb.id)}<div class="tmapc" id="thmap">${body}</div>
       <div class="tlayer"><h4>Couche affichée</h4>${f && J.ms ? `<p>${e(tvUc(tvLab(J.ms)))} par ${e(lev.toLowerCase())} (« ${e(f.label)} ») ; ${mb.tmode === 'bubz' ? 'plus la bulle est grande, plus la valeur est forte' : 'contour orange : le plus élevé'}${ng ? '' : ` (${e(top.name)})`}.${e(tvFil(mb))}</p><div class="tramp"></div><div class="trl"><span>${ng ? `{{ hw.tznhm | number:${tvD(J)} }}${e(tvSfx(J.ms, mb))}` : e(tvTxt(J, J.mn))}</span><span>${ng ? `{{ hw.tzmhm | number:${tvD(J)} }}${e(tvSfx(J.ms, mb))}` : e(tvTxt(J, J.mx))}</span></div>`
-      : f ? `<p>Nombre ${DE()}${e(UP())} par ${e(lev.toLowerCase())} (« ${e(f.label)} ») ; ${mb.tmode === 'bubz' ? 'plus la bulle est grande, plus il y en a' : 'contour orange : le plus élevé'}${ng ? '' : ` (${e(top.name)})`}.</p><div class="tramp"></div><div class="trl"><span>${ng ? 'moins' : F(mn)}</span><span>${ng ? `{{ hw.tzmhm | number:0 }}` : F(mx)}</span></div>` : `<p class="tfull">Lieux ${DE()}${e(UP())} regroupés : plus la bulle est grande, plus il y en a. Les ${e(lev.toLowerCase())} servent de repère.</p>`}${sel}</div>
+      : f ? `<p>Nombre ${DE()}${e(UP())} par ${e(lev.toLowerCase())} (« ${e(f.label)} ») ; ${mb.tmode === 'bubz' ? 'plus la bulle est grande, plus il y en a' : 'contour orange : le plus élevé'}${ng ? '' : ` (${e(top.name)})`}.</p><div class="tramp"></div><div class="trl"><span>${ng ? 'moins' : F(mn)}</span><span>${ng ? `{{ hw.tzmhm | number:0 }}` : F(mx)}</span></div>` : `<p class="tfull">Lieux ${DE()}${e(UP())} regroupés : plus la bulle est grande, plus il y en a. Les ${e(lev.toLowerCase())} servent de repère.</p>`}${''/* 11 déc. : sélecteur « Choisir une zone » retiré (il ne filtrait pas la page et n'apportait rien) */}</div>
       <p class="tcap">Contours ${T.year} : référentiel géographique Opendatasoft (Licence Ouverte) · Données : ${e(P.publisher || P.dom)}${P.license ? ` (${e(P.license)})` : ''}</p></div>`; }
   else if (mb && (mb.kind !== 'terr' || !ng)) map = `<div class="tmapw tvis"${mb.pc && typeof pcVars === 'function' ? ` style="${pcVars(mb)}"` : ''}>${EB(mb.id)}<div class="tvisc"><p class="tvt">${e(mb.title || '')}</p><div class="blk-body tvb" id="thmap">${ng ? mb._hw || '' : mb.kind === 'terr' ? '<p class="blk-note">Chargement des contours…</p>' : ''}</div></div></div>`;
   const t1 = String(DOC.title || '').replace(/\*\*/g, ''), t2 = DOC.title2; // titre de data story : sans les marques ** du modèle Data story
@@ -12681,6 +12681,27 @@ function dsfrSwap() { if (typeof DOC === 'undefined' || !DOC || !DOC.blocks || t
   return n; }
 { const R7 = render; render = function () { try { const n = dsfrSwap(); if (n && typeof toast === 'function') toast(`Modèle DSFR : ${n} graphique${n > 1 ? 's' : ''} remplacé${n > 1 ? 's' : ''} par ${n > 1 ? 'leurs' : 'son'} équivalent${n > 1 ? 's' : ''} DSFR (Classement, Tuiles de répartition). Le graphique d'origine reste proposé dans les réglages du bloc.`); } catch (x) { console.warn('[dsfrSwap]', x); } return R7.apply(this, arguments); }; }
 
+/* ================= v73 · cartes de territoire et périmètre géographique (11 déc.) =================
+ * Page filtrée sur un territoire (« arrondissement = PARIS 15E ARRDT ») : la carte ne montre que le contour des zones du filtre, cadré dessus ;
+ * montrer les autres arrondissements laissait croire qu'ils étaient couverts. Valable pour l'aperçu et pour la page publiée (même découpage). */
+function geoFocus(T) { const W = (typeof P !== 'undefined' && P && P.where) || ''; if (!W || /\bnot\b/i.test(W) || !T || !T.shapes) return null;
+  const lit = [...W.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g)].map(m => (m[1] != null ? m[1] : m[2]).replace(/\\(.)/g, '$1')); if (!lit.length) return null;
+  const J = joinTerr(T.shapes, lit), S = T.shapes.filter(z => J[z.code]); return S.length && S.length < T.shapes.length ? S : null; }
+{ const TJ = terrJoin; terrJoin = function (b) { const J = TJ.apply(this, arguments); if (!J || !J.T) return J; const S = geoFocus(J.T); if (!S) return J;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; S.forEach(z => { const [a, b2, c, d] = zBB(z); x0 = Math.min(x0, a); y0 = Math.min(y0, b2); x1 = Math.max(x1, c); y1 = Math.max(y1, d); });
+    const w = x1 - x0, h = y1 - y0, pd = Math.max(w, h) * .08;
+    return { ...J, T: { ...J.T, n0: J.T.shapes.length, shapes: S, vb: `${(x0 - pd).toFixed(1)} ${(y0 - pd).toFixed(1)} ${(w + 2 * pd).toFixed(1)} ${(h + 2 * pd).toFixed(1)}`, focus: true } }; }; }
+/* 1. pages créées avant la correction du 11 déc. : carte de l'en-tête reliée par un champ qui ne couvre pas la moitié des lignes → carte des lieux */
+async function hvRepair() { try { const b = typeof tHV === 'function' && tHV(); if (!b || b.kind !== 'terr' || !b.field || b._covOk || !terrJoin(b)) return; b._covOk = true;
+    let e = (await terrScan(b)).find(x => x.name === b.field);
+    if (!e) { try { await fetchTerrVals(P, b.field); } catch (x) { } const R = (P.cross['tv:' + b.field] || []).map(x => ({ k: x.k, n: +x.n || 0 })), J = joinTerr(terrJoin(b).T.shapes, R.map(x => x.k)), hit = new Set(Object.values(J).flat().map(String)), tot = R.reduce((a, x) => a + x.n, 0);
+      e = { n: Object.keys(J).length, cov: tot ? R.filter(x => hit.has(String(x.k))).reduce((a, x) => a + x.n, 0) / tot : 0 }; } /* champ hors du balayage (trop de valeurs) : couverture calculée à part */
+    if (!e || e.cov == null || (e.cov >= .5 && e.n > 1)) return;
+    const g = P.fields.find(f => f.type === 'geo' && !f.failed); const old = (fieldOf(P, b.field) || {}).label || b.field;
+    if (g) { b.field = null; b.field2 = g.name; b.tmode = 'dens'; } else { b.on = false; }
+    if (typeof render === 'function') render(); if (typeof toast === 'function') toast(`Carte de l'en-tête : « ${esc(old)} » ne relie pas les zones (${Math.round(e.cov * 100)} % des lignes reliées) ; remplacée par ${g ? 'la carte des lieux' : 'rien'}`); } catch (x) { console.warn('[hvRepair]', x); } }
+{ const R8 = render; render = function () { const r = R8.apply(this, arguments); try { if (typeof DOC !== 'undefined' && DOC && DOC.blocks && DOC.blocks.some(b => b.slot === 'hvis' && b.kind === 'terr' && b.field && !b._covOk)) setTimeout(hvRepair, 0); } catch (x) { } return r; }; }
+
 { const AS3 = applyStyle; applyStyle = function () { const r = AS3.apply(this, arguments); try { pfontApply(); } catch (e) { } return r; }; } // E3 : l'aperçu « polices de secours » suit le changement de modèle
 /* ---------- E1 (lot 2) : avec l'IA, la data story générée reçoit un titre et un chapeau rédigés (agent studio-redacteur) ----------
    Le texte renvoie aux chiffres par {{total}}, {{part_premier}}… ; le Studio les remplit, et la page publiée les recalcule (C1). */
@@ -14338,6 +14359,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     for (let i = 0; i < 20 && !D0().blocks; i++) await attendre(300);
     await attendre(900); // insertion des requêtes libres
     PA.genere = true; reporter(); dsfrAuto();
+    try { if ((P0().where || '') && !/\bnot\b/i.test(P0().where)) chapitres().filter(b => estCarte(b) && b.on !== false && !(((b.mx.snap || {}).frame || {}).base0)).forEach(b => recadrer(b, true)); } catch (e) { } // 11 déc. : page limitée à un territoire : les cartes de lieux se cadrent dessus
   }
   async function composer() {
     if (PA.compose) return; const S = ST(); if (!S.prop) return;
