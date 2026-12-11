@@ -3120,7 +3120,10 @@ document.addEventListener('change', e => { if (e.target.dataset.p === 't-level')
 async function terrScan(b) { const J = terrJoin(b); if (!J) return []; const T = J.T, key = terrKey(b); if (b._scan && b._scan.key === key) return b._scan.list;
   const cand = P.fields.filter(f => (f.type === 'text' || f.zcode) && !f.failed && (f.k || 0) <= 3000);
   await pool(cand, 4, async f => { if (!P.cross['tv:' + f.name]) try { await fetchTerrVals(P, f.name); } catch (e) { } });
-  const list = cand.map(f => { const keys = P.cross['tv:' + f.name] ? P.cross['tv:' + f.name].map(x => x.k) : (f.top || []).map(x => x.label); return { name: f.name, n: Object.keys(joinTerr(T.shapes, keys)).length }; }).sort((a, c) => c.n - a.n);
+  /* 11 déc. (constaté) : sur une page restreinte au 15e, « complément d'adresse » (quelques valeurs « 3 », « 12 ») l'emportait sur « arrondissement » (une seule valeur).
+     Un champ ne relie les zones que si les valeurs reliées couvrent au moins la moitié des lignes renseignées (cov) ; sinon il passe après. */
+  const list = cand.map(f => { const R = P.cross['tv:' + f.name] ? P.cross['tv:' + f.name].map(x => ({ k: x.k, n: +x.n || 0 })) : (f.top || []).map(x => ({ k: x.label, n: +x.value || 0 })), J = joinTerr(T.shapes, R.map(x => x.k)), hit = new Set(Object.values(J).flat().map(String)), tot = R.reduce((a, x) => a + x.n, 0), cov = tot ? R.filter(x => hit.has(String(x.k))).reduce((a, x) => a + x.n, 0) / tot : 0;
+    return { name: f.name, n: Object.keys(J).length, cov }; }).sort((a, c) => ((c.cov >= .5) - (a.cov >= .5)) || c.n - a.n);
   b._scan = { key, list }; return list; }
 function terrFieldOptions(b) { const sc = b._scan && b._scan.key === terrKey(b) ? b._scan.list : null, z = terrJoin(b) ? terrJoin(b).T.shapes.length : 0;
   if (!sc) return fieldOptions(b.field, ['text'], true);
@@ -4809,7 +4812,7 @@ async function terriPrep(force) { if (!P || !DOC) return;
   try { let src = DOC.blocks.find(b => b.kind === 'terr' && b.terr && b.terr.code && b.field && terrJoin(b));
     if (!src) { const g = P.fields.find(f => f.type === 'geo' && f.clusters && f.clusters.length); if (!g || OFF()) return;
       const nb = mk('map', g), keep = window.toast; window.toast = () => {}; let ok = false; try { ok = await geoToTerr(nb, 'pts', null); } finally { window.toast = keep; } if (!ok || !nb.terr) return;
-      const sc = (await terrScan(nb)).filter(x => x.n > 0); if (sc.length) { await fetchTerrVals(P, sc[0].name); src = { terr: nb.terr, field: sc[0].name }; } else src = { terr: nb.terr, field: null, g: g.name }; }
+      const sc = (await terrScan(nb)).filter(x => x.n > 1 && x.cov >= .5); if (sc.length) { /* une seule zone reliée (page restreinte à un territoire) : carte des lieux, pas d'aplats */ await fetchTerrVals(P, sc[0].name); src = { terr: nb.terr, field: sc[0].name }; } else src = { terr: nb.terr, field: null, g: g.name }; }
     if (src.id && DOC.blocks.includes(src)) src.slot = 'hvis'; else hvMake({ terr: { ...src.terr }, field: src.field, g: src.field ? null : src.g }); if (TLAY() && typeof render === 'function' && $('out') && body.classList.contains('state-work')) { render(); if (typeof editor === 'function') editor(); } } catch (e) {  } }
 // Le visuel de droite de l'en-tête est un vrai bloc (réglable, remplaçable) placé dans l'emplacement « hvis »
 function hvMake(m) { const b = { id: 'b' + (++UID), kind: 'terr', slot: 'hvis', on: true, terr: { ...m.terr }, tmode: m.field ? 'choro' : 'dens', field: m.field || null, field2: m.field ? null : (m.g || null), tval: false, title: 'Carte du territoire' };
@@ -13916,13 +13919,13 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     const pr = F.proj0 || F.proj, X = p => 10 + (p.lon * pr.kx - pr.x0) * pr.k, Y = p => 10 + (-p.lat - pr.y0) * pr.k, ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', vb0); svg.style.cssText = 'position:absolute;left:-9999px;top:0;width:800px;height:800px'; document.body.appendChild(svg);
     const tot = pts.reduce((a, p) => a + p.v, 0), keep = [];
-    S.shapes.forEach((z, i) => { const el = document.createElementNS(ns, 'path'); el.setAttribute('d', z.d); svg.appendChild(el); let v = 0; pts.forEach(p => { try { if (el.isPointInFill(new DOMPoint(X(p), Y(p)))) v += p.v; } catch (e) { } }); if (v > 0.02 * tot) keep.push([i, el]); });
+    S.shapes.forEach((z, i) => { const el = document.createElementNS(ns, 'path'); el.setAttribute('d', z.d); svg.appendChild(el); let v = 0; pts.forEach(p => { try { if (el.isPointInFill(new DOMPoint(X(p), Y(p)))) v += p.v; } catch (e) { } }); if (v > 0.02 * tot) keep.push([i, el, v]); });
     if (!keep.length || keep.length === S.shapes.length) { svg.remove(); return keep.length ? 'les données couvrent déjà tout le fond' : 'aucune zone ne contient les lieux'; }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; keep.forEach(([, el]) => { const r = el.getBBox(); x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.width); y1 = Math.max(y1, r.y + r.height); }); svg.remove();
     // translation et agrandissement : le fond retenu occupe la même largeur que le fond complet (bulles de même taille relative)
     const m = Math.max(x1 - x0, y1 - y0) * .06, ox = x0 - m, oy = y0 - m, w = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m, W0 = +String(vb0).split(' ')[2] || w, sc = W0 / w;
     const k2 = pr.k * sc, proj = { ...pr, k: k2, x0: (10 - (10 - pr.x0 * pr.k - ox) * sc) / k2, y0: (10 - (10 - pr.y0 * pr.k - oy) * sc) / k2 };
-    b.mx.snap = { ...sn, frame: { ...F, label: String(F.label0 || F.label || '').replace(/\s*\(\d+ zones?\)/, '') + ` (${keep.length} zone${keep.length > 1 ? 's' : ''} avec des données)`, label0: F.label0 || F.label, vb: `0 0 ${(w * sc).toFixed(1)} ${(h * sc).toFixed(1)}`, vb0, proj, proj0: pr, base: { ...base0, only: keep.map(x => x[0]), tf: { ox, oy, s: sc } }, base0 } }; if (b._mxv && b._mxv.frame) b._mxv = { ...b._mxv, frame: b.mx.snap.frame };
+    b.mx.snap = { ...sn, frame: { ...F, label: String(F.label0 || F.label || '').replace(/\s*\(\d+ zones?\)/, '') + ` (${keep.length} zone${keep.length > 1 ? 's' : ''} avec des données)`, label0: F.label0 || F.label, vb: `0 0 ${(w * sc).toFixed(1)} ${(h * sc).toFixed(1)}`, vb0, proj, proj0: pr, base: { ...base0, only: keep.map(x => x[0]), tf: { ox, oy, s: sc } }, base0, hors: Math.round(tot - keep.reduce((a, x) => a + x[2], 0)) } }; if (b._mxv && b._mxv.frame) b._mxv = { ...b._mxv, frame: b.mx.snap.frame };
     return null;
   }
   const estCarte = b => !!(b && b.kind === 'mx' && b.mx && b.mx.c === 'gpt');
@@ -14867,7 +14870,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
           if (/^(zone|onglet):/.test(String(op.position))) { no('cette page n\'a pas de zones : seul l\'ordre des blocs change'); continue; }
           const D = D0(); D.blocks.splice(D.blocks.indexOf(b), 1); insererA(b, op.position || 'fin'); out.push(`Déplacé : ${nom}`); continue; }
         if (op.op === 'modele') { PA.noteReg = null; const e = reglerModele(op.modele); if (e) no(esc(e)); else { out.push('Modèle de page : ' + esc(PA.valReg || op.modele)); if (PA.noteReg) out.push(`<span class="mute">${esc(PA.noteReg)}</span>`); } continue; } // un seul chemin pour tous les types de page (observatoire compris)
-        if (op.op === 'recadrer_carte' && b) { if (!estCarte(b)) { no(`${nom} n'est pas une carte de lieux`); continue; } const e = recadrer(b, op.actif !== false); if (e) no('recadrage : ' + esc(e)); else out.push(`${nom} : ${op.actif !== false ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'}`); continue; }
+        if (op.op === 'recadrer_carte' && b) { if (!estCarte(b)) { no(`${nom} n'est pas une carte de lieux`); continue; } const e = recadrer(b, op.actif !== false); if (e) no('recadrage : ' + esc(e)); else { const h = op.actif !== false ? (((b.mx.snap || {}).frame || {}).hors || 0) : 0; out.push(`${nom} : ${op.actif !== false ? 'carte recadrée sur les zones avec des données' : 'fond de carte complet'}${h > 0 ? ` <span class="warn">· ${h} lieu${h > 1 ? 'x' : ''} situé${h > 1 ? 's' : ''} hors de ces zones (moins de 2 % des lieux) n'${h > 1 ? 'apparaissent' : 'apparaît'} plus : vérifiez la localisation ou le classement de ces lignes dans le jeu</span>` : ''}`); } continue; }
         if (op.op === 'perimetre') { CALC.perim = filtreAgent(op.filtres) || {}; continue; }
         if (op.op === 'regler') { PA.noteReg = null; PA.libReg = null; PA.valReg = null; const e = regler(b, op.bloc, String(op.reglage), op.valeur); const lib = op.bloc === 'page' ? 'Page' : nom;
           if (e) no(`${lib} : ${esc(e)}`); else { out.push(`${lib} : ${esc(PA.libReg || String(op.reglage).replace(/^x-|^e-|^h:/, ''))} → ${esc(String(PA.valReg || op.valeur).slice(0, 60))}`); if (PA.noteReg) out.push(`<span class="warn">${esc(PA.noteReg)}</span>`); } continue; }
@@ -15125,7 +15128,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function retoucherEd() { if (!SIA().isLive || !SIA().isLive()) { SIA().toast && SIA().toast('IA non reliée'); return; }
     if (!document.body.classList.contains('editing')) { const be = document.getElementById('bedit'); if (be) be.click(); }
     setTimeout(() => { boiteEd(); const q = $('#iap-edq'); if (q) q.focus(); }, 380); }
-  function edCss() { if ($('#iap-edcss')) return; const src = [...document.querySelectorAll('style')].map(x => x.textContent).find(t => t.includes('#iap .cd{')); if (!src) return;
+  function edCss() { if ($('#iap-edcss')) return; const src = CSS || [...document.querySelectorAll('style')].map(x => x.textContent).find(t => t.includes('#iap .cd{')); if (!src) return; // 11 déc. : la feuille du parcours n'est pas dans la page quand on édite sans être passé par le parcours IA
     const st = document.createElement('style'); st.id = 'iap-edcss';
     st.textContent = (src.match(/#iap [^{}]*\{[^{}]*\}/g) || []).map(r => r.replace(/#iap /g, '#iap-ed ')).join('\n') + `
 #iap-ed{padding:12px 16px 4px;border-bottom:1px solid #e3e6f3;background:#eef0ff}#iap-ed .edq{display:flex;gap:8px;align-items:center}#iap-ed .edq span{color:#6d4aff;font-weight:800}
@@ -15134,7 +15137,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
 #iap-ed #iap-edrs{margin-top:10px;max-height:42vh;overflow:auto}#iap-ed #iap-edrs:empty{display:none}#iap-ed small{display:block;color:#5b6080;margin:6px 0 4px;font-size:12px}`;
     document.head.appendChild(st); }
   function boiteEd() { const dr = document.getElementById('drawer'); if (!dr) return; let bx = $('#iap-ed'); const ok = SIA().isLive && SIA().isLive() && !PA.actif;
-    if (!bx) { edCss(); bx = document.createElement('div'); bx.id = 'iap-ed';
+    edCss(); if (!bx) { bx = document.createElement('div'); bx.id = 'iap-ed';
       bx.innerHTML = `<div class="edq"><span>✦</span><input id="iap-edq" placeholder="Demander à l'IA… ex. « passe le chapitre 3 en barres »" aria-label="Demande à l'IA"><button type="button" data-edsend>Envoyer</button></div><small>L'agent de retouche modifie la page ; vous gardez ou annulez sa proposition.</small><div id="iap-edrs"></div>`;
       const dh = dr.querySelector('.dh'); if (dh) dh.insertAdjacentElement('afterend', bx); else dr.prepend(bx);
       bx.addEventListener('click', e => { if (e.target.closest('[data-edsend]')) { envoyerEd(); return; } const t = e.target.closest('[data-ex]'); if (t) { $('#iap-edq').value = t.dataset.ex; envoyerEd(); return; } clic(e); setTimeout(() => { majEd(); try { g('editor')(); } catch (x) { } }, 60); });
