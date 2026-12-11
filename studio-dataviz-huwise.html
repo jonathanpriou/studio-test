@@ -15436,7 +15436,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   const portailDonnees = () => domOf(P().dom);
 
   /* ---------- Extension : liste, ressources, création, test ---------- */
-  function msg(kind, extra, attend, ms) { return new Promise(res => { const id = 'hwa' + Math.random().toString(36).slice(2), to = setTimeout(() => { removeEventListener('message', f); res({ error: "l'extension ne répond pas (Huwise bridge 2.7 installée ?)" }); }, ms);
+  function msg(kind, extra, attend, ms) { return new Promise(res => { const id = 'hwa' + Math.random().toString(36).slice(2), to = setTimeout(() => { removeEventListener('message', f); res({ error: "l'extension ne répond pas (Huwise bridge 2.8 installée ?)" }); }, ms);
     function f(e) { const m = e.data; if (e.source !== window || !m || m.id !== id || m.kind !== attend) return; clearTimeout(to); removeEventListener('message', f); res(m); }
     addEventListener('message', f); window.postMessage({ kind, id, ...extra }, location.origin); }); }
   const ext = () => { const b = SIA().bridge; return !!(b && b.via === 'extension'); };
@@ -15498,6 +15498,14 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
     if (r.error) ST.creation = { err: r.error }; else { ST.creation = null; sauver({ ...ag(), cree: { ok: true, id: r.id, tenant: r.tenant, quand: new Date().toISOString() } }); ST.liste = null; }
     rendre(); }
 
+  /* ---------- Serveurs MCP dédiés au portail des données (extension 2.8) ---------- */
+  function manquants(R) { if (!R) return []; const pd = portailDonnees(); return ['records', 'catalog'].filter(gn => !R.serveurs.some(x => x.nom.startsWith('huwise-explore-' + gn) && x.domaines.map(domOf).includes(pd))); }
+  async function apercuMcp() { const A = ag(), M = manquants(ST.ress); ST.mcp = { cours: true }; rendre(); const L = [];
+    for (const gn of M) { const r = await msg('studio-mcp-dedie', { tenant: A.tenant || '', genre: gn, domaine: portailDonnees(), creer: false }, 'studio-agents-reponse', 45000); if (r.error) { ST.mcp = { err: r.error }; rendre(); return; } L.push({ gn, ...r }); }
+    ST.mcp = { apercus: L }; rendre(); }
+  async function creerMcp() { const A = ag(), L = (ST.mcp && ST.mcp.apercus) || []; ST.mcp = { cours: true }; rendre(); const out = [];
+    for (const x of L) { if (x.existe) { out.push(x.nom + ' (existait)'); continue; } const r = await msg('studio-mcp-dedie', { tenant: A.tenant || '', genre: x.gn, domaine: portailDonnees(), creer: true }, 'studio-agents-reponse', 60000); if (r.error) { ST.mcp = { err: r.error, faits: out }; rendre(); return; } out.push(r.nom + (r.existe ? ' (existait)' : ' créé')); }
+    ST.mcp = { faits: out }; ST.ress = null; sauver({ ...ag(), _servInit: 0 }); await ressources(A.tenant || ''); rendre(); }
   /* ---------- Écran « Agent » (parcours IA, entre « Valider le plan » et « Ajuster ») ---------- */
   const CSSE = `#hwe{max-width:1320px;margin:0 auto;color:#1F2240;font:15px/1.5 Figtree,system-ui,sans-serif}
 #hwe .card{background:#fff;border-radius:20px;border:1.5px solid #e3e6f3;padding:20px 22px;margin-bottom:16px}
@@ -15550,7 +15558,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
         <div class="card"><h2>Données qu'il interroge</h2><table><tr><th>Jeu</th><th>Portail</th></tr><tr><td><code>${esc(P().ds || '')}</code> ${esc(P().title || '')}</td><td>${esc(portailDonnees())}</td></tr></table>
           <p class="hn" style="margin-top:8px">La page sera publiée sur <b>${esc(portailPage())}</b> ; l'agent lit les données sur <b>${esc(portailDonnees())}</b> : ses serveurs MCP doivent viser ce portail.</p>
           ${!e ? '' : ST.ressCours ? '<p class="hn">Lecture des serveurs MCP et des modèles de l’espace…</p>' : ST.ressErr ? `<p class="status er">${esc(ST.ressErr)}</p>` : R ? `<div>${R.serveurs.filter(x => /explore|artifacts|huwise-mcp/.test(x.nom)).map(x => { const on = (A.serveurs || []).includes(x.id), vise = x.domaines.map(domOf); return `<label class="chk ${on ? 'on' : ''}"><input type="checkbox" data-hwsv="${esc(x.id)}"${on ? ' checked' : ''}${cree ? ' disabled' : ''}><div><b>${esc(x.affiche || x.nom)}</b><small>${vise.length ? 'vise ' + esc(vise.join(', ')) : x.nom === 'huwise-artifacts' ? 'analyses (onglet Analyses)' : 'aucun domaine'}${vise.includes(portailDonnees()) ? ' · <span class="ok">✓ portail des données</span>' : vise.length ? ' · <span class="wa">autre portail</span>' : ''}</small></div></label>`; }).join('')}</div>
-            ${(A.serveurs || []).length ? '' : `<p class="status ko">Aucun serveur MCP de l'espace ${esc(A.tenant)} ne vise ${esc(portailDonnees())} : l'agent ne pourra pas lire les données. Ajoute-en un dans agents-admin (MCP Servers, en-tête X-HUWISE-DOMAIN), ou coche-en un ci-dessus.</p>`}` : ''}</div>
+            ${boiteMcp(R, cree)}` : ''}</div>
         <div class="card"><h2>Règles de l'agent</h2>${REGLES.slice(0, A.analyses ? 5 : 4).map(r => `<div class="rule"><i>✓</i>${esc(r)}</div>`).join('')}
           <label class="chk ${A.analyses ? 'on' : ''}" style="margin-top:12px"><input type="checkbox" id="hwe-ana"${A.analyses ? ' checked' : ''}${cree ? ' disabled' : ''}><div><b>Onglet Analyses</b><small>L'agent rédige des analyses longues dans un artifact${A.analyses ? ' : <code>' + esc(A.analyses) + '</code>' : ''}. Lecteur connecté uniquement.</small></div></label></div>
         <div class="card"><h2>Questions suggérées</h2><p class="hn">Proposées au lecteur à l'ouverture (3 au plus, 120 caractères).</p>${[0, 1, 2].map(i => `<input type="text" data-hwq="${i}" value="${esc((A.questions || [])[i] || '')}" maxlength="120" placeholder="Question ${i + 1}" style="margin-top:6px"${cree ? ' disabled' : ''}>`).join('')}</div>
@@ -15564,6 +15572,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
           <p class="hn" style="margin-top:10px">Sans l'extension, copie la consigne et crée l'agent dans agents-admin avec ce nom technique. <button type="button" class="bo w" id="hwe-copie" style="padding:4px 12px;font-size:12.5px">Copier la consigne</button></p></div>
         <div class="card"><h2>Consigne générée</h2><p class="hn">Les valeurs en jaune sont remplies par la page à chaque clic.</p><pre>${esc(consigneNouvel(A)).replace(/\$\{[A-Za-z_]+\}/g, m => `<em>${m}</em>`)}</pre></div>
       </div></div>`;
+      h += modalMcp();
       if (ST.modal) { const X = envoi(A), sv = (R ? R.serveurs : []).filter(x => (X.mcp_server_ids || []).includes(x.id)).map(x => x.affiche || x.nom), mo = (R ? R.modeles : []).find(m => m.id === X.model_id);
         h += `<div class="mod"><div class="box"><h2>Créer l'agent sur l'espace ${esc(A.tenant)} ?</h2><p class="hl">Voici exactement ce que le Studio envoie à agents-admin. L'extension refuse un nom déjà pris et ne modifie jamais un agent existant.</p>
           <div class="kv"><span>Espace</span><b>${esc(A.tenant)}</b><span>Nom technique</span><b>${esc(X.technical_name)}</b><span>Nom affiché</span><b>${esc(X.display_name)}</b><span>Visibilité</span><b>Privé, pas agent par défaut</b><span>Modèle</span><b>${esc(mo ? mo.nom : 'modèle par défaut de l’espace')}</b><span>Serveurs MCP</span><b>${esc(sv.join(', ') || 'aucun')}</b><span>Questions suggérées</span><b>${esc(((X.suggested_questions || {}).fr || []).join(' · ') || 'aucune')}</b></div>
@@ -15587,6 +15596,18 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
     h += `<div class="row" style="justify-content:space-between;margin:6px 0 40px"><span class="hn">${pret ? '✓ L’agent est prêt : l’étape suivante montre la page avec ses icônes ✦.' : A.src === 'ex' ? 'Choisis un agent pour continuer.' : 'Crée l’agent pour continuer.'}</span></div>`;
     host.innerHTML = `<div id="hwe">${h}</div>`; brancherEcran(host);
   }
+  function boiteMcp(R, cree) { const M = manquants(R), X = ST.mcp || {}; let h = '';
+    if (X.faits && X.faits.length) h += `<p class="status ok">✓ ${esc(X.faits.join(' · '))}</p>`;
+    if (!M.length) return h + (X.err ? `<p class="status er">✗ ${esc(X.err)}</p>` : '');
+    const nom = { records: 'Explore Records (lecture des lignes)', catalog: 'Explore Catalog (structure des jeux)' };
+    h += `<div class="status ko" style="display:block">Il manque ${M.length > 1 ? 'deux serveurs' : 'un serveur'} qui lise${M.length > 1 ? 'nt' : ''} ${esc(portailDonnees())} : ${M.map(g => nom[g]).join(' et ')}. Sans ${M.length > 1 ? 'eux' : 'lui'}, l'agent ne pourra pas lire les données de la page.
+      <div class="row"><button type="button" class="bo y" id="hwe-mcpv"${X.cours || cree || !ext() ? ' disabled' : ''}>${X.cours ? 'Préparation…' : `Voir l'envoi et créer ${M.length > 1 ? 'les serveurs dédiés' : 'le serveur dédié'}`}</button></div></div>`;
+    if (X.err) h += `<p class="status er">✗ ${esc(X.err)}</p>`;
+    return h; }
+  function modalMcp() { const X = ST.mcp || {}; if (!X.apercus) return ''; const A = ag();
+    return `<div class="mod"><div class="box"><h2>Créer ${X.apercus.filter(x => !x.existe).length > 1 ? 'les serveurs MCP dédiés' : 'le serveur MCP dédié'} sur l'espace ${esc(A.tenant)} ?</h2><p class="hl">Copie de tes serveurs Explore de l'espace : même adresse, même authentification par l'identité de l'utilisateur connecté ; seul le portail lu change. Aucun secret n'est copié. L'extension ne modifie ni ne supprime jamais un serveur existant.</p>
+      ${X.apercus.map(x => x.existe ? `<p class="status ok">✓ ${esc(x.nom)} existe déjà : il sera utilisé tel quel.</p>` : `<div class="kv"><span>Nom technique</span><b>${esc(x.apercu.name)}</b><span>Nom affiché</span><b>${esc(x.apercu.display_name)}</b><span>Adresse</span><b>${esc(x.apercu.url)}</b><span>Authentification</span><b>identité de l'utilisateur (jwt_user)</b><span>En-tête</span><b>X-HUWISE-DOMAIN: ${esc(x.apercu.auth_methods[0].custom_headers['X-HUWISE-DOMAIN'])}</b></div><div class="diff">${esc(JSON.stringify(x.apercu, null, 2))}</div>`).join('<hr style="border:0;border-top:1px solid #e3e6f3;margin:14px 0">')}
+      <div class="row" style="justify-content:space-between;margin-top:14px"><button type="button" class="bo w" id="hwe-mcpa">Annuler</button><button type="button" class="bo y" id="hwe-mcpc">Créer</button></div></div></div>`; }
   function repTest() { const T = ST.test; if (!T || !T.r) return ''; const r = T.r, vals = Object.entries(T.ctx).filter(([k]) => !ART.test(k)).map(([, x]) => String(x).split(',')[0].trim()).filter(Boolean), rec = vals.filter(x => r.text && r.text.toLowerCase().includes(x.toLowerCase())).length;
     return `<div class="rep"><b>Contexte envoyé :</b> ${esc(Object.entries(T.ctx).filter(([k]) => !ART.test(k)).map(([k, x]) => k + ' = ' + x).join(' · '))}\n<b>Réponse${r.ms ? ' (' + Math.round(r.ms / 1000) + ' s)' : ''} :</b> ${esc(r.error || r.text || '')}${r.error ? '' : `\n<span class="${rec ? 'ok' : 'wa'}">${rec} valeur(s) du contexte sur ${vals.length} reprise(s) dans la réponse</span>`}</div>`; }
   function agentPret() { const A = ag(); if (!A || !A.on || !A.nom) return false; if (A.src === 'ex') return !!(ST.liste ? ST.liste.find(a => a.nom === A.nom) : A.nom); return !!(A.cree && A.cree.ok && A.cree.tenant === A.tenant); }
@@ -15610,6 +15631,9 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
       maj({ nom: r.dataset.hwag, map: m, art: !!(a && (a.variables || []).includes('artifactName')), analyses: a && (a.variables || []).includes('artifactName') ? (ag().analyses || 'analyses-' + norm(P().ds || 'page').replace(/ /g, '-').slice(0, 40)) : '' }); ST.test = null; re(); });
     const lb = q('#hwe-lire'); if (lb) lb.onclick = () => lire(ag().tenant || '').then(r => { if (!r.error && !ag().tenant) maj({ tenant: r.tenant }); re(); });
     const tb = q('#hwe-test'); if (tb) tb.onclick = () => tester(((q('#hwe-tq') || {}).value || '').trim() ? `${q('#hwe-tq').value.trim()}` : '');
+    const mv = q('#hwe-mcpv'); if (mv) mv.onclick = apercuMcp;
+    const ma = q('#hwe-mcpa'); if (ma) ma.onclick = () => { ST.mcp = null; re(); };
+    const mc = q('#hwe-mcpc'); if (mc) mc.onclick = creerMcp;
     const vb = q('#hwe-voir'); if (vb) vb.onclick = () => { ST.modal = true; re(); };
     const an = q('#hwe-annul'); if (an) an.onclick = () => { ST.modal = false; re(); };
     const cb = q('#hwe-creer'); if (cb) cb.onclick = () => { ST.modal = false; creer(); };
@@ -15635,7 +15659,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 0)); else setTimeout(init, 0);
   setTimeout(init, 1500);
   const api = { ecran: (h, apres) => { init(); ST.host = h; ST.mode = 'ecran'; ST.apres = apres; ecran(h); }, resume: h => { init(); ST.host = h; ST.mode = 'resume'; ST.apres = null; resume(h); }, pret: agentPret, rendre, lire, tester,
-    _test: { setListe: (l, t) => { ST.liste = l.filter(a => !STUDIO_INTERNE.test(a.nom)); ST.tenant = t || ''; }, setRess: r => { ST.ress = r; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab, envoi, ST } };
+    _test: { manquants, setMcp: x => { ST.mcp = x; }, setListe: (l, t) => { ST.liste = l.filter(a => !STUDIO_INTERNE.test(a.nom)); ST.tenant = t || ''; }, setRess: r => { ST.ress = r; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab, envoi, ST } };
   if (window.StudioIA) window.StudioIA.assistant = api; else window.StudioIA = { assistant: api };
 })();
 
