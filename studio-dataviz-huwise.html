@@ -2972,7 +2972,7 @@ function props() {
   if (b.kind !== 'filters') h += (typeof tipProps === 'function' ? tipProps(b) : '') + `<details class="kmore"${b.bg ? ' open' : ''}><summary>Fond du bloc</summary>
     <div class="f">Couleur de fond<div class="bgrow"><label class="sw sw-l"><input type="checkbox" data-p="bgon" ${b.bg ? 'checked' : ''}><i></i>Couleur personnalisée</label>${b.bg ? `<input type="color" data-p="bg" value="${b.bg}">` : ''}</div></div></details>` + `${pcProps(b)}`;
   if (typeof SLAY === 'function' && SLAY() && !STK.includes(b.kind)) h += `<div class="f">Annotation sous le graphique<textarea data-p="x-ann" rows="2" placeholder="Une phrase qui aide à lire le graphique">${esc(b.ann || '')}</textarea><small>Modèle Data story · entourer un mot de ** pour le mettre en gras.</small></div>`;
-  h += fltMember(b) + (typeof bfProps === 'function' ? bfProps(b) : '');
+  h += fltMember(b) + (typeof bfProps === 'function' ? bfProps(b) : '') + (typeof iaProps === 'function' ? iaProps(b) : '');
   h += `<div class="pp-act"><button type="button" data-m="up">↑ Monter</button><button type="button" data-m="down">↓ Descendre</button><button type="button" data-m="dup">Dupliquer</button><button type="button" data-m="del" class="danger">Supprimer</button></div>`;
   $('p-body').innerHTML = h; if (b.kind === 'terr') terrInit($('p-body'));
 }
@@ -15389,9 +15389,24 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
 /* Assistant IA de la page (Studio, lot 10) : icône ✦ de chaque bloc */
 .hwp section[id^="b-"]{position:relative}
 .hwp .hwa-spark{position:absolute;top:12px;right:12px;z-index:5;width:34px;height:34px;border-radius:50%;border:0;padding:3px;cursor:pointer;background:#fff;box-shadow:0 0 0 2px #fff,0 2px 8px rgba(0,0,0,.18)}
-.hwp .hwa-spark span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:conic-gradient(#e5b04a,#d6456f,#3355ff,#4aa58a,#e5b04a);color:#fff;font-size:13px;line-height:1}
+.hwp .hwa-spark span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:conic-gradient(#e5b04a,#d6456f,#3355ff,#4aa58a,#e5b04a);color:#fff;font-size:13px;line-height:1;overflow:hidden}
+.hwp .hwa-spark svg{display:block;width:100%;height:100%}
+.hwp .hwa-ic-huwy{border-radius:32%}.hwp .hwa-ic-huwy span{background:#111;border-radius:28%;color:#f5e94a;padding:4px}
+.hwp .hwa-ic-neutre span{background:#fff;color:#1d2a33;box-shadow:inset 0 0 0 1.5px rgba(29,42,51,.28);padding:6px}
+.hwp .hwa-ic-couleur span{background:var(--c-brand,#3355ff);color:#fff;padding:6px}
 .hwp .hwa-spark:hover,.hwp .hwa-spark:focus-visible{box-shadow:0 0 0 3px var(--c-accent,#e5b04a);outline:none}
 @media print{.hwp .hwa-spark{display:none}}`;
+  /* Lot 11 · icône de l'assistant : huwy (défaut), neutre, couleur de la page, dégradé */
+  const ICONES = [['huwy', 'Huwy'], ['neutre', 'Neutre · contour'], ['couleur', 'Couleur de la page'], ['degrade', 'Dégradé']];
+  const SVG = {
+    huwy: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6.5H5.8v11H8M16 6.5h2.2v11H16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.2" cy="12.4" r="1.15" fill="currentColor"/><circle cx="13.8" cy="12.4" r="1.15" fill="currentColor"/><path d="M15.6 3.2l.55 1.6 1.6.55-1.6.55-.55 1.6-.55-1.6-1.6-.55 1.6-.55z" fill="currentColor"/></svg>',
+    neutre: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5l1.7 6.8 6.8 1.7-6.8 1.7L12 20.5l-1.7-6.8L3.5 12l6.8-1.7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    couleur: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8l1.9 7.3 7.3 1.9-7.3 1.9L12 21.2l-1.9-7.3L2.8 12l7.3-1.9z" fill="currentColor"/></svg>',
+    degrade: '✦' };
+  const icone = A => SVG[A && A.icone] ? A.icone : 'huwy';
+  const sparkHtml = (A, attrs) => `<button type="button" class="hwa-spark hwa-ic-${icone(A)}" ${attrs}><span aria-hidden="true">${SVG[icone(A)]}</span></button>`;
+  /* Lot 11 · réglage par bloc : b.ia = { spark: false } retire l'icône ; { ctx: 'propre', texte } remplace le résumé lu dans le bloc */
+  const iaBloc = b => ({ spark: true, ctx: 'page', texte: '', ...((b && b.ia) || {}) });
   function exprDe(k, A, names, D, PP, domain) {
     if (!k) return null;
     if (k.startsWith('filtre:')) { const f = k.slice(7), ex = names.map(n => `${n}.parameters['refine.${f}']`).join(' || ');
@@ -15405,20 +15420,37 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (k === 'texte') return esc(String((A.textes || {})[A._v] || '').slice(0, 200));
     return null;
   }
+  /* Titre et résumé d'un bloc, tels que transmis à l'agent (bloc → hwa.bloc, résumé → hwa.info) */
+  function texteBloc(b, s) {
+    const net = x => String(x || '').replace(/\{\{|\}\}/g, '').replace(/\s+/g, ' ').trim();
+    const t = net(String(b.title || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '')).slice(0, 150) || 'ce bloc', R = iaBloc(b);
+    if (R.ctx === 'propre' && net(R.texte)) return { t, hd: net(R.texte).slice(0, 200) };
+    const hd = s ? [...s.querySelectorAll('h2,h3,.kicker,.sub,.lead,p')].slice(0, 3).map(e => e.textContent).join(' · ').replace(/\{\{[^}]*\}\}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+    return { t, hd };
+  }
+  /* Attributs d'une balise <ods-agent> : réutilisable pour le lanceur de la page et, plus tard, les chats intégrés et les analyses (lots 2 à 4).
+     o.mount : expression on-mount ; o.bloc : contexte figé sur un bloc ({ t, hd }) au lieu du bloc cliqué ; o.mode : launcher | inline | floating ; o.artifact : false pour ne pas lier d'artifact */
+  function attrsAgent(A, D, names, PP, domain, o) { o = o || {};
+    const at = [`agent-name="${esc(A.nom)}"`];
+    if (o.mode && o.mode !== 'launcher') at.push(`mode="${esc(o.mode)}"`);
+    if (o.mount) at.push(`on-mount="${esc(o.mount)}"`);
+    if (o.artifact !== false && A.analyses && (A.art || A.src === 'new')) at.push(`artifact-name="${esc(A.analyses)}"`, `artifact-scope-type="project"`);
+    const tv = typeof themeVars === 'function' ? (themeVars(g('CUR')) || {}) : {}; const brand = String(tv['--c-brand'] || '').trim(); if (/^#[0-9a-f]{3,8}$/i.test(brand)) at.push(`theme-brand="${brand}"`);
+    let n = 0; Object.entries(A.map || {}).forEach(([v, k]) => { if (ART.test(v) || n >= 20) return;
+      let ex = o.bloc && k === 'bloc' ? esc(o.bloc.t) : o.bloc && k === 'blocInfo' ? esc(o.bloc.hd || o.bloc.t) : exprDe(k, { ...A, _v: v }, names, D, PP, domain);
+      if (ex == null || ex === '') return; at.push(`data-${kebab(v)}="${ex}"`); n++; });
+    return at;
+  }
   function agentHw(html, D, domain) {
     const A = D.agent; if (!A || !A.on || !A.nom) return null;
     const dp = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, 'text/html'), B = dp.body, ctx = B.querySelector('ods-dataset-context');
     if (!ctx) return null; const PP = P();
     const names = (ctx.getAttribute('context') || '').split(',').map(s => s.trim()).filter(Boolean);
     ctx.setAttribute('ng-init', [ctx.getAttribute('ng-init'), 'hwa = {}'].filter(Boolean).join('; '));
-    (D.blocks || []).filter(b => b.on !== false && b.kind !== 'filters').forEach(b => { const s = B.querySelector('#b-' + (window.CSS && CSS.escape ? CSS.escape(b.id) : b.id)); if (!s || s.querySelector(':scope > .hwa-spark')) return;
-      const t = String(b.title || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 150) || 'ce bloc';
-      const hd = [...s.querySelectorAll('h2,h3,.kicker,.sub,.lead,p')].slice(0, 3).map(e => e.textContent).join(' · ').replace(/\{\{[^}]*\}\}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 200);
-      s.insertAdjacentHTML('afterbegin', `<button type="button" class="hwa-spark" title="Demander à l’assistant" aria-label="Demander à l’assistant sur : ${esc(t)}" ng-click="hwa.bloc = '${esc(jsq(t))}'; hwa.info = '${esc(jsq(hd || t))}'; hwa.ag && hwa.ag.open()"><span aria-hidden="true">✦</span></button>`); });
-    const at = [`agent-name="${esc(A.nom)}"`, `on-mount="hwa.ag = $instance"`];
-    if (A.analyses && (A.art || A.src === 'new')) at.push(`artifact-name="${esc(A.analyses)}"`, `artifact-scope-type="project"`);
-    const tv = typeof themeVars === 'function' ? (themeVars(g('CUR')) || {}) : {}; const brand = String(tv['--c-brand'] || '').trim(); if (/^#[0-9a-f]{3,8}$/i.test(brand)) at.push(`theme-brand="${brand}"`);
-    let n = 0; Object.entries(A.map || {}).forEach(([v, k]) => { if (ART.test(v) || n >= 20) return; const ex = exprDe(k, { ...A, _v: v }, names, D, PP, domain); if (ex == null || ex === '') return; at.push(`data-${kebab(v)}="${ex}"`); n++; });
+    (D.blocks || []).filter(b => b.on !== false && b.kind !== 'filters' && iaBloc(b).spark !== false).forEach(b => { const s = B.querySelector('#b-' + (window.CSS && CSS.escape ? CSS.escape(b.id) : b.id)); if (!s || s.querySelector(':scope > .hwa-spark')) return;
+      const { t, hd } = texteBloc(b, s);
+      s.insertAdjacentHTML('afterbegin', sparkHtml(A, `title="Demander à l’assistant" aria-label="Demander à l’assistant sur : ${esc(t)}" ng-click="hwa.bloc = '${esc(jsq(t))}'; hwa.info = '${esc(jsq(hd || t))}'; hwa.ag && hwa.ag.open()"`)); });
+    const at = attrsAgent(A, D, names, PP, domain, { mount: 'hwa.ag = $instance' });
     ctx.insertAdjacentHTML('beforeend', `\n<!-- Assistant IA de la page : agent « ${esc(A.nom)} » (espace ${esc(A.tenant || '')}). L'icône ✦ d'un bloc l'ouvre ; les attributs data-… lui disent ce que regarde le lecteur. -->\n<ods-agent ${at.join(' ')}></ods-agent>\n`);
     return B.innerHTML;
   }
@@ -15544,6 +15576,13 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
   const tableCtx = (A, nouvel) => { const S = sources(), M = Object.entries(A.map || {}).filter(([v]) => !ART.test(v)), n = M.filter(([, k]) => k).length;
     return `<div class="gauge">${n} / 20<div><i style="width:${Math.min(100, n * 5)}%"></i></div></div>
     <table><tr><th>${nouvel ? 'Information' : 'Variable de l’agent'}</th><th>Exemple</th><th>Élément de la page qui la remplit</th>${nouvel ? '' : '<th></th>'}</tr>${M.map(([v, k]) => `<tr><td><code>\${${esc(v)}}</code></td><td>${esc(k ? exemple(k, A, v) || '—' : '—')}</td><td><select data-hwv="${esc(v)}">${S.map(s => `<option value="${esc(s.k)}"${s.k === k ? ' selected' : ''}>${esc(s.t)}</option>`).join('')}</select>${k === 'texte' ? `<input type="text" data-hwt="${esc(v)}" value="${esc((A.textes || {})[v] || '')}" placeholder="texte fixe (200 car.)" maxlength="200" style="margin-top:4px">` : ''}</td>${nouvel ? '' : `<td class="${k ? 'ok' : 'wa'}">${k ? '✓' : '⚠'}</td>`}</tr>`).join('')}</table>`; };
+  function choixIcone(A) { return `<div class="hwico" role="radiogroup" aria-label="Icône de l’assistant">${ICONES.map(([k, l]) => `<label class="${icone(A) === k ? 'on' : ''}"><input type="radio" name="hwe-ico" data-hwico="${k}"${icone(A) === k ? ' checked' : ''}><span class="hwa-ic-${k}"><i>${SVG[k]}</i></span>${esc(l)}${k === 'huwy' ? ' <small>(par défaut)</small>' : ''}</label>`).join('')}</div>`; }
+  const CSSI = `.hwico{display:flex;flex-wrap:wrap;gap:8px}.hwico label{display:flex;align-items:center;gap:8px;border:1.5px solid #dcd8cc;border-radius:12px;padding:6px 12px 6px 6px;cursor:pointer;font-size:13px}.hwico label.on{border-color:#3355ff;background:#eef1ff}.hwico input{position:absolute;opacity:0}.hwico label:focus-within{outline:2px solid #3355ff;outline-offset:2px}
+.hwico span{display:block;width:30px;height:30px}.hwico span i{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:conic-gradient(#e5b04a,#d6456f,#3355ff,#4aa58a,#e5b04a);color:#fff;font-style:normal;font-size:13px;overflow:hidden}.hwico svg{display:block;width:100%;height:100%}
+.hwico .hwa-ic-huwy i{background:#111;border-radius:28%;color:#f5e94a;padding:3px}.hwico .hwa-ic-neutre i{background:#fff;color:#1d2a33;box-shadow:inset 0 0 0 1.5px rgba(29,42,51,.28);padding:5px}.hwico .hwa-ic-couleur i{background:var(--c-brand,#3355ff);color:#fff;padding:5px}
+#drawer .hwa-ed .sw-r,.hwa-ed .sw-r{display:flex;gap:8px;align-items:flex-start;justify-content:flex-start;text-align:left;font-weight:400;margin:6px 0;font-size:13px}#drawer .hwa-ed .sw-r input,.hwa-ed .sw-r input{width:auto;flex:none;margin:2px 0 0;min-height:0;height:auto}.hwa-ed textarea{width:100%;margin-top:6px}.hwa-ed .hwa-ap{display:block;margin-top:6px;color:#5f6368}.hwa-ed .hwico{margin-top:6px}.hwa-ed .hwico label{padding:4px 10px 4px 4px;font-size:12px}`;
+  function cssIcone() { if (!$('#hwa-cssi')) { const st = document.createElement('style'); st.id = 'hwa-cssi'; st.textContent = CSSI; document.head.appendChild(st); } }
+  function brancherIcone(host, apres) { cssIcone(); host.querySelectorAll('[data-hwico]').forEach(r => r.onchange = () => { sauver({ ...ag(), icone: r.dataset.hwico }); if (apres) apres(); else rendre(); }); }
   function ecran(host) {
     const D = DOC(); let A = D.agent; if (!A) { A = D.agent = { on: true, src: 'new', map: {} }; }
     if (!A.tenant) A.tenant = ((SIA().bridge || {}).tenant) || ''; if (A.src === 'new') { if (!A.map || !Object.keys(A.map).length) A.map = varsNouvel(); if (!A.affiche) A.affiche = 'Assistant · ' + (P().title || titrePage()).slice(0, 50); if (!A.nom) A.nom = nomDefaut(); if (!A.theme) A.theme = titrePage(); if (!A.ton) A.ton = TONS[0]; if (!A.questions) A.questions = ['Explique ce graphique', 'Qu’est-ce qui ressort de cette page ?', '']; }
@@ -15551,11 +15590,12 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
     let h = `<div class="card"><h1>L'agent de la page</h1><p class="hl">L'assistant que le lecteur ouvre par l'icône ✦ de chaque bloc. Il reçoit ce que la page affiche à ce moment (filtres, bloc cliqué) et répond à partir des données.</p>
       <div class="src"><button type="button" class="${A.src !== 'ex' ? 'on' : ''}" data-hwsrc="new"><b>Créer un nouvel agent</b><small>Le Studio écrit la consigne d'après le jeu et le plan ; tu la relis, puis il le crée sur ton espace.</small></button>
       <button type="button" class="${A.src === 'ex' ? 'on' : ''}" data-hwsrc="ex"><b>Choisir un agent existant</b><small>Le Studio lit sa consigne, en tire les informations qu'il attend et les relie aux éléments de la page.</small></button></div>
-      ${e ? '' : '<p class="status ko">Extension Huwise bridge non détectée : la création, la liste et le test des agents ne sont pas disponibles.</p>'}</div>`;
+      ${e ? '' : '<p class="status ko">Extension Huwise bridge non détectée : la création, la liste et le test des agents ne sont pas disponibles.</p>'}</div>
+      <div class="card"><h2>Icône de l'assistant</h2><p class="hn">Elle s'affiche en haut à droite de chaque bloc. On peut la retirer d'un bloc dans le menu Édition.</p>${choixIcone(A)}</div>`;
     if (A.src !== 'ex') {
       const R = ST.ress && ST.ress.tenant === A.tenant ? ST.ress : null; if (R && !A._servInit) { A.serveurs = serveursProposes(R, A); if (!A.modele && R.modeles[0]) A.modele = R.modeles[0].id; A._servInit = 1; }
       h += `<div class="g3"><div>
-        <div class="card"><div class="idt"><div class="av"><span>✦</span></div><div><h2 style="margin:0">Identité</h2><span class="hn">Ce que voit le lecteur en ouvrant le panneau</span></div></div>
+        <div class="card"><div class="idt"><div class="hwico" aria-hidden="true"><span class="hwa-ic-${icone(A)}" style="width:52px;height:52px"><i style="font-size:20px">${SVG[icone(A)]}</i></span></div><div><h2 style="margin:0">Identité</h2><span class="hn">Ce que voit le lecteur en ouvrant le panneau</span></div></div>
           <div class="fld"><label for="hwe-aff">Nom affiché</label><input type="text" id="hwe-aff" value="${esc(A.affiche)}" maxlength="80"${cree ? ' disabled' : ''}>
           <label for="hwe-nom">Nom technique</label><input type="text" id="hwe-nom" value="${esc(A.nom)}" maxlength="60"${cree ? ' disabled' : ''}>
           <label for="hwe-th">Thème</label><input type="text" id="hwe-th" value="${esc(A.theme)}" maxlength="120"${cree ? ' disabled' : ''}>
@@ -15643,6 +15683,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
     const vb = q('#hwe-voir'); if (vb) vb.onclick = () => { ST.modal = true; re(); };
     const an = q('#hwe-annul'); if (an) an.onclick = () => { ST.modal = false; re(); };
     const cb = q('#hwe-creer'); if (cb) cb.onclick = () => { ST.modal = false; creer(); };
+    brancherIcone(host, re);
     const cp = q('#hwe-copie'); if (cp) cp.onclick = () => { const t = consigneNouvel(ag()); try { navigator.clipboard.writeText(t); cp.textContent = 'Copiée ✓'; } catch (e) { } };
     /* lecture des ressources de l'espace (modèles, serveurs MCP) pour un nouvel agent */
     const A = ag(); if (A.src !== 'ex' && ext() && A.tenant && !(ST.ress && ST.ress.tenant === A.tenant) && !ST.ressCours && !ST.ressErr) ressources(A.tenant).then(re);
@@ -15652,16 +15693,39 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
   /* ---------- Rendu : écran du parcours, ou résumé dans le panneau « Code Huwise » ---------- */
   function rendre() { if (ST.host && document.body.contains(ST.host)) { if (ST.mode === 'ecran') ecran(ST.host); else resume(ST.host); } const hp = $('#hwpanel'); if (hp && hp.classList.contains('open')) panneau(); if (typeof ST.apres === 'function') try { ST.apres(); } catch (e) { } }
   function resume(host) { const A = ag(), pret = agentPret();
-    host.innerHTML = `<div id="hwe" style="font-size:14px"><div class="card" style="padding:16px"><h2>✦ Assistant IA</h2>${A && A.on && A.nom ? `<p><b>${esc(A.affiche || A.nom)}</b> <code>${esc(A.nom)}</code> · espace ${esc(A.tenant || '?')}</p><p class="${pret ? 'ok' : 'wa'}">${pret ? (A.src === 'ex' ? '✓ agent existant branché' : '✓ agent créé') : 'agent pas encore créé'}</p><p class="hn">${Object.values(A.map || {}).filter(Boolean).length} information(s) transmise(s) ; une icône ✦ sur chaque bloc de la page publiée.</p>` : '<p class="hn">Aucun assistant sur cette page.</p>'}
+    host.innerHTML = `<div id="hwe" style="font-size:14px"><div class="card" style="padding:16px"><h2>✦ Assistant IA</h2>${A && A.on && A.nom ? `<p><b>${esc(A.affiche || A.nom)}</b> <code>${esc(A.nom)}</code> · espace ${esc(A.tenant || '?')}</p><p class="${pret ? 'ok' : 'wa'}">${pret ? (A.src === 'ex' ? '✓ agent existant branché' : '✓ agent créé') : 'agent pas encore créé'}</p><p class="hn">${Object.values(A.map || {}).filter(Boolean).length} information(s) transmise(s) ; icône sur ${nbSparks()} bloc(s) de la page publiée.</p><h3 style="margin:12px 0 6px;font-size:14px">Icône de l'assistant</h3>${choixIcone(A)}` : '<p class="hn">Aucun assistant sur cette page.</p>'}
       <button type="button" class="bo y" data-agedit style="margin-top:8px">${A && A.on ? 'Modifier l’agent' : 'Ajouter un assistant IA'}</button>${A && A.on ? ' <button type="button" class="bo w" id="hwe-off" style="margin-top:8px">Retirer l’assistant</button>' : ''}</div></div>`;
-    const off = host.querySelector('#hwe-off'); if (off) off.onclick = () => { sauver({ ...ag(), on: false }); resume(host); }; }
+    const off = host.querySelector('#hwe-off'); if (off) off.onclick = () => { sauver({ ...ag(), on: false }); resume(host); };
+    brancherIcone(host, () => resume(host)); }
+  const blocsIA = () => (DOC().blocks || []).filter(b => b.on !== false && b.kind !== 'filters');
+  const nbSparks = () => blocsIA().filter(b => iaBloc(b).spark !== false).length;
+  /* Lot 11 · section « Assistant IA » du menu Édition d'un bloc (appelée par props() du Studio) */
+  function iaProps(b) { const A = ag(); if (!A || !A.on || !b || b.kind === 'filters') return '';
+    const R = iaBloc(b), sec = document.querySelector(`#out .blk[data-id="${window.CSS && CSS.escape ? CSS.escape(b.id) : b.id}"]`), T = texteBloc(b, sec);
+    cssIcone();
+    return `<details class="kmore hwa-ed" open><summary>✦ Assistant IA</summary>
+      <label class="sw sw-l"><input type="checkbox" data-ia="spark"${R.spark !== false ? ' checked' : ''}><i></i>Icône de l'assistant sur ce bloc</label>
+      ${R.spark !== false ? `<div class="f" style="margin-top:10px">Ce que l'agent reçoit quand on clique
+        <label class="sw-r"><input type="radio" name="hwa-ctx" data-ia="ctx" value="page"${R.ctx !== 'propre' ? ' checked' : ''}> Le titre et le résumé lus dans le bloc</label>
+        <label class="sw-r"><input type="radio" name="hwa-ctx" data-ia="ctx" value="propre"${R.ctx === 'propre' ? ' checked' : ''}> Le titre et un texte écrit pour l'agent</label>
+        ${R.ctx === 'propre' ? `<textarea data-ia="texte" rows="3" maxlength="200" placeholder="Ex. : part des arbres classés remarquables, par arrondissement">${esc(R.texte || '')}</textarea><small>200 caractères au plus. Les filtres de la page sont transmis en plus.</small>` : ''}
+        <small class="hwa-ap">Bloc : « ${esc(T.t)} »${T.hd && T.hd !== T.t ? `<br>Détail : « ${esc(T.hd)} »` : ''}</small></div>` : '<small>Le bloc reste dans le contexte de la page, mais le lecteur ne peut pas ouvrir l’assistant depuis ce bloc.</small>'}
+      <div class="f" style="margin-top:10px">Icône (toute la page)${choixIcone(A)}</div></details>`; }
+  function brancherEdition() { const pb = $('#p-body'); if (!pb || pb._hwa) return; pb._hwa = 1;
+    const SEL = () => g('SEL'), maj = () => { regen(); if (typeof window.props === 'function' && SEL()) try { window.props(); } catch (e) { } };
+    pb.addEventListener('change', e => { const t = e.target, b = SEL(); if (!b) return;
+      if (t.dataset.hwico) { sauver({ ...ag(), icone: t.dataset.hwico }); maj(); return; }
+      const k = t.dataset.ia; if (!k) return; const R = { ...iaBloc(b) };
+      if (k === 'spark') R.spark = t.checked; if (k === 'ctx') R.ctx = t.value; if (k === 'texte') R.texte = t.value.slice(0, 200);
+      b.ia = R.spark !== false && R.ctx !== 'propre' ? undefined : { spark: R.spark, ctx: R.ctx, texte: R.ctx === 'propre' ? R.texte : '' };
+      if (!b.ia) delete b.ia; maj(); }); }
   const CSSP = `#hwa{background:#13183f;border:1px solid #2a3170;border-radius:18px;padding:12px 16px;margin:0 0 16px;color:#e8ecff;font:500 13.5px var(--hw-f,system-ui)}#hwa code{background:#0a0e2a;color:#cfe3ff;border-radius:5px;padding:1px 5px}#hwa .ok{color:#6fe3b2;font-weight:800}#hwa .wa{color:#ffc46b;font-weight:800}`;
   function panneau() { const pan = $('#hwpanel .ui-sheet'); if (!pan) return; if (!$('#hwa-css')) { const st = document.createElement('style'); st.id = 'hwa-css'; st.textContent = CSSP; document.head.appendChild(st); }
     let box = $('#hwa'); if (!box) { box = document.createElement('div'); box.id = 'hwa'; const ref = $('#sia-pub') || pan.querySelector('.hint') || pan.firstElementChild; ref.insertAdjacentElement('afterend', box); }
     const A = ag(); box.innerHTML = A && A.on && A.nom ? `<b>✦ Assistant IA de la page :</b> <code>${esc(A.nom)}</code> (espace ${esc(A.tenant || '?')}) · <span class="${agentPret() ? 'ok' : 'wa'}">${agentPret() ? 'prêt' : 'agent pas encore créé'}</span> — la balise &lt;ods-agent&gt; et les icônes ✦ sont dans le code ci-dessous. Réglages : étape « Agent » du parcours.` : `<b>✦ Assistant IA :</b> aucun sur cette page (étape « Agent » du parcours, ou modèle « Dashboard IA »).`; }
   function brancherPanneau() { const HR = window.hwRefresh; if (typeof HR !== 'function' || HR._hwa) return;
     const f = async function () { const r = await HR.apply(this, arguments); try { panneau(); } catch (e) { console.warn(e); } return r; }; f._hwa = 1; window.hwRefresh = f; }
-  function init() { brancherExport(); brancherPanneau(); if (!$('#hwe-css')) { const st = document.createElement('style'); st.id = 'hwe-css'; st.textContent = CSSE; document.head.appendChild(st); } }
+  function init() { brancherExport(); brancherPanneau(); brancherEdition(); window.iaProps = iaProps; if (!$('#hwe-css')) { const st = document.createElement('style'); st.id = 'hwe-css'; st.textContent = CSSE; document.head.appendChild(st); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 0)); else setTimeout(init, 0);
   setTimeout(init, 1500);
   const api = { ecran: (h, apres) => { init(); ST.host = h; ST.mode = 'ecran'; ST.apres = apres; ecran(h); }, resume: h => { init(); ST.host = h; ST.mode = 'resume'; ST.apres = null; resume(h); }, pret: agentPret, rendre, lire, tester,
