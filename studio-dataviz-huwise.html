@@ -15454,7 +15454,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       return fb ? fb.sel[f].join(', ') : D.scope && D.scope.field === f ? (D.scope.values || []).join(', ') : ((fo.top || [])[0] || {}).label || ''; }
     const b0 = (D.blocks || []).find(b => b.on !== false && b.kind !== 'filters' && b.title);
     if (k === 'bloc') return b0 ? String(b0.title).replace(/\*\*/g, '') : 'page entière';
-    if (k === 'blocInfo') return b0 ? String(b0.title).replace(/\*\*/g, '') + (b0.sub ? ' · ' + b0.sub : '') : '';
+    if (k === 'blocInfo') { const b1 = (D.blocks || []).find(b => b.on !== false && b.kind !== 'filters' && b.title && sousTitre(b)) || b0; return b1 ? String(b1.title).replace(/\*\*/g, '') + (sousTitre(b1) ? ' · ' + sousTitre(b1) : '') : ''; }
     if (k === 'titre') return String(D.title || '').replace(/\*\*/g, ''); if (k === 'jeu') return PP.ds || ''; if (k === 'portail') return portailDonnees(); if (k === 'texte') return (A.textes || {})[v] || '';
     return ''; }
   async function tester(question) { const A = ag(); if (!A || !A.nom) return; ST.testEnCours = true; ST.test = null; rendre(); const ctx = contexteExemple(A);
@@ -15485,7 +15485,10 @@ ${A.analyses ? `
 ANALYSES
 Tu écris les analyses longues dans l'artifact \${artifactName} (portée \${artifactScopeType}, identifiant \${artifactScopeId}).
 Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim(); }
-  function varsNouvel() { const S = sources().filter(s => s.f); const o = {}; S.forEach(s => { o[camel(s.lab)] = s.k; }); o.bloc = 'bloc'; o.detailBloc = 'blocInfo'; return o; }
+  function varsNouvel() { const S = sources().filter(s => s.f); const o = {}; S.forEach(s => { o[camel(s.lab)] = s.k; }); o.bloc = 'bloc'; if (aDesSousTitres()) o.detailBloc = 'blocInfo'; return o; }
+  /* 12 déc. : le détail du bloc n'est transmis que si des blocs ont un sous-titre ; sinon il répète le titre et occupe une place sur 20 */
+  const sousTitre = b => String(b.lead || b.sub || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').trim();
+  function aDesSousTitres() { return (DOC().blocks || []).some(b => b.on !== false && b.kind !== 'filters' && sousTitre(b) && sousTitre(b) !== String(b.title || '').replace(/\*\*/g, '').trim()); }
   function nomDefaut() { return ('assistant-' + norm(P().ds || titrePage()).replace(/ /g, '-')).replace(/^studio-/, '').slice(0, 50).replace(/-+$/, ''); }
   function envoi(A) { return { technical_name: A.nom, display_name: A.affiche, display_names: { fr: A.affiche, en: A.affiche }, description: `Assistant de la page « ${titrePage()} » (${portailPage()}), créé par le Studio dataviz.`,
     system_prompt: consigneNouvel(A), suggested_questions: (A.questions || []).filter(Boolean).length ? { fr: (A.questions || []).filter(Boolean).slice(0, 3), en: (A.questions || []).filter(Boolean).slice(0, 3) } : null, /* l'API exige une entrée « en » (langue de repli) */
