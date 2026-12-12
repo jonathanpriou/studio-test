@@ -15398,6 +15398,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
 .hwp .hwa-spark:hover,.hwp .hwa-spark:focus-visible{box-shadow:0 0 0 3px var(--c-accent,#e5b04a);outline:none}
 @media print{.hwp .hwa-spark{display:none}}
 /* Lot 11 · chat intégré : le widget remplit son conteneur ; au-delà de 800 px son rendu est irrégulier */
+.hwp .hwa-ana{width:100%;border-radius:14px;overflow:hidden;background:#fff}.hwp .hwa-ana ods-artifact{display:block;height:100%}
 .hwp .hwa-chat{max-width:800px;width:100%;border-radius:14px;overflow:hidden}.hwp .hwa-chat ods-agent{display:block;height:100%}`;
   /* Lot 11 · icône de l'assistant : huwy (défaut), neutre, couleur de la page, dégradé */
   const ICONES = [['huwy', 'Huwy'], ['neutre', 'Neutre · contour'], ['couleur', 'Couleur de la page'], ['degrade', 'Dégradé']];
@@ -15426,6 +15427,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   /* ---------- Lot 11 · bloc « Chat intégré à la page » ---------- */
   const estIA = b => !!(b && (g('KINDS') || {})[b.kind] && g('KINDS')[b.kind].ia);
   const chatCfg = b => ({ h: 520, hd: true, ph: 'Une question sur cette page…', ctx: 'page', bloc: '', persist: true, voice: false, ...((b && b.chat) || {}) });
+  const ICO_ANA = '<rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="8" y="7" width="8" height="1.8" rx=".9"/><rect x="8" y="11" width="8" height="1.8" rx=".9" opacity=".6"/><rect x="8" y="15" width="5" height="1.8" rx=".9" opacity=".6"/><path d="M18 1.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/>';
   const ICO_CHAT = '<path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 7.2l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z"/>';
   function chatApercu(b) { const A = ag(), C = chatCfg(b), ok = A && A.on && A.nom;
     const ctx = C.ctx === 'propre' ? (((DOC().blocks || []).find(x => x.id === C.bloc) || {}).title || 'page entière') : null;
@@ -15455,16 +15457,65 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       hw: (c, i, f, fn, f2, fn2, b) => `<div class="hwa-chat" style="height:${+chatCfg(b).h || 520}px"><ods-agent data-hwa-chat="${esc(b.id)}"></ods-agent></div>`,
       props: chatProps };
     try { const IC = g('ICON'); if (typeof IC === 'function') K.iachat.icon = IC(ICO_CHAT); } catch (e) { }
+    K.iaana = { label: 'Analyse rédigée par l’assistant', group: 'Agents IA', types: [], ia: 1, icon: '', draw: (n, b) => { cssIcone(); n.innerHTML = anaApercu(b); },
+      hw: (c, i, f, fn, f2, fn2, b) => `<div class="hwa-ana" style="height:${+anaCfg(b).h || 640}px"><ods-artifact data-hwa-ana="${esc(b.id)}"></ods-artifact></div>`, props: anaProps };
+    try { const IC = g('ICON'); if (typeof IC === 'function') K.iaana.icon = IC(ICO_ANA); } catch (e) { }
     const KO = g('KOBJ'), KR = g('KORDER'), KQ = g('KREQ'), IN = g('INTENTS');
-    if (KO) KO.ia = ['iachat']; if (KR && !KR.includes('iachat')) KR.push('iachat'); if (KQ) KQ.iachat = 'un agent réglé pour la page';
+    if (KO) KO.ia = ['iachat', 'iaana']; if (KR) ['iachat', 'iaana'].forEach(k => { if (!KR.includes(k)) KR.push(k); }); if (KQ) { KQ.iachat = 'un agent réglé pour la page'; KQ.iaana = 'un agent qui sait écrire des analyses'; }
     if (IN && !IN.some(I => I.k === 'ia')) IN.push({ k: 'ia', l: 'Agents IA', d: 'chat, analyse, questions', ic: ICO_CHAT });
     const KC = g('kCatalog'), CB = g('cardBlock'), set = new Function('n', 'f', 'if (n === "kCatalog") kCatalog = f; else cardBlock = f;');
     if (typeof KC === 'function') set('kCatalog', function () { const A = ag(), ok = A && A.on && A.nom;
-      return KC.apply(this, arguments).map(c => c.k === 'iachat' ? { ...c, off: 0, go: 'iachat', t: 'Chat intégré à la page', s: ok ? `avec l’agent « ${A.affiche || A.nom} »` : 'aucun agent : l’ajout ouvre son réglage', on: (DOC().blocks || []).some(b => b.kind === 'iachat') } : c); });
-    if (typeof CB === 'function') set('cardBlock', c => { if (c.k !== 'iachat') return CB(c); const A = ag();
+      return KC.apply(this, arguments).map(c => c.k === 'iachat' ? { ...c, off: 0, go: 'iachat', t: 'Chat intégré à la page', s: ok ? `avec l’agent « ${A.affiche || A.nom} »` : 'aucun agent : l’ajout ouvre son réglage', on: (DOC().blocks || []).some(b => b.kind === 'iachat') }
+        : c.k === 'iaana' ? { ...c, off: 0, go: 'iaana', t: 'Analyse rédigée par l’assistant', s: ok ? (artOK(A) || (A.src !== 'ex' && !(A.cree && A.cree.ok)) ? 'panneau où l’agent écrit ses analyses' : '⚠ l’agent choisi ne sait pas écrire d’analyses') : 'aucun agent : l’ajout ouvre son réglage', on: (DOC().blocks || []).some(b => b.kind === 'iaana') } : c); });
+    if (typeof CB === 'function') set('cardBlock', c => { if (c.k !== 'iachat' && c.k !== 'iaana') return CB(c); const A = ag();
+      if (c.k === 'iaana') activerAnalyses();
       if (!(A && A.on && A.nom)) setTimeout(ouvrirAgent, 400);
-      return { ...g('mk')('iachat'), title: 'Posez votre question à l’assistant', w: 6, chat: {} }; });
+      return c.k === 'iachat' ? { ...g('mk')('iachat'), title: 'Posez votre question à l’assistant', w: 6, chat: {} } : { ...g('mk')('iaana'), title: 'L’analyse de l’assistant', w: 12, ana: {} }; });
   }
+  /* ---------- Lot 11 · bloc « Analyse rédigée par l'assistant » (panneau d'artifact) ---------- */
+  const artOK = A => !!(A && A.analyses && (A.src === 'ex' ? A.art : true));
+  const anaCfg = b => ({ decl: 'chat', h: 640, portee: 'page', sid: '', q: 'Analyse complète de cette page', ...((b && b.ana) || {}) });
+  const uuid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+  const UUIDRE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  /* Identifiant de portée fixé : nécessaire si l'analyse est préparée par le Studio ou partagée entre pages ; sinon la plateforme le calcule (domaine + page) */
+  function scopeFixe(D) { const b = ((D || DOC()).blocks || []).find(x => x.kind === 'iaana' && x.on !== false && (anaCfg(x).decl === 'prep' || anaCfg(x).portee === 'pages') && UUIDRE.test(anaCfg(x).sid)); return b ? anaCfg(b).sid : ''; }
+  const nomAnalyse = () => 'analyses-' + norm(P().ds || 'page').replace(/ /g, '-').slice(0, 40);
+  /* Rend l'agent capable d'écrire des analyses quand c'est encore possible (nouvel agent pas encore créé) */
+  function activerAnalyses() { const A = ag(); if (!A || A.analyses) return; const cree = A.cree && A.cree.ok; if (A.src !== 'ex' && !cree) sauver({ ...A, analyses: nomAnalyse(), _servInit: 0 }); }
+  function etatAnalyses() { const A = ag(); if (!A || !A.on || !A.nom) return { ok: false, msg: 'Aucun agent réglé : le panneau restera vide.' };
+    if (artOK(A)) return { ok: true, msg: `L’agent écrit dans l’analyse « ${A.analyses} ».` };
+    if (A.src === 'ex') return { ok: false, msg: 'Cet agent existant ne sait pas écrire d’analyses (sa consigne ne lit pas artifactName) : le panneau restera vide. Choisissez un autre agent.' };
+    return { ok: false, msg: 'L’agent a été créé sans « Onglet Analyses » : sa consigne ne prévoit pas d’analyses. La mise à jour d’un agent créé par le Studio arrive au lot 4.' }; }
+  function anaApercu(b) { const C = anaCfg(b), E = etatAnalyses(), pr = C.prep;
+    return `<div class="hwd" style="min-height:${Math.round(C.h / 2.2)}px"><div class="hwd-h"><small>ANALYSE · RÉDIGÉE PAR L’ASSISTANT · À RELIRE</small><b>${esc(String(DOC().title || P().title || 'Analyse de la page').replace(/\*\*/g, ''))}</b></div>
+      <div class="hwd-q"><b>Déclencheur :</b> ${C.decl === 'prep' ? 'préparée avant publication' : C.decl === 'sugg' ? `question suggérée « ${esc(C.q)} »` : 'demande du lecteur dans le chat'}</div>
+      ${pr && pr.ok ? `<div class="hwd-x">${esc(String(pr.extrait || '').slice(0, 400))}</div><p class="hwc-note">Préparée le ${esc(new Date(pr.quand).toLocaleString('fr-FR'))}. Ci-dessus, la réponse de l’agent : le Studio ne lit pas le document lui-même. Vérifie-le sur la page avant de publier.</p>` : '<i class="hwd-l"></i><i class="hwd-l" style="width:80%"></i><i class="hwd-l" style="width:60%"></i>'}
+      <p class="hwc-note${E.ok ? '' : ' hwd-wa'}">${esc(E.msg)} Visible des lecteurs connectés uniquement ; rédaction jusqu’à 50 s environ.</p></div>`; }
+  function anaProps(b) { const A = ag(), C = anaCfg(b), E = etatAnalyses(), ok = A && A.on && A.nom, cree = ok && A.src !== 'ex' && A.cree && A.cree.ok, pr = C.prep || {};
+    const seg = (k, L, v) => `<div class="hwseg">${L.map(([x, l]) => `<label class="${String(v) === String(x) ? 'on' : ''}"><input type="radio" name="hwn-${k}" data-iaana="${k}" value="${esc(x)}"${String(v) === String(x) ? ' checked' : ''}>${esc(l)}</label>`).join('')}</div>`;
+    const chat = (DOC().blocks || []).some(x => x.kind === 'iachat' && x.on !== false);
+    return `<div class="hwa-ed">
+      <div class="f">Agent${ok ? `<p class="hwa-ap" style="margin:4px 0"><b>${esc(A.affiche || A.nom)}</b> <code>${esc(A.nom)}</code></p>` : ''}<p class="hwa-ap${E.ok ? '' : ' hwd-wa'}" style="margin:4px 0">${esc(E.msg)}</p><button type="button" class="b-side" data-hwa-agent>Régler l’agent de la page</button></div>
+      <div class="f">Déclencheur${seg('decl', [['chat', 'Demande du lecteur dans le chat'], ['sugg', 'Question suggérée dédiée'], ['prep', 'Préparée avant publication']], C.decl)}
+        ${C.decl === 'chat' ? '<small>L’agent écrit l’analyse quand un lecteur la demande, selon sa consigne. La demande d’un lecteur remplace l’analyse que voient les autres.</small>' : ''}
+        ${C.decl === 'sugg' ? `<input data-iaana="q" value="${esc(C.q)}" maxlength="120" aria-label="Question suggérée"><small>${A && A.src === 'ex' ? 'Agent existant : la question ne peut pas être ajoutée à ses suggestions ; un bloc « Questions fréquentes » (lot 4) pourra l’afficher.' : cree ? 'Agent déjà créé : l’ajout à ses suggestions arrive au lot 4 (envoi exact et confirmation).' : 'Ajoutée aux questions suggérées du nouvel agent, envoyées à sa création.'}</small>` : ''}
+        ${C.decl === 'prep' ? `<input data-iaana="q" value="${esc(C.q)}" maxlength="160" aria-label="Demande envoyée à l’agent"><div class="hwd-p"><button type="button" class="hwc-go" data-hwa-prep${ok && E.ok && !ST.prep ? '' : ' disabled'}>${ST.prep ? 'Préparation… (jusqu’à 90 s)' : pr.ok ? 'Préparer de nouveau' : 'Préparer l’analyse maintenant'}</button><small>Dernière préparation : ${pr.quand ? esc(new Date(pr.quand).toLocaleString('fr-FR')) + (pr.ok ? '' : ' · échec') : 'jamais'}</small></div>
+          ${pr.err ? `<p class="hwa-ap hwd-wa">${esc(pr.err)}</p>` : ''}<small>Le Studio demande l’analyse à l’agent avec le contexte de la page entière, sans filtre, et l’agent l’écrit dans ton espace. Relis-la sur la page avant de publier. Un lecteur qui en demande une autre la remplace.</small>` : ''}</div>
+      <div class="f">Portée${seg('portee', [['page', 'Cette page'], ['pages', 'Partagée entre plusieurs pages']], C.portee)}
+        ${C.portee === 'pages' ? `<input data-iaana="sid" value="${esc(C.sid)}" aria-label="Identifiant partagé"><small>Toutes les pages qui portent cet identifiant affichent la même analyse. Colle ici l’identifiant d’une autre page pour la rejoindre.</small>` : C.decl === 'prep' ? `<small>Identifiant fixé dans la page : <code>${esc(C.sid)}</code>, pour que le Studio et la page visent le même document.</small>` : '<small>L’identifiant est calculé par la plateforme à partir du portail et de la page.</small>'}</div>
+      <div class="f">Hauteur${seg('h', [[480, '480 px'], [640, '640 px'], [800, '800 px']], C.h)}</div>
+      ${chat ? '<p class="hwa-ap">✓ Apparié au chat intégré et au bouton de l’assistant (même nom, même portée).</p>' : '<p class="hwa-ap">Apparié au bouton de l’assistant (même nom, même portée).</p>'}</div>`; }
+  async function preparer(b) { const A = ag(), C = anaCfg(b); if (!A || !artOK(A) || ST.prep) return; if (!UUIDRE.test(C.sid)) { C.sid = uuid(); b.ana = C; }
+    ST.prep = true; majEd();
+    const ctx = contexteExemple(A); Object.keys(A.map || {}).forEach(v => { const k = A.map[v]; if (k && k.startsWith('filtre:')) delete ctx[v]; if (k === 'bloc') ctx[v] = 'page entière'; if (k === 'blocInfo') delete ctx[v]; });
+    Object.assign(ctx, { artifactName: A.analyses, artifactScopeType: 'project', artifactScopeId: C.sid });
+    const q = `${C.q}. Analyse préparée par le Studio avant publication de la page « ${String(DOC().title || P().title || '').replace(/\*\*/g, '').slice(0, 120)} » : contexte de la page entière, sans filtre. Écris-la dans l’artifact ${A.analyses}, puis réponds en trois lignes au plus.`;
+    const r = await msg('studio-ask', { agent: A.nom, tenant: A.tenant || '', context: ctx, payload: q }, 'studio-answer', 100000);
+    const t = r && (r.text || r.answer || r.reponse || (typeof r === 'string' ? r : '')), err = r && (r.error || r.err);
+    b.ana = { ...anaCfg(b), prep: err || !t ? { quand: new Date().toISOString(), ok: false, err: 'Préparation non confirmée : ' + String(err || 'pas de réponse de l’agent').slice(0, 200) } : { quand: new Date().toISOString(), ok: true, extrait: String(t).replace(/\s+/g, ' ').slice(0, 600) } };
+    ST.prep = false; regen(); majEd(); }
+  function majEd() { const rr = g('rerender'); if (typeof rr === 'function') rr(); if (g('SEL') && typeof window.props === 'function') try { window.props(); } catch (e) { } }
+
   /* L'écran « Agent » du parcours, ouvert depuis l'éditeur du Studio (ajout d'un bloc agent, menu Édition) */
   function ouvrirAgent() { let m = $('#hwa-modal'); if (!m) { m = document.createElement('div'); m.id = 'hwa-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Agent de la page');
       m.innerHTML = `<div class="hwm-in"><div class="hwm-hd"><b>Agent de la page</b><button type="button" class="hwm-x">Fermer</button></div><div class="hwm-b" id="hwa-modal-b"></div></div>`; document.body.appendChild(m);
@@ -15488,7 +15539,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (o.mode && o.mode !== 'launcher') at.push(`mode="${esc(o.mode)}"`);
     if (o.mount) at.push(`on-mount="${esc(o.mount)}"`);
     (o.extra || []).forEach(x => at.push(x));
-    if (o.artifact !== false && A.analyses && (A.art || A.src === 'new')) at.push(`artifact-name="${esc(A.analyses)}"`, `artifact-scope-type="project"`);
+    if (o.artifact !== false && artOK(A)) { at.push(`artifact-name="${esc(A.analyses)}"`, `artifact-scope-type="project"`); const sid = scopeFixe(D); if (sid) at.push(`artifact-scope-id="${sid}"`); }
     const tv = typeof themeVars === 'function' ? (themeVars(g('CUR')) || {}) : {}; const brand = String(tv['--c-brand'] || '').trim(); if (/^#[0-9a-f]{3,8}$/i.test(brand)) at.push(`theme-brand="${brand}"`);
     let n = 0; Object.entries(A.map || {}).forEach(([v, k]) => { if (ART.test(v) || n >= 20) return;
       let ex = o.bloc && k === 'bloc' ? esc(o.bloc.t) : o.bloc && k === 'blocInfo' ? esc(o.bloc.hd || o.bloc.t) : exprDe(k, { ...A, _v: v }, names, D, PP, domain);
@@ -15509,6 +15560,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       if (C.ctx === 'propre') { const cb = (D.blocks || []).find(x => x.id === C.bloc); bloc = cb ? texteBloc(cb, B.querySelector('#b-' + (window.CSS && CSS.escape ? CSS.escape(cb.id) : cb.id))) : { t: 'page entière', hd: '' }; }
       const extra = [`placeholder="${esc(String(C.ph || '').replace(/\{\{|\}\}/g, '').slice(0, 120))}"`]; if (!C.hd) extra.push('hide-header="true"'); if (C.persist) extra.push('persist-conversation="true"'); if (C.voice) extra.push('voice="true"', 'voice-lang="fr-FR"');
       el.outerHTML = `<ods-agent ${attrsAgent(A, D, names, PP, domain, { mode: 'inline', bloc, extra }).join(' ')}></ods-agent>`; });
+    B.querySelectorAll('ods-artifact[data-hwa-ana]').forEach(el => { if (!artOK(A)) { el.outerHTML = '<p class="hwa-off">L’agent de la page ne sait pas écrire d’analyses : ce panneau reste vide.</p>'; return; }
+      const sid = scopeFixe(D); el.outerHTML = `<ods-artifact artifact-name="${esc(A.analyses)}" scope-type="project"${sid ? ` scope-id="${sid}"` : ''}></ods-artifact>`; });
     const at = attrsAgent(A, D, names, PP, domain, { mount: 'hwa.ag = $instance' });
     ctx.insertAdjacentHTML('beforeend', `\n<!-- Assistant IA de la page : agent « ${esc(A.nom)} » (espace ${esc(A.tenant || '')}). L'icône ✦ d'un bloc l'ouvre ; les attributs data-… lui disent ce que regarde le lecteur. -->\n<ods-agent ${at.join(' ')}></ods-agent>\n`);
     return B.innerHTML;
@@ -15516,7 +15569,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function brancherExport() {
     const G = window.genHuwise; if (typeof G !== 'function' || G._hwa) return;
     const f = function (P0, D, cfg, domain) { const r = G.apply(this, arguments); try { if (!r || !r.html) return r;
-      if (!D || !D.agent || !D.agent.on || !D.agent.nom) return /data-hwa-chat/.test(r.html) ? { ...r, html: r.html.replace(/<ods-agent data-hwa-chat="[^"]*"><\/ods-agent>/g, '<p class="hwa-off">Assistant à régler dans le Studio (étape Agent) : ce bloc reste vide sans agent.</p>') } : r; const h = agentHw(r.html, D, domain); return h ? { ...r, html: h, css: (r.css || '') + '\n' + HWA_CSS } : r; } catch (e) { console.warn('[assistant]', e); return r; } };
+      if (!D || !D.agent || !D.agent.on || !D.agent.nom) return /data-hwa-(chat|ana)/.test(r.html) ? { ...r, html: r.html.replace(/<ods-agent data-hwa-chat="[^"]*"><\/ods-agent>|<ods-artifact data-hwa-ana="[^"]*"><\/ods-artifact>/g, '<p class="hwa-off">Assistant à régler dans le Studio (étape Agent) : ce bloc reste vide sans agent.</p>') } : r; const h = agentHw(r.html, D, domain); return h ? { ...r, html: h, css: (r.css || '') + '\n' + HWA_CSS } : r; } catch (e) { console.warn('[assistant]', e); return r; } };
     f._hwa = 1; window.genHuwise = f;
   }
   function regen() { try { const PP = P(), D = DOC(), r = window.genHuwise(PP, D, g('CUR'), g('HWDOM')); const h = $('#hwhtml'), c = $('#hwcss'); if (h) h.value = r.html; if (c) c.value = r.css; } catch (e) { console.warn(e); } }
@@ -15645,6 +15698,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
 .hwc-m{background:#f4f2ec;border-radius:10px;padding:8px 10px;margin:10px 0 0;align-self:flex-start;max-width:85%}.hwc-sp{flex:1}.hwc-in{border:1.5px solid #e4e1d8;border-radius:10px;padding:8px 10px;color:#80868b}.hwc-note{margin:8px 0 0;font-size:12px;color:#5f6368}.hwc-go{border:0;background:#3355ff;color:#fff;border-radius:10px;padding:7px 12px;font:inherit;font-weight:700;cursor:pointer}
 .hwseg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.hwseg label{border:1.5px solid #dcd8cc;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:600;cursor:pointer;background:#fff}.hwseg label.on{border-color:#3355ff;background:#eef1ff;color:#1f3bd1}.hwseg input{position:absolute;opacity:0}.hwseg label:focus-within{outline:2px solid #3355ff;outline-offset:2px}
 .hwa-ed select[data-iachat]{width:100%;margin-top:4px}
+.hwd{max-width:900px;border:1px solid #e3e0d6;border-radius:14px;background:#fff;padding:14px 16px;color:#1d2a33;font-size:13.5px}.hwd-h small{display:block;font-size:10.5px;letter-spacing:.08em;color:#8a6d1d;font-weight:800}.hwd-h b{font-size:17px}.hwd-q{background:#f4f2ec;border-radius:8px;padding:6px 10px;margin:8px 0;font-size:12.5px}.hwd-l{display:block;height:9px;border-radius:5px;background:#ecebe5;margin:8px 0}.hwd-x{white-space:pre-wrap;font-size:13px;line-height:1.5;max-height:180px;overflow:auto;border-left:3px solid #3355ff;padding-left:10px}.hwd-wa{color:#8a4b00!important}.hwd-p{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.hwd-p button:disabled{opacity:.5;cursor:default}.hwa-ed input[data-iaana]{width:100%;margin-top:4px}
 #hwa-modal{position:fixed;inset:0;z-index:9000;background:rgba(15,20,45,.55);display:grid;place-items:start center;overflow:auto;padding:30px 16px}#hwa-modal[hidden]{display:none}
 #hwa-modal .hwm-in{background:#f6f5f0;border-radius:20px;width:min(1240px,100%);box-shadow:0 30px 80px rgba(0,0,0,.35)}#hwa-modal .hwm-hd{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid #e3e0d6;font-size:16px}#hwa-modal .hwm-x{border:1.5px solid #c9c5b8;background:#fff;border-radius:10px;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer}#hwa-modal .hwm-b{padding:14px 20px 20px}.hwa-ed .hwico label{padding:4px 10px 4px 4px;font-size:12px}`;
   function cssIcone() { if (!$('#hwa-cssi')) { const st = document.createElement('style'); st.id = 'hwa-cssi'; st.textContent = CSSI; document.head.appendChild(st); } }
@@ -15779,8 +15833,15 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
       <div class="f" style="margin-top:10px">Icône (toute la page)${choixIcone(A)}</div></details>`; }
   function brancherEdition() { const pb = $('#p-body'); if (!pb || pb._hwa) return; pb._hwa = 1;
     const SEL = () => g('SEL'), maj = () => { regen(); if (typeof window.props === 'function' && SEL()) try { window.props(); } catch (e) { } };
-    document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-hwa-agent]'); if (t) { e.preventDefault(); ouvrirAgent(); } });
+    document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-hwa-agent]'); if (t) { e.preventDefault(); ouvrirAgent(); }
+      const pp = e.target.closest && e.target.closest('[data-hwa-prep]'); if (pp && !pp.disabled) { e.preventDefault(); const b = g('SEL'); if (b && b.kind === 'iaana') preparer(b); } });
     pb.addEventListener('change', e => { const t = e.target, b = SEL(); if (!b) return;
+      const ka = t.dataset.iaana; if (ka) { const C = { ...anaCfg(b) }; C[ka] = ka === 'h' ? +t.value : String(t.value).trim();
+        if (ka === 'sid' && C.sid && !UUIDRE.test(C.sid)) { t.style.borderColor = '#a3244b'; t.title = 'identifiant au format UUID attendu'; return; }
+        if ((C.decl === 'prep' || C.portee === 'pages') && !UUIDRE.test(C.sid)) C.sid = uuid();
+        if (ka === 'decl' && anaCfg(b).decl === 'sugg' && C.decl !== 'sugg') { const A = ag(); if (A && A.src !== 'ex' && !(A.cree && A.cree.ok)) sauver({ ...A, questions: (A.questions || []).filter(x => x !== anaCfg(b).q) }); }
+        if (C.decl === 'sugg' && ka !== 'h') { const A = ag(); if (A && A.src !== 'ex' && !(A.cree && A.cree.ok)) { const Q = (A.questions || []).filter(x => x && x !== (b.ana || {}).q); Q.push(C.q); sauver({ ...A, questions: Q.slice(-4) }); } }
+        b.ana = C; regen(); majEd(); return; }
       const kc = t.dataset.iachat; if (kc) { const C = { ...chatCfg(b) }; C[kc] = t.type === 'checkbox' ? t.checked : kc === 'h' ? +t.value : t.value; if (kc === 'ctx' && C.ctx === 'page') C.bloc = '';
         b.chat = C; regen(); const rr = g('rerender'); if (typeof rr === 'function') rr(); maj(); return; }
       if (t.dataset.hwico) { sauver({ ...ag(), icone: t.dataset.hwico }); maj(); return; }
