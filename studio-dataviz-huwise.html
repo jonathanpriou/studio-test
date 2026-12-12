@@ -15494,7 +15494,8 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
     const ex = R.serveurs.filter(x => /explore-(catalog|records)|huwise-mcp-production/.test(x.nom) && vise(x)).map(x => x.id);
     const art = A.analyses ? R.serveurs.filter(x => x.nom === 'huwise-artifacts').map(x => x.id) : []; return [...ex, ...art]; }
   async function creer() { const A = ag(); ST.creation = { cours: true }; rendre();
-    const r = await msg('studio-agent-creer', { tenant: A.tenant || '', agent: envoi(A) }, 'studio-agents-reponse', 60000);
+    let r = await msg('studio-agent-creer', { tenant: A.tenant || '', agent: envoi(A) }, 'studio-agents-reponse', 180000);
+    if (r.error && /ne répond pas/.test(r.error)) { /* 12 déc. : la création peut aboutir sans que la réponse revienne ; on relit l'espace */ const L = await msg('studio-agents-liste', { tenant: A.tenant || '' }, 'studio-agents-reponse', 45000), x = (L.agents || []).find(y => y.nom === A.nom); if (x) r = { ok: true, tenant: L.tenant, nom: x.nom, relu: true }; }
     if (r.error) ST.creation = { err: r.error }; else { ST.creation = null; sauver({ ...ag(), cree: { ok: true, id: r.id, tenant: r.tenant, quand: new Date().toISOString() } }); ST.liste = null; }
     rendre(); }
 
@@ -15504,7 +15505,9 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
     for (const gn of M) { const r = await msg('studio-mcp-dedie', { tenant: A.tenant || '', genre: gn, domaine: portailDonnees(), creer: false }, 'studio-agents-reponse', 45000); if (r.error) { ST.mcp = { err: r.error }; rendre(); return; } L.push({ gn, ...r }); }
     ST.mcp = { apercus: L }; rendre(); }
   async function creerMcp() { const A = ag(), L = (ST.mcp && ST.mcp.apercus) || []; ST.mcp = { cours: true }; rendre(); const out = [];
-    for (const x of L) { if (x.existe) { out.push(x.nom + ' (existait)'); continue; } const r = await msg('studio-mcp-dedie', { tenant: A.tenant || '', genre: x.gn, domaine: portailDonnees(), creer: true }, 'studio-agents-reponse', 60000); if (r.error) { ST.mcp = { err: r.error, faits: out }; rendre(); return; } out.push(r.nom + (r.existe ? ' (existait)' : ' créé')); }
+    for (const x of L) { if (x.existe) { out.push(x.nom + ' (existait)'); continue; } let r = await msg('studio-mcp-dedie', { tenant: A.tenant || '', genre: x.gn, domaine: portailDonnees(), creer: true }, 'studio-agents-reponse', 180000);
+      if (r.error && /ne répond pas/.test(r.error)) { const v = await msg('studio-mcp-dedie', { tenant: A.tenant || '', genre: x.gn, domaine: portailDonnees(), creer: false }, 'studio-agents-reponse', 45000); if (v.existe) r = { ok: true, nom: v.nom, relu: true }; }
+      if (r.error) { ST.mcp = { err: r.error, faits: out }; rendre(); return; } out.push(r.nom + (r.existe ? ' (existait)' : r.relu ? ' créé (constaté par relecture)' : ' créé')); }
     ST.mcp = { faits: out }; ST.ress = null; sauver({ ...ag(), _servInit: 0 }); await ressources(A.tenant || ''); rendre(); }
   /* ---------- Écran « Agent » (parcours IA, entre « Valider le plan » et « Ajuster ») ---------- */
   const CSSE = `#hwe{max-width:1320px;margin:0 auto;color:#1F2240;font:15px/1.5 Figtree,system-ui,sans-serif}
@@ -15600,7 +15603,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
     if (X.faits && X.faits.length) h += `<p class="status ok">✓ ${esc(X.faits.join(' · '))}</p>`;
     if (!M.length) return h + (X.err ? `<p class="status er">✗ ${esc(X.err)}</p>` : '');
     const nom = { records: 'Explore Records (lecture des lignes)', catalog: 'Explore Catalog (structure des jeux)' };
-    h += `<div class="status ko" style="display:block">Il manque ${M.length > 1 ? 'deux serveurs' : 'un serveur'} qui lise${M.length > 1 ? 'nt' : ''} ${esc(portailDonnees())} : ${M.map(g => nom[g]).join(' et ')}. Sans ${M.length > 1 ? 'eux' : 'lui'}, l'agent ne pourra pas lire les données de la page.
+    h += `<div class="status ko" style="display:block">Il manque ${M.length > 1 ? 'deux serveurs' : 'un serveur'} qui lise${M.length > 1 ? 'nt' : ''} ${esc(portailDonnees())} : ${M.map(g => nom[g]).join(' et ')}. ${M.includes('records') ? 'Sans le serveur Records, l’agent ne pourra pas lire les données de la page.' : 'Le serveur Records suffit pour lire les données ; le Catalog aide l’agent à comprendre la structure des jeux (champs, valeurs).'}
       <div class="row"><button type="button" class="bo y" id="hwe-mcpv"${X.cours || cree || !ext() ? ' disabled' : ''}>${X.cours ? 'Préparation…' : `Voir l'envoi et créer ${M.length > 1 ? 'les serveurs dédiés' : 'le serveur dédié'}`}</button></div></div>`;
     if (X.err) h += `<p class="status er">✗ ${esc(X.err)}</p>`;
     return h; }
