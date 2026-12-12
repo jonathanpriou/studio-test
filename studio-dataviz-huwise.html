@@ -4178,7 +4178,7 @@ KINDS.sankey = { label: 'Flux à pivot (gauche → total → droite)', group: 'T
       const nx = left ? skG.lx : skG.rx, tx = left ? skG.lx - 8 : skG.rx + 12, PAL = left ? pl : pr, rest = `(${nm}t[0].v - ${nm}.a[${nm}.length])`;
       const one = (idx, val, lab, color, cond2) => `<g${cond2 ? ` ng-if="${cond2}"` : ''}><path class="skb" ng-attr-d="${path(y0(idx), h1(val), c0(idx), ch(val))}" ng-attr-style="--c: ${color}"></path><rect class="skn" x="${nx}" ng-attr-y="{{ ${y0(idx)} }}" width="${nw}" ng-attr-height="{{ ${h1(val)} }}"${left ? '' : ` ng-attr-style="fill: ${color}"`}></rect><text class="skl${left ? ' l' : ''}" x="${tx}" ng-attr-y="{{ ${y0(idx)} + ${h1(val)} / 2 }}"><tspan class="k">${lab}</tspan><tspan class="v" x="${tx}" dy="15">{{ ${val} | number:0 }}</tspan></text></g>`;
       return `<g ods-adv-analysis="${nm}t" ods-adv-analysis-context="${c.cx}" ods-adv-analysis-select="${msSel(M)}" ods-adv-analysis-where="${hesc(cond)}" ods-adv-analysis-limit="1"><g ods-adv-analysis="${nm}" ods-adv-analysis-context="${c.cx}" ods-adv-analysis-select="${msSel(M)}" ods-adv-analysis-where="${hesc(cond)}" ods-adv-analysis-group-by="${fq2} as k" ods-adv-analysis-order-by="v desc" ods-adv-analysis-limit="6">
-        <g ng-repeat="r in ${nm}" ng-init="${nm}.a = ${nm}.a || {0: 0}; ${nm}.a[$index + 1] = ${nm}.a[$index] + r.v"><g ng-if="${nm}t[0].v &amp;&amp; ${nm}.a[${nm}.length] !== undefined">${one('$index', 'r.v', '{{ r.k | limitTo:42 }}', `{{ pal${left ? 'L' : 'R'}${i}[$index] }}`)}</g></g>
+        <g ng-repeat="r in ${nm}" ng-attr-data-cumul="{{ ((${nm}.a = (${nm}.a || {0: 0})) &amp;&amp; (${nm}.a[$index + 1] = ${nm}.a[$index] + r.v)) ? '' : '' }}"><g ng-if="${nm}t[0].v &amp;&amp; ${nm}.a[${nm}.length] !== undefined">${one('$index', 'r.v', '{{ r.k | limitTo:42 }}', `{{ pal${left ? 'L' : 'R'}${i}[$index] }}`)}</g></g>
         ${one(`${nm}.length`, rest, 'Autres', 'var(--c-line)', `${nm}t[0].v &amp;&amp; ${nm}.a[${nm}.length] !== undefined &amp;&amp; ${rest} > ${nm}t[0].v * .001`)}
       </g>${left ? `<text class="skt" x="${(skG.cx0 + skG.cx1) / 2}" y="-8">{{ ${nm}t[0].v | number:0 }}</text>` : ''}</g>`; };
     return `<div ng-init="palL${i} = [${pl.map(x => `'${x}'`).join(',')}]; palR${i} = [${pr.map(x => `'${x}'`).join(',')}]"><svg class="sk" viewBox="0 0 ${skG.W} ${skG.H + 30}" role="img" aria-label="Flux"><g transform="translate(0 22)">
@@ -4525,10 +4525,10 @@ function flowHw(c, i, f, fn, f2, fn2, b) { const M = flowM(b); if (!f2) return '
     + hwTip(`sel.l${i}`, `sel.l${i} = undefined`, `{{ sel.l${i}.ia < 6 ? sel.l${i}.a : 'Autres' }} → {{ sel.l${i}.ib < 6 ? sel.l${i}.b : 'Autres' }}`, `{{ sel.l${i}.v | number:0 }} ${u}`, `{{ sel.l${i}.v / ${v}.NL[sel.l${i}.ia] * 100 | number:1 }} % de « {{ sel.l${i}.ia < 6 ? sel.l${i}.a : 'Autres' }} »`,
       [`${(100 * mx / FG.W).toFixed(2)}`, `(${FG.top} + (hw.YA${i}[sel.l${i}.ia] + sel.l${i}.lo * ${s} + hw.YB${i}[sel.l${i}.ib] + sel.l${i}.ro * ${s} + sel.l${i}.v * ${s}) / 2) / ${HT} * 100`]);
   return `<div ng-init="ia${i} = ${dict(D.TA)}; ib${i} = ${dict(D.TB)}; pl${i} = [${pal.map(x => `'${x}'`).join(',')}]"><div ods-adv-analysis="${v}" ods-adv-analysis-context="${c.cx}" ods-adv-analysis-select="${sel}" ods-adv-analysis-where="${cond}" ods-adv-analysis-group-by="${fn} as a, ${fn2} as b" ods-adv-analysis-limit="5000">
-      <i hidden ng-repeat="r in ${v}" ng-init="${v}.NL = ${v}.NL || [0,0,0,0,0,0,0]; ${v}.NR = ${v}.NR || [0,0,0,0,0,0,0]; r.ia = (ia${i}[r.a] !== undefined ? ia${i}[r.a] : 6); r.ib = (ib${i}[r.b] !== undefined ? ib${i}[r.b] : 6); ${v}.NL[r.ia] = ${v}.NL[r.ia] + r.v; ${v}.NR[r.ib] = ${v}.NR[r.ib] + r.v; ${v}.T = (${v}.T || 0) + r.v"></i>
+      <i hidden ng-repeat="r in ${v}" ng-init="${v}.NL = ${v}.NL || [0,0,0,0,0,0,0]; ${v}.NR = ${v}.NR || [0,0,0,0,0,0,0]; r.ia = (ia${i}[r.a] !== undefined ? ia${i}[r.a] : 6); r.ib = (ib${i}[r.b] !== undefined ? ib${i}[r.b] : 6); ${v}.NL[r.ia] = ${v}.NL[r.ia] + r.v; ${v}.NR[r.ib] = ${v}.NR[r.ib] + r.v; ${v}.T = (${v}.T || 0) + r.v; ${v}.LO = ${v}.LO || []; ${v}.RO = ${v}.RO || []; r.lo = ${v}.LO[r.ia] || 0; ${v}.LO[r.ia] = r.lo + r.v; r.ro = ${v}.RO[r.ib] || 0; ${v}.RO[r.ib] = r.ro + r.v"></i>
       <i hidden>{{ hw.YA${i} = [${Array.from({ length: 7 }, (_, k) => cum('NL', k)).join(', ')}]; hw.YB${i} = [${Array.from({ length: 7 }, (_, k) => cum('NR', k)).join(', ')}]; hw.LL${i} = []; hw.LR${i} = []; ${Array.from({ length: 7 }, (_, k) => { const N = 'NL', Y = 'hw.YA' + i, c = `(${FG.top} + ${Y}[${k}] + ${v}.${N}[${k}] * ${s} / 2)`, pv = k ? `hw.LL${i}[${k - 1}]` : '-1000'; return `hw.LL${i}[${k}] = (!${v}.${N}[${k}] ? ${pv} : (${c} > ${pv} + 15 ? ${c} : ${pv} + 15))`; }).join('; ')}; ${Array.from({ length: 7 }, (_, k) => { const N = 'NR', Y = 'hw.YB' + i, c = `(${FG.top} + ${Y}[${k}] + ${v}.${N}[${k}] * ${s} / 2)`, pv = k ? `hw.LR${i}[${k - 1}]` : '-1000'; return `hw.LR${i}[${k}] = (!${v}.${N}[${k}] ? ${pv} : (${c} > ${pv} + 15 ? ${c} : ${pv} + 15))`; }).join('; ')}; '' }}</i>
       <div class="svgw" ng-if="${v}.T"><svg class="sk flw" viewBox="0 0 ${FG.W} ${FG.H + FG.top + 10}" role="img" aria-label="Flux"><text class="skt" x="${FG.W / 2}" y="16">{{ ${v}.T | number:0 }} ${u}</text>
-        <path class="fll" ng-repeat="r in ${v} | orderBy:['ia', 'ib']" ng-init="${v}.LO = ${v}.LO || []; ${v}.RO = ${v}.RO || []; r.lo = ${v}.LO[r.ia] || 0; ${v}.LO[r.ia] = r.lo + r.v; r.ro = ${v}.RO[r.ib] || 0; ${v}.RO[r.ib] = r.ro + r.v" ng-click="sel.l${i} = (sel.l${i} === r ? undefined : r); sel.s${i} = undefined" ng-class="{on: sel.l${i} === r || sel.s${i} === 'L' + r.ia || sel.s${i} === 'R' + r.ib, dim: (sel.l${i} &amp;&amp; sel.l${i} !== r) || (sel.s${i} !== undefined &amp;&amp; sel.s${i} !== 'L' + r.ia &amp;&amp; sel.s${i} !== 'R' + r.ib)}" ng-attr-style="--c: {{ r.ia < 6 ? pl${i}[r.ia] : 'var(--c-mute)' }}" ng-attr-d="M${x1},{{ ${Y0} }} C${mx},{{ ${Y0} }} ${mx},{{ ${Z0} }} ${x2},{{ ${Z0} }} L${x2},{{ ${Z1} }} C${mx},{{ ${Z1} }} ${mx},{{ ${Y1} }} ${x1},{{ ${Y1} }} Z"></path>
+        <path class="fll" ng-repeat="r in ${v}" ng-click="sel.l${i} = (sel.l${i} === r ? undefined : r); sel.s${i} = undefined" ng-class="{on: sel.l${i} === r || sel.s${i} === 'L' + r.ia || sel.s${i} === 'R' + r.ib, dim: (sel.l${i} &amp;&amp; sel.l${i} !== r) || (sel.s${i} !== undefined &amp;&amp; sel.s${i} !== 'L' + r.ia &amp;&amp; sel.s${i} !== 'R' + r.ib)}" ng-attr-style="--c: {{ r.ia < 6 ? pl${i}[r.ia] : 'var(--c-mute)' }}" ng-attr-d="M${x1},{{ ${Y0} }} C${mx},{{ ${Y0} }} ${mx},{{ ${Z0} }} ${x2},{{ ${Z0} }} L${x2},{{ ${Z1} }} C${mx},{{ ${Z1} }} ${mx},{{ ${Y1} }} ${x1},{{ ${Y1} }} Z"></path>
         ${nodes('L')}${nodes('R')}</svg>${tips}</div></div></div>`; }
 KSP.draw = (n, b, f) => (b.flow === 'pivot' ? pivDraw : flowDraw)(n, b, f);
 KSP.hw = (c, i, f, fn, f2, fn2, b) => (b.flow === 'pivot' ? pivHw : flowHw)(c, i, f, fn, f2, fn2, b);
@@ -10467,7 +10467,7 @@ ${S} .dx-acc details>div{padding:16px 16px 24px;font-size:16px;line-height:1.6}
 const fRad = f => f && ((f.type === 'text' && f.k >= 2 && f.k <= 8) || (f.type === 'date' && f.years && f.years.length >= 2 && f.years.length <= 8));
 const fRng = f => f && ((f.type === 'num' && f.mn != null && f.mx != null && f.mx > f.mn) || (f.type === 'date' && f.years && f.years.length > 1));
 const rngB = (Fi, f) => { if (f.type === 'date') { const Y = f.years.map(y => +y.x).filter(x => !isNaN(x)); return { lo: Math.min(...Y), hi: Math.max(...Y), st: 1, yr: true }; }
-  const lo = Math.floor(f.mn), hi = Math.ceil(f.mx), r = hi - lo, st = r <= 100 ? 1 : Math.pow(10, Math.floor(Math.log10(r / 100))); return { lo, hi, st, yr: false }; };
+  const lo = Math.floor(f.mn), hi0 = Math.ceil(f.mx), r = hi0 - lo, st = r <= 100 ? 1 : Math.pow(10, Math.floor(Math.log10(r / 100))), hi = lo + Math.ceil((hi0 - lo) / st) * st; return { lo, hi, st, yr: false }; }; // 12 déc. : maximum aligné sur le pas, sinon le navigateur ramène le curseur à 1190 au lieu de 1198 et le filtre s'applique dès le chargement
 const fR = (B, x) => B.yr ? String(x) : F(x);
 const rngExpr = (Fi, f, a, z) => { const q = fq(Fi.field), B = rngB(Fi, f); const P2 = []; if (a > B.lo) P2.push(B.yr ? `year(${q}) >= ${a}` : `${q} >= ${a}`); if (z < B.hi) P2.push(B.yr ? `year(${q}) <= ${z}` : `${q} <= ${z}`); return P2.join(' and '); };
 { const FW = fltWhere; fltWhere = function (fb, b) { const w = FW.apply(this, arguments), R = fb.rng || {}, parts = w ? [w] : [];
@@ -15377,7 +15377,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function champsCliquables(D) { return new Set((D.blocks || []).filter(b => b.on !== false && !NON_CLIC.test(b.kind)).map(champBloc).filter(Boolean)); }
   /* 12 déc. (point 6) : les sélections du lecteur sur TOUS les champs regardés tiennent dans NSEL informations génériques de 200 caractères,
      découpées dans une seule chaîne « champ = valeur · … » calculée par la page ; un champ ajouté plus tard ne demande pas de toucher à l'agent */
-  const NSEL = 8, estSel = k => /^sel:\d+$/.test(k || ''), aSel = A => Object.values((A && A.map) || {}).some(estSel);
+  const NSEL = 8, estSel = k => /^sel:\d+$/.test(k || ''), aSel = A => Object.values((A && A.map) || {}).some(k => estSel(k) || k === 'autres');
   function sources() {
     let fo; const D = DOC(), PP = P(), out = [], vus = new Set(); fo = f => (typeof fieldOf === 'function' && fieldOf(PP, f)) || {};
     const addF = (f, why) => { if (!f || vus.has(f)) return; vus.add(f); const o = fo(f); out.push({ k: 'filtre:' + f, f, g: 'lecteur', lab: o.label || f, t: `Filtre « ${o.label || f} » seul${why ? ' · ' + why : ''}` }); };
@@ -15389,13 +15389,16 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const filt = new Set(out.map(x => x.f)), clic = champsCliquables(D), vues = [...new Set([...filt, ...clic])].filter(f => { const o = fo(f); return o && o.name && o.type !== 'num' && o.type !== 'geo'; });
     const V = vues.map(f => { const o = fo(f), lab = o.label || f; return { k: 'vue:' + f, f, g: 'lecteur', lab, t: `« ${lab} » regardé par le lecteur (${filt.has(f) && clic.has(f) ? 'filtre ou clic sur un graphique' : filt.has(f) ? 'filtre' : 'clic sur un graphique ou la carte'})` }; });
     out.unshift(...V);
-    if (V.length) { out.push({ k: 'nav', g: 'lecteur', t: 'Résumé de la navigation : bloc, filtres, dernier clic (200 caractères)' }); for (let i = 1; i <= NSEL; i++) out.push({ k: 'sel:' + i, g: 'lecteur', t: `Sélections du lecteur sur tous les champs, partie ${i} sur ${NSEL} (200 caractères chacune)` }); }
+    const FIL = [...V.filter(x => x.f !== '_zone').map(x => x.f), ...(D.blocks || []).filter(b => b.kind === 'filters' && b.on !== false).flatMap(b => (b.filters || []).map(Fi => Fi.field))].filter((f, i, A) => f && A.indexOf(f) === i);
+    if (V.length || FIL.length) { FIL.forEach(f => { const o = fo(f), lab = capL(o.label || f); out.push({ k: 'fil:' + f, f, g: 'lecteur', lab, t: `Filtre « ${lab} » appliqué à la page (vide = toutes les valeurs)` }); });
+      out.push({ k: 'clic', g: 'lecteur', t: 'Dernier élément cliqué (ne filtre pas la page)' }, { k: 'autres', g: 'lecteur', t: 'Autres filtres de la page (ceux sans information nommée)' }); out.push({ k: 'nav', g: 'lecteur', t: 'Résumé de la navigation : bloc, filtres, dernier clic (200 caractères)' }); for (let i = 1; i <= NSEL; i++) out.push({ k: 'sel:' + i, g: 'lecteur', t: `Sélections du lecteur sur tous les champs, partie ${i} sur ${NSEL} (200 caractères chacune)` }); }
     if ((D.blocks || []).some(b => (b.kind === 'iaqf' || (b.kind === 'iacta' && ctaCfg(b).q.length)) && b.on !== false)) out.push({ k: 'question', g: 'lecteur', t: 'Question cliquée (bloc Questions fréquentes)' }, { k: 'sujet', g: 'lecteur', t: 'Sujet de la question cliquée' });
     out.push({ k: 'bloc', g: 'lecteur', t: 'Bloc dont on a cliqué l’icône ✦' }, { k: 'blocInfo', g: 'lecteur', t: 'Titre et sous-titre du bloc cliqué' }, { k: 'titre', g: 'fixe', t: 'Titre de la page' }, { k: 'jeu', g: 'fixe', t: 'Identifiant du jeu de données' }, { k: 'portail', g: 'fixe', t: 'Portail des données' }, { k: 'texte', g: 'fixe', t: 'Texte fixe…' }, { k: '', t: '— ne rien envoyer —' });
     return out;
   }
   /* Proposition automatique : nom de la variable rapproché des champs filtrables ; sinon rien (l'utilisateur choisit) */
   function devine(v, S) {
+    { const n0 = norm(v).replace(/ /g, ''); if (/^(dernierclic|clic|elementclique)$/.test(n0) && S.some(x => x.k === 'clic')) return 'clic'; if (/^autresfiltres?$/.test(n0) && S.some(x => x.k === 'autres')) return 'autres'; }
     { const m = norm(v).replace(/ /g, '').match(/^selections?(\d*)$/); if (m && S.some(x => x.k === 'sel:1')) { const i = +(m[1] || 1); if (i >= 1 && i <= NSEL) return 'sel:' + i; } }
     if (/^(navigation|nav|contexte|parcours|resume)$/.test(norm(v).replace(/ /g, '')) && S.some(x => x.k === 'nav')) return 'nav';
     { const f = champVar(v); if (f) { const kv = 'vue:' + f.name, kf = 'filtre:' + f.name; if (S.some(x => x.k === kv)) return kv; if (S.some(x => x.k === kf)) return kf; if (!/question|sujet|bloc|titre|page|jeu|dataset|portail/.test(norm(v))) return ''; } }
@@ -15458,9 +15461,15 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   const sparkHtml = (A, attrs) => `<button type="button" class="hwa-spark hwa-ic-${icone(A)}" ${attrs}><span aria-hidden="true">${SVG[icone(A)]}</span></button>`;
   /* Lot 11 · réglage par bloc : b.ia = { spark: false } retire l'icône ; { ctx: 'propre', texte } remplace le résumé lu dans le bloc */
   const iaBloc = b => ({ spark: true, ctx: 'page', texte: '', ...((b && b.ia) || {}) });
-  function exprSelections(names) { const F = sources().filter(x => x.k.startsWith('vue:'));
-    const parts = [`(hwa.clic ? 'Dernier clic : ' + hwa.clic + ' · ' : '')`, ...F.map(x => { const ex = [`hwa.v['${jsq(x.f)}']`, ...(x.f === '_zone' ? [] : names.map(n => `${n}.parameters['refine.${x.f}']`))].join(' || '); return `((${ex}) ? '${jsq(x.f === '_zone' ? 'zone' : x.f)} = ' + (${ex}) + ' · ' : '')`; })];
+  const capL = x => { x = String(x || ''); return x === x.toUpperCase() ? x.charAt(0) + x.slice(1).toLowerCase() : x; };
+  /* 12 déc. : la chaîne des sélections = le dernier clic + les filtres réellement appliqués à la page (listes, boutons radio, curseurs).
+     Un ancien clic n'y reste plus : il contredisait la page (ex. « 16e » cliqué sur la carte alors que la page n'est pas filtrée). */
+  function exprSelections(names, QR, lib) { const F = sources().filter(x => x.k.startsWith('vue:') && x.f !== '_zone'), lab = x => jsq(lib ? capL(x.lab || x.f) : x.f), fmt = e => `((${e}).join ? (${e}).join(', ') : (${e}))`;
+    const vide = e => `(${e}) && (!(${e}).join || (${e}).length)`;
+    const parts = [`(hwa.clic ? '${lib ? 'Clic : ' : 'Dernier clic : '}' + hwa.clic + ' · ' : '')`, ...F.map(x => { const ex = names.map(n => `${n}.parameters['refine.${x.f}']`); const e = ex.reduceRight((acc, y) => acc === null ? y : `(${vide(y)} ? ${y} : ${acc})`, null); return `(${vide(e)} ? '${lab(x)} = ' + ${fmt(e)} + ' · ' : '')`; }),
+      ...(QR || []).map(([cx, pk, f, e1]) => `(${cx}.parameters['${pk}'] ? '${jsq(lib ? capL(((typeof fieldOf === 'function' && fieldOf(P(), f)) || {}).label || f) : f)} : ' + ${cx}.parameters['${pk}'].replace('${jsq(e1)} >= ', 'de ').replace(' AND ${jsq(e1)} <= ', ' à ') + ' · ' : '')`)]; // sans expression régulière : AngularJS ne les accepte pas
     return `(${parts.join(' + ')})`; }
+  function curseurs(B) { const H = B.innerHTML, out = [], vus = new Set(); for (const m of H.matchAll(/(fl\d+)\.parameters\['(q\.rg\d+_\d+)'\] = \(hw\.rg[^?]*\? \('(((?:year\()?`?([A-Za-z0-9_]+)`?\)?)) (?:>|&gt;)= /g)) { const k = m[1] + m[2]; if (vus.has(k)) continue; vus.add(k); out.push([m[1], m[2], m[5], m[3]]); } return out; }
   function exprDe(k, A, names, D, PP, domain) {
     if (!k) return null;
     if (k.startsWith('filtre:')) { const f = k.slice(7), ex = names.map(n => `${n}.parameters['refine.${f}']`).join(' || ');
@@ -15472,6 +15481,13 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (k === 'nav') { const F = sources().filter(x => x.k.startsWith('filtre:'));
       const parts = [`'Bloc : ' + (hwa.bloc || 'page entière')`, ...F.map(x => { const ex = names.map(n => `${n}.parameters['refine.${x.f}']`).join(' || '); return `((${ex}) ? ' · ${jsq(x.lab)} = ' + (${ex}) : '')`; }), `(hwa.clic ? ' · Dernier clic : ' + hwa.clic : '')`];
       return `{{ (${parts.join(' + ')}) | limitTo:200 }}`; }
+    if (k === 'clic') return `{{ hwa.clic || '' }}`;
+    if (k.startsWith('fil:') || k === 'autres') { const N = ST._noms || names, QR = ST._qr || [], vide = e => `(${e}) && (!(${e}).join || (${e}).length)`, fmt = e => `((${e}).join ? (${e}).join(', ') : (${e}))`;
+      const un = f => { const ex = N.map(n => `${n}.parameters['refine.${f}']`), e = ex.reduceRight((acc, y) => acc === null ? y : `(${vide(y)} ? ${y} : ${acc})`, null), q = QR.find(x => x[2] === f);
+        return [`(${vide(e)} ? ${fmt(e)} : '')`, q ? `(${q[0]}.parameters['${q[1]}'] ? ${q[0]}.parameters['${q[1]}'].replace('${jsq(q[3])} >= ', 'de ').replace(' AND ${jsq(q[3])} <= ', ' à ') : '')` : null].filter(Boolean).join(' + '); };
+      if (k !== 'autres') return `{{ (${un(k.slice(4))}) | limitTo:200 }}`;
+      const nommes = new Set(Object.values(A.map || {}).filter(x => x && x.startsWith('fil:')).map(x => x.slice(4))), R = sources().filter(x => x.k.startsWith('fil:') && !nommes.has(x.f));
+      return R.length ? `{{ (${R.map(x => `((${un(x.f)}) ? '${jsq(x.f)} = ' + (${un(x.f)}) + ' · ' : '')`).join(' + ')}) | limitTo:200 }}` : `{{ '' }}`; }
     if (estSel(k)) { const i = +k.slice(4) - 1; return i < NSEL - 1 ? `{{ (hwa.s || '') | limitTo:200:${i * 200} }}` : `{{ (hwa.s || '').length > ${NSEL * 200} ? ((hwa.s | limitTo:186:${i * 200}) + ' …[suite coupée]') : ((hwa.s || '') | limitTo:200:${i * 200}) }}`; }
     if (k === 'bloc') return `{{ hwa.bloc || 'page entière' }}`;
     if (k === 'blocInfo') return `{{ hwa.info || '' }}`;
@@ -15489,7 +15505,10 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   const ICO_ANA = '<rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="8" y="7" width="8" height="1.8" rx=".9"/><rect x="8" y="11" width="8" height="1.8" rx=".9" opacity=".6"/><rect x="8" y="15" width="5" height="1.8" rx=".9" opacity=".6"/><path d="M18 1.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/>';
   const ICO_QF = '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17" r="1.1"/>';
   /* Ajout d'un bloc Questions fréquentes : un nouvel agent (créé ou non) reçoit les informations « question » et « sujet » ; un agent existant garde ses variables */
-  function relierQuestion() { const A = ag(); if (!A || A.src === 'ex') return; const m = { ...(A.map || {}) }; if (Object.values(m).includes('question')) return; m.questionPage = 'question'; m.sujetQuestion = 'sujet'; sauver({ ...A, map: m }); }
+  function relierQuestion() { const A = ag(); if (!A) return; const m = { ...(A.map || {}) }; if (Object.values(m).includes('question')) return;
+    if (A.src === 'ex') { // 12 déc. : agent existant : on relie seulement ses propres variables qui parlent de question ou de sujet (rien n'est écrit dans l'agent)
+      const S = sources(), V = varsCtx(A).filter(v => !m[v]); let ch = 0; V.forEach(v => { const k = devine(v, S); if (k === 'question' || k === 'sujet') { m[v] = k; ch++; } }); if (ch) sauver({ ...A, map: m }); return; }
+    m.questionPage = 'question'; m.sujetQuestion = 'sujet'; sauver({ ...A, map: m }); }
   const ICO_BAR = '<rect x="2" y="8" width="20" height="8" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="12" r="1.6"/><rect x="10" y="11" width="8" height="2" rx="1" opacity=".6"/>';
   const ICO_CTA = '<rect x="2" y="5" width="20" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="5" y="8.5" width="9" height="2" rx="1"/><rect x="5" y="13" width="6" height="3" rx="1.5" opacity=".7"/><path d="M18 9.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/>';
   const ICO_COTE = '<rect x="2" y="4" width="7" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11" y="4" width="11" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="8" width="6" height="1.8" rx=".9"/><rect x="13.5" y="12" width="6" height="1.8" rx=".9" opacity=".6"/>';
@@ -15672,7 +15691,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     ST.maj = { cur: r, ch, ana: nom }; rendreMaj(); }
   const agMaj = () => ST.majMap ? { ...ag(), map: ST.majMap } : ag();
   async function ouvrirMaj() { let A = ag(); if (!creeParStudio(A)) return;
-    if (!aSel(A) && sources().some(x => x.k.startsWith('vue:'))) { const m = varsNouvel(); Object.entries(A.map || {}).forEach(([v, k]) => { if (k && !/^(vue|filtre):|^nav$/.test(k) && !(v in m)) m[v] = k; }); ST.majMap = m; } else ST.majMap = null; // passage aux sélections génériques : visible dans l'écart de consigne, enregistré seulement si l'agent est mis à jour ST.maj = { lecture: true }; rendreMaj();
+    if (!Object.values(A.map || {}).includes('autres') && sources().some(x => x.k.startsWith('fil:'))) { const m = varsNouvel(); Object.entries(A.map || {}).forEach(([v, k]) => { if (k && !/^(vue|filtre|sel):|^nav$/.test(k) && !(v in m)) m[v] = k; }); ST.majMap = m; } else ST.majMap = null; // passage aux sélections génériques : visible dans l'écart de consigne, enregistré seulement si l'agent est mis à jour ST.maj = { lecture: true }; rendreMaj();
     const r = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom }, 'studio-agents-reponse', 60000);
     if (r.error) { ST.maj = { err: r.error }; rendreMaj(); return; }
     try { sauver({ ...ag(), qChat: ((r.suggested_questions || {}).fr || []) }); ST.maj = { cur: r, ch: changements(r, champsVoulus(agMaj())) }; } catch (e) { ST.maj = { err: 'erreur du Studio : ' + e.message }; } rendreMaj(); }
@@ -15717,7 +15736,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         if (typeof CB === 'function' && typeof IB === 'function' && typeof KC === 'function') { const c = KC().find(x => x.k === 'iachat'); if (c) { const b2 = CB(c); b2.w = 12; IB(b2); } } }, 60); return r; }; }); }
   /* Un filtre ajouté après coup n'est pas vu par l'agent : le Studio le relie (nouvel agent), propose la mise à jour (agent créé par le Studio) ou le signale (agent existant) */
   let sigF = '';
-  function verifFiltres() { { const am = $('#addm'), bn = $('#hwa-ban'); if (am && am.classList.contains('open')) { if (bn) bn.hidden = true; sigF = ''; return; } } const A = ag(); if (!A || !A.on || !A.nom || ST.host && document.body.contains(ST.host) && ST.host.offsetParent && ST.mode === 'ecran') return;
+  function verifFiltres() { try { if ((DOC().blocks || []).some(b => (b.kind === 'iaqf' || b.kind === 'iacta') && b.on !== false)) relierQuestion(); } catch (e) { } { const am = $('#addm'), bn = $('#hwa-ban'); if (am && am.classList.contains('open')) { if (bn) bn.hidden = true; sigF = ''; return; } } const A = ag(); if (!A || !A.on || !A.nom || ST.host && document.body.contains(ST.host) && ST.host.offsetParent && ST.mode === 'ecran') return;
     const lus = new Set(Object.values(A.map || {}).filter(Boolean).map(k => k.replace(/^(vue|filtre):/, ''))), nv = aSel(A) ? [] : sources().filter(x => x.k.startsWith('vue:') && !lus.has(x.f) && !(A.ignore || []).includes(x.k) && !(A.ignore || []).includes('filtre:' + x.f)), sig = nv.map(x => x.k).join('|');
     if (sig === sigF) return; sigF = sig; banniere(nv); }
   function banniere(nv) { let bn = $('#hwa-ban'); const A = ag(); if (!nv.length || !A) { if (bn) bn.hidden = true; return; }
@@ -15729,7 +15748,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
         else { sauver({ ...A2, ignore: [...new Set([...(A2.ignore || []), ...ks])] }); bn.hidden = true; } }); }
     bn.dataset.ks = nv.map(x => x.k).join('|');
     bn.innerHTML = creeParStudio(A) ? `<span class="hwico"><span class="hwa-ic-${icone(A)}" style="width:30px;height:30px"><i>${SVG[icone(A)]}</i></span></span><div><b>${nv.length > 1 ? 'Nouveaux champs regardés' : 'Nouveau champ regardé'} : ${esc(noms)}</b><small>Un filtre ou un graphique de la page porte sur ${nv.length > 1 ? 'ces champs' : 'ce champ'}, mais l’assistant ne ${nv.length > 1 ? 'les voit' : 'le voit'} pas encore. Pour qu’il en tienne compte, sa consigne doit être mise à jour.</small></div><button type="button" class="y" data-b="maj">Voir l’envoi</button><button type="button" class="w" data-b="non">Plus tard</button>`
-      : `<span class="hwico"><span class="hwa-ic-${icone(A)}" style="width:30px;height:30px"><i>${SVG[icone(A)]}</i></span></span><div><b>${nv.length > 1 ? 'Nouveaux champs regardés' : 'Nouveau champ regardé'} : ${esc(noms)}</b><small>L’agent existant « ${esc(A.nom)} » ne lit pas ${nv.length > 1 ? 'ces champs' : 'ce champ'}, et le Studio ne modifie pas un agent existant. Relie-${nv.length > 1 ? 'les' : 'le'} à l’une de ses informations à l’étape Agent, si sa consigne en prévoit une.</small></div><button type="button" class="w" data-b="non">Compris</button>`;
+      : `<span class="hwico"><span class="hwa-ic-${icone(A)}" style="width:30px;height:30px"><i>${SVG[icone(A)]}</i></span></span><div><b>${nv.length > 1 ? 'Nouveaux champs regardés' : 'Nouveau champ regardé'} : ${esc(noms)}</b><small>L’agent existant « ${esc(A.nom)} » ne lit pas ${nv.length > 1 ? 'ces champs' : 'ce champ'}, et le Studio ne modifie pas un agent existant. L’étape Agent donne les lignes à ajouter à sa consigne pour qu’il ${nv.length > 1 ? 'les' : 'le'} lise.</small></div><button type="button" class="w" data-b="non">Compris</button>`;
     cssIcone(); bn.hidden = false; }
 
   function brancherGalerie() { if (ST._gal) return; ST._gal = 1;
@@ -15738,7 +15757,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       if (!(A && A.on && A.nom)) { ouvrirAgent(); return; } sauver({ ...A, lanceur: true }); const t = g('toast'); if (typeof t === 'function') t('Bouton d’assistant flottant affiché. Sa position se règle à l’étape Agent.'); ouvrirAgent(); }, true); }
   function choixDispo(A) { const d = dispo(A), opt = (k, t, x) => `<label class="chk ${d === k ? 'on' : ''}" style="margin:4px 0"><input type="radio" name="hwe-disp" data-hwdisp="${k}"${d === k ? ' checked' : ''}><div><b>${t}</b><small>${x}</small></div></label>`;
     let h = `<div style="margin:10px 0 0 30px"><b style="font-size:13px">Disposition</b>${opt('lanceur', 'Bouton flottant', 'Le chat s’ouvre dans un coin de la page.')}${opt('panneau', 'Panneau latéral', 'Fixé à droite de l’écran, avec les onglets Conversation et Analyses (si l’agent écrit des analyses).')}${opt('tiroir', 'Tiroir de plusieurs agents', 'Un bouton « Assistant IA » ouvre la liste des agents de la page ; chacun s’ouvre dans le tiroir, avec ce que regarde le lecteur.')}`;
-    if (d === 'panneau') h += `<label class="chk ${A.pOuvert !== false ? 'on' : ''}" style="margin:8px 0 0"><input type="checkbox" data-hwpo${A.pOuvert !== false ? ' checked' : ''}><div><b>Ouvert au chargement sur les grands écrans</b><small>Sur mobile, il reste replié derrière l’onglet « Assistant ».</small></div></label>`;
+    if (d === 'panneau') h += `<label class="chk ${A.pOuvert === true ? 'on' : ''}" style="margin:8px 0 0"><input type="checkbox" data-hwpo${A.pOuvert === true ? ' checked' : ''}><div><b>Ouvert au chargement sur les grands écrans</b><small>Décoché (par défaut) : le panneau est replié derrière l’onglet « Assistant » au bord droit, et s’ouvre par cet onglet ou une icône ✦. Sur mobile, il reste toujours replié.</small></div></label>`;
     if (d === 'tiroir') { const T = A.tiroir || [], noms = new Set(T.map(x => x.nom)), L = (ST.liste || []).filter(a => a.actif !== false && a.nom !== A.nom);
       h += `<div class="f" style="margin-top:10px">Description de « ${esc(A.affiche || A.nom)} » dans le tiroir<input data-hwtd0 value="${esc(A.descTiroir || '')}" maxlength="140" placeholder="L’assistant de cette page : il voit ce que vous regardez…"></div>
       <div class="f" style="margin-top:8px">Autres agents du tiroir (5 au plus)${ST.liste ? (L.length ? L.map(a => `<label class="chk ${noms.has(a.nom) ? 'on' : ''}" style="margin:4px 0"><input type="checkbox" data-hwtir="${esc(a.nom)}"${noms.has(a.nom) ? ' checked' : ''}${!noms.has(a.nom) && T.length >= 5 ? ' disabled' : ''}><div><b>${esc(a.affiche || a.nom)}</b><small>${esc(String(a.description || '').slice(0, 140))}</small></div></label>${noms.has(a.nom) ? `<input data-hwtdesc="${esc(a.nom)}" value="${esc((T.find(x => x.nom === a.nom) || {}).desc || '')}" maxlength="140" aria-label="Description de ${esc(a.affiche || a.nom)} dans le tiroir" style="margin:0 0 6px 30px;width:calc(100% - 30px)">` : ''}`).join('') : '<small>Aucun autre agent actif dans cet espace.</small>') : `<button type="button" class="b-side" data-hwtlire style="margin-top:6px">Lire les agents de l’espace</button><small>Il faut l’extension et l’espace renseigné plus haut.</small>`}
@@ -15822,26 +15841,42 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return at;
   }
   /* Clics sur les graphiques : chaque sélection (sel.sN, mxN_t.s) recopie la valeur choisie dans hwa.v[champ] et hwa.clic, lus par l'agent */
+  /* libellé d'un élément cliqué, lu sur l'élément lui-même (aria-label, <title>, texte) ou dans l'infobulle qui s'ouvre avec lui */
+  function libelleDe(el, S, sec) { const net = x => String(x || '').replace(/\s+/g, ' ').trim();
+    const deTexte = t => { t = net(t); if (!t) return null; const e = t.match(/\{\{\s*([^}|]+?)\s*(?:\|[^}]*)?\}\}/); if (e && !/number|\/|\*/.test(e[1])) return `((${e[1]}) + '')`; if (/\{\{/.test(t)) return null; return `'${jsq(t.split(' · ')[0].slice(0, 80))}'`; };
+    const a = el.getAttribute('aria-label'), gen = /^(afficher|voir|ouvrir|fermer|masquer|cliquer|sélectionner)\b/i; let x = a && !gen.test(net(a)) && deTexte(net(a).split(' — ')[0]); if (x) return `(${S} != null ? ${x} : '')`;
+    const ti = el.querySelector(':scope > title'); x = ti && deTexte(ti.textContent); if (x) return `(${S} != null ? ${x} : '')`;
+    const tx = el.querySelector('text .k, text, .k, b, strong, span'); x = tx && !gen.test(net(tx.textContent)) && deTexte(tx.textContent); if (x && !/^'[\d\s,.%]+'$/.test(x)) return `(${S} != null ? ${x} : '')`;
+    const tip = [...sec.querySelectorAll('[ng-if]')].find(t => { const g0 = t.getAttribute('ng-if'); return g0.includes(S) && /!==? ?(undefined|null)/.test(g0); });
+    const ex = tip && (tip.innerHTML.match(/\{\{\s*([^}|]+?)\s*\}\}/g) || []).map(y => y.replace(/^\{\{\s*|\s*\}\}$/g, '')).find(y => y.includes(S) && !/number|\/|\*/.test(y)); if (ex) return `(${S} != null ? (${ex}) + '' : '')`;
+    return null; }
   function instrumenterClics(B, D) { let n = 0; const vus = {}; const PP = P(), fo = f => (typeof fieldOf === 'function' && fieldOf(PP, f)) || {};
     B.querySelectorAll('[ng-click]').forEach(el => { const c = el.getAttribute('ng-click'); if (/hwa\.v\[/.test(c)) return;
-      const m = c.match(/(sel\.s\w+|mx\w*_t\.s)\s*=\s*\(\s*\1\s*===\s*(.+?)\s*\?\s*(?:null|undefined)\s*:\s*\2\s*\)/); if (!m) return;
+      let m = c.match(/(sel\.s\w+|mx\w*_t\.s)\s*=\s*\(\s*\1\s*===\s*(.+?)\s*\?\s*(?:null|undefined)\s*:\s*\2\s*\)/), labX = null;
+      if (!m) { /* 12 déc. : autres formes de clic — essaim (« hw.fN = r.k; sel.sN = 1 ») et lien du flux (« sel.lN = (sel.lN === r ? … : r) ») */
+        const w = c.match(/hw\.\w+\s*=\s*(r\.\w+)\s*;\s*(sel\.s\w+)\s*=\s*1\b/), l = c.match(/(sel\.l\w+)\s*=\s*\(\s*\1\s*===\s*r\s*\?/);
+        if (w) { m = [c, w[2], '1']; labX = `(${w[1]} + '')`; } else if (l) { m = [c, l[1], 'r']; labX = `((r.a != null ? r.a : r.k) + (r.b != null ? ' → ' + r.b : ''))`; } else return; }
       const S = m[1], X = m[2].trim(); let sec = el.closest('section[id^="b-"]'), b = sec && (D.blocks || []).find(x => 'b-' + x.id === sec.id);
       if (!sec) { /* carte de l'en-tête (hors des sections de blocs) */ b = (D.blocks || []).find(x => x.kind === 'terr' && x.on !== false && !B.querySelector('#b-' + x.id)) || null; sec = el.closest('header,.hero,aside,figure') || el.closest('ods-dataset-context') || B.body || B; }
       const f = champBloc(b); if (!f || !/^[A-Za-z0-9_]+$/.test(f)) return;
-      let lab = null;
-      if (/_t\.s$/.test(S)) lab = `(${S} ? ((${S}.k != null ? ${S}.k : (${S}.x != null ? ${S}.x : '')) + '') : '')`;
+      let lab = labX;
+      if (lab) { }
+      else if (/_t\.s$/.test(S)) lab = `(${S} ? ((${S}.k != null ? ${S}.k : (${S}.x != null ? ${S}.x : '')) + '') : '')`;
       else if (/^[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*$/.test(X)) lab = `(${S} != null ? ${S} + '' : '')`;
       else if (/^(\d+|'[^']*')$/.test(X)) { const tip = [...sec.querySelectorAll('[ng-if]')].find(t => t.getAttribute('ng-if').replace(/\s+/g, ' ').trim() === `${S} === ${X}`);
-        const nm = tip && ((tip.querySelector('b,strong') || tip).textContent || '').replace(/\s+/g, ' ').trim().split(/ · |\s{2}/)[0].slice(0, 80); if (nm) lab = `(${S} === ${X} ? '${jsq(nm)}' : '')`; }
+        const nm = tip && ((tip.querySelector('b,strong') || tip).textContent || '').replace(/\s+/g, ' ').trim().split(/ · |\s{2}/)[0].slice(0, 80); if (nm) lab = `(${S} === ${X} ? '${jsq(nm)}' : '')`;
+        if (!lab) lab = libelleDe(el, S, sec); }
       else { const tip = [...sec.querySelectorAll('[ng-if]')].find(t => { const g0 = t.getAttribute('ng-if'); return g0.includes(S) && /!==? ?(undefined|null)|^\s*[\w.]+\s*$/.test(g0); });
-        const ex = tip && (tip.innerHTML.match(/\{\{\s*([^}|]+?)\s*\}\}/g) || []).map(x => x.replace(/^\{\{\s*|\s*\}\}$/g, '')).find(x => x.includes(S) && !/number|\/|\*/.test(x)); if (ex) lab = `(${S} != null ? (${ex}) + '' : '')`; }
-      if (!lab) return; const L = jsq(f === '_zone' ? 'Zone de la carte' : (fo(f).label || f));
-      el.setAttribute('ng-click', `${c}; hwa.v['${f}'] = ${lab}; hwa.clic = hwa.v['${f}'] ? '${L} = ' + hwa.v['${f}'] : ''`); vus[S] = f; n++; });
+        const ex = tip && (tip.innerHTML.match(/\{\{\s*([^}|]+?)\s*\}\}/g) || []).map(x => x.replace(/^\{\{\s*|\s*\}\}$/g, '')).find(x => x.includes(S) && !/number|\/|\*/.test(x)); if (ex) lab = `(${S} != null ? (${ex}) + '' : '')`;
+        if (!lab) lab = libelleDe(el, S, sec); }
+      if (!lab && b) lab = `(${S} != null ? '${jsq(String(b.title || '').replace(/\*\*/g, '').slice(0, 60))} : élément ' + ((${S}.toFixed ? ${S} + 1 : ${S}) + '') : '')`; // dernier recours : le bloc et le rang de l'élément
+      if (!lab) return; const L = jsq(f === '_zone' ? 'Zone de la carte' : capL(fo(f).label || f));
+      el.setAttribute('ng-click', `${c}; hwa.v = {}; hwa.v['${f}'] = ${lab}; hwa.clic = hwa.v['${f}'] ? '${L} = ' + hwa.v['${f}'] : ''`); vus[S] = f; n++; });
     /* liste « Choisir une zone » de la carte d'en-tête : ng-change recopie le nom de la zone choisie */
     B.querySelectorAll('select[ng-model^="sel.s"][ng-options]').forEach(el => { if (/hwa\.v\[/.test(el.getAttribute('ng-change') || '')) return; const S = el.getAttribute('ng-model'), sec = el.closest('section[id^="b-"]');
       const b = sec ? (D.blocks || []).find(x => 'b-' + x.id === sec.id) : (D.blocks || []).find(x => x.kind === 'terr' && x.on !== false && !B.querySelector('#b-' + x.id)), f = champBloc(b); if (!f || !/^[A-Za-z0-9_]+$/.test(f)) return;
-      const pr = [...String(el.getAttribute('ng-options')).matchAll(/\{k: (\d+), n: '((?:[^'\\]|\\.)*)'\}/g)].map(m => `${m[1]}: '${m[2]}'`); if (!pr.length) return; const L = jsq(f === '_zone' ? 'Zone de la carte' : (fo(f).label || f));
-      el.setAttribute('ng-change', [el.getAttribute('ng-change'), `hwa.v['${f}'] = ({${pr.join(', ')}})[${S}] || ''; hwa.clic = hwa.v['${f}'] ? '${L} = ' + hwa.v['${f}'] : ''`].filter(Boolean).join('; ')); vus[S] = f; n++; });
+      const pr = [...String(el.getAttribute('ng-options')).matchAll(/\{k: (\d+), n: '((?:[^'\\]|\\.)*)'\}/g)].map(m => `${m[1]}: '${m[2]}'`); if (!pr.length) return; const L = jsq(f === '_zone' ? 'Zone de la carte' : capL(fo(f).label || f));
+      el.setAttribute('ng-change', [el.getAttribute('ng-change'), `hwa.v = {}; hwa.v['${f}'] = ({${pr.join(', ')}})[${S}] || ''; hwa.clic = hwa.v['${f}'] ? '${L} = ' + hwa.v['${f}'] : ''`].filter(Boolean).join('; ')); vus[S] = f; n++; });
     /* fermer l'infobulle (S = undefined) efface aussi la valeur transmise */
     B.querySelectorAll('[ng-click]').forEach(el => { const c = el.getAttribute('ng-click'); if (/hwa\.v\[/.test(c)) return; const m = c.match(/^\s*(sel\.s\w+|mx\w*_t\.s)\s*=\s*(?:undefined|null)\s*(;|$)/); if (!m || !vus[m[1]]) return;
       el.setAttribute('ng-click', `${c}; hwa.v['${vus[m[1]]}'] = ''; hwa.clic = ''`); });
@@ -15865,12 +15900,12 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function ouvrirExpr(A) { const d = dispo(A); return d === 'panneau' ? "hwa.p = true; hwa.p0 = true; hwa.pt = 'c'" : d === 'tiroir' ? 'hwa.t = true; hwa.ta = 0; hwa.m0 = true; hwa.tl = false' : 'hwa.ag && hwa.ag.open()'; }
   const nett = x => esc(String(x || '').replace(/\{\{|\}\}/g, '').replace(/\*\*/g, '').trim());
   const dic = A => `<span class="hwa-dic hwa-dic-${icone(A)}" aria-hidden="true"><i>${SVG[icone(A)]}</i></span>`;
-  const ctxTxt = (ng, A) => ng ? `{{ hwa.clic || (hwa.bloc ? 'Bloc : ' + hwa.bloc : '${esc(jsq(String(titrePage()).replace(/\{\{|\}\}/g, '')))}') }}` : nett(titrePage());
+  const ctxTxt = (ng, A) => ng ? `{{ hwa.sl ? (hwa.sl | limitTo:(hwa.sl.length - 3)) : (hwa.bloc ? 'Bloc : ' + hwa.bloc : 'Toute la page, sans filtre') }}` : 'Toute la page, sans filtre';
   /* chat : vrai widget à l'export, maquette dans le Studio */
   const faux = (nom, t) => `<div class="hwa-dfx"><p class="m">${t || `Bonjour ! Je vois ce que vous regardez sur la page : posez une question.`}</p><div class="in">Posez une question</div><small>Aperçu : sur la page publiée, ici le chat de l’agent « ${nett(nom)} ».</small></div>`;
   function panneauHtml(A, ng, agentTag, artTag, B) { const art = artOK(A);
     const tabs = art ? `<div class="hwa-dtabs" role="tablist"><button type="button" role="tab"${ng ? ` ng-class="{on: hwa.pt !== 'a'}" ng-attr-aria-selected="{{ hwa.pt !== 'a' }}" ng-click="hwa.pt = 'c'"` : ' class="on" aria-selected="true"'}>Conversation</button><button type="button" role="tab"${ng ? ` ng-class="{on: hwa.pt === 'a'}" ng-attr-aria-selected="{{ hwa.pt === 'a' }}" ng-click="hwa.pt = 'a'"` : ' aria-selected="false"'}>Analyses</button></div>` : '';
-    return `<aside class="hwa-side${ng ? '' : ' ouvert'}"${ng ? ` ng-class="{ouvert: hwa.p === true, init: hwa.p === undefined${A.pOuvert === false ? ' &amp;&amp; false' : ''}, grand: hwa.pg}"` : ''} aria-label="Assistant IA">
+    return `<aside class="hwa-side${ng ? '' : ' ouvert'}"${ng ? ` ng-class="{ouvert: hwa.p === true, init: hwa.p === undefined${A.pOuvert === true ? '' : ' &amp;&amp; false'}, grand: hwa.pg}"` : ''} aria-label="Assistant IA">
 <button type="button" class="hwa-side-tab"${ng ? ' ng-click="hwa.p = true; hwa.p0 = true"' : ''} aria-label="Ouvrir l’assistant">${dic(A)}<span>Assistant</span></button>
 <div class="hwa-side-in"><div class="hwa-side-hd">${dic(A)}<b>${nett(A.affiche || A.nom)}</b><button type="button" class="hwa-db"${ng ? ' ng-click="hwa.pg = !hwa.pg"' : ''} aria-label="Agrandir ou réduire le panneau">⤢</button><button type="button" class="hwa-db"${ng ? ' ng-click="hwa.p = false"' : ''} aria-label="Replier le panneau">›</button></div>
 ${tabs}${puces(A, ng, B)}<p class="hwa-dctx"><span aria-hidden="true">👁</span> ${ctxTxt(ng, A)}</p>
@@ -15899,7 +15934,7 @@ ${O} .hwa-dtabs{display:flex;gap:4px;margin:10px 14px 0;padding:4px;border-radiu
 ${O} .hwa-dbar .hwa-dtabs{margin:0;flex:0 0 auto}
 ${O} .hwa-dpuces{display:flex;flex-wrap:wrap;gap:6px;margin:10px 14px 0;align-items:center}${O} .hwa-dpuce{display:inline-flex;align-items:center;gap:6px;border:1px solid #d5d9e0;border-radius:999px;background:#fff;padding:5px 12px;font:700 13px/1.2 inherit;color:inherit}${O} button.hwa-dpuce{cursor:pointer}
 ${O} .hwa-dpuce b{font-weight:600;opacity:.75}${O} .hwa-dsel{flex:1 1 180px;min-width:0;padding:3px 6px 3px 12px}${O} .hwa-dsel label{display:inline-flex;gap:4px;align-items:center;font-size:12px;white-space:nowrap;margin:0 4px 0 0}${O} .hwa-dsel .odswidget-select{min-width:0;flex:1}${O} .hwa-dsel .odswidget-select-button{border:0;background:none;padding:4px 6px;font-weight:700}
-${O} .hwa-dctx{margin:10px 14px 0;padding:7px 12px;border-radius:10px;background:color-mix(in srgb,var(--c-accent,#e5b04a) 16%,#fff);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${O} .hwa-dctx b{opacity:.7;margin-right:6px}
+${O} .hwa-dctx{margin:10px 14px 0;padding:7px 12px;border-radius:10px;background:color-mix(in srgb,var(--c-accent,#e5b04a) 16%,#fff);font-size:13px;max-height:6.2em;overflow:auto}${O} .hwa-dctx b{opacity:.7;margin-right:6px}
 ${O} .hwa-dchat,${O} .hwa-dana{flex:1;min-height:0;margin:10px 10px 0;overflow:auto}${O} .hwa-dchat ods-agent{display:block;height:100%}${O} .hwa-dana{border:1px solid #e3e6ea;border-radius:12px}
 ${O} .hwa-dft{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid #e3e6ea;font-size:13px}${O} .hwa-dft i{width:9px;height:9px;border-radius:50%;background:#2f9e6b}${O} .hwa-dft span{flex:1;opacity:.7}${O} .hwa-dft button{border:1px solid currentColor;border-radius:999px;background:none;padding:5px 12px;font:700 12.5px/1 inherit;color:inherit;cursor:pointer}
 ${O} .hwa-dliste{padding:12px 14px;overflow:auto;flex:1}${O} .hwa-dint{margin:0 0 10px;font-size:14px}${O} .hwa-dcard{display:flex;gap:12px;align-items:center;padding:14px;margin-bottom:10px;border:1px solid #e3e6ea;border-radius:14px}${O} .hwa-dcard div{flex:1;min-width:0}${O} .hwa-dcard b{display:block}${O} .hwa-dcard p{margin:2px 0 0;font-size:13px;opacity:.8}
@@ -15908,6 +15943,18 @@ ${O} .hwa-dag{display:flex;flex-direction:column;flex:1;min-height:0}${O} .hwa-d
 ${O} .hwa-dfx{display:flex;flex-direction:column;justify-content:flex-end;height:100%;min-height:180px;gap:8px;padding:10px;border:1px dashed #c9cfda;border-radius:12px}${O} .hwa-dfx .m{margin:0;font-size:13.5px}${O} .hwa-dfx .in{border:1px solid #c9cfda;border-radius:10px;padding:9px 12px;color:#8a93a3;font-size:13px}${O} .hwa-dfx small{color:#6b7385;font-size:11.5px}
 ${O} .hwa-side button:focus-visible,${O} .hwa-tir button:focus-visible,${O} .hwa-tir-btn:focus-visible{outline:3px solid var(--c-accent,#e5b04a);outline-offset:2px}
 @media print{${O} .hwa-side,${O} .hwa-tir,${O} .hwa-tir-btn{display:none}}`;
+  /* 12 déc. : habillage DSFR du panneau et du tiroir (onglets fr-tabs, étiquettes fr-tag, bouton fr-btn, carré, Marianne) */
+  const cssDispoDS = O => `
+${O} .hwa-side,${O} .hwa-tir,${O} .hwa-tir-btn{font-family:Marianne,arial,sans-serif;border-radius:0}${O} .hwa-side,${O} .hwa-tir{box-shadow:-6px 0 18px -6px rgba(0,0,18,.25)}
+${O} .hwa-side-hd{background:#000091}${O} .hwa-db{border-radius:0;background:transparent;border:1px solid rgba(255,255,255,.55)}${O} .hwa-dbar .hwa-db{border-color:#000091;color:#000091;background:#fff}
+${O} .hwa-dtabs{background:none;border-radius:0;padding:0;gap:0;margin:12px 14px 0;box-shadow:inset 0 -1px 0 #ddd}${O} .hwa-dtabs button{border-radius:0;background:#e3e3fd;color:#161616;font:700 14px/1.5 Marianne,arial,sans-serif;padding:8px 14px;margin-right:4px}
+${O} .hwa-dtabs button.on{background:#fff;color:#000091;box-shadow:inset 0 2px 0 #000091,inset 1px 0 0 #ddd,inset -1px 0 0 #ddd}${O} .hwa-dtabs button:hover{background:#c1c1fb}${O} .hwa-dtabs button.on:hover{background:#f6f6f6}
+${O} .hwa-dpuce{border:0;border-radius:1rem;background:#eee;color:#161616;font:500 14px/1.5 Marianne,arial,sans-serif;padding:4px 12px}${O} button.hwa-dpuce:hover{background:#d2d2d2}${O} .hwa-dsel{border-radius:4px 4px 0 0;box-shadow:inset 0 -2px 0 #3a3a3a}
+${O} .hwa-dsel .odswidget-select-button{background:none!important;border:0!important}
+${O} .hwa-dctx{border-radius:0;background:#f6f6f6;box-shadow:inset 4px 0 0 #000091;color:#161616;font:400 14px/1.5 Marianne,arial,sans-serif}
+${O} .hwa-dft button,${O} .hwa-dback{border-radius:0;border:1px solid #000091;color:#000091;background:#fff;font:500 14px/1.5 Marianne,arial,sans-serif;padding:4px 12px}
+${O} .hwa-dcard{border-radius:0;border:1px solid #ddd;box-shadow:inset 0 -4px 0 #000091}${O} .hwa-dcard button,${O} .hwa-tir-btn{border-radius:0;background:#000091;color:#fff;font:500 14px/1.5 Marianne,arial,sans-serif;padding:8px 16px}${O} .hwa-dcard button:hover,${O} .hwa-tir-btn:hover{background:#1212ff}
+${O} .hwa-dana{border-radius:0}${O} .hwa-side-tab{border-radius:0;font-family:Marianne,arial,sans-serif}`;
   /* export : remplace le bouton flottant par la disposition choisie */
   function dispoExport(A, D, names, PP, domain, ctx) { const d = dispo(A); if (d === 'lanceur') return false;
     const sid = scopeFixe(D), artTag = artOK(A) ? `<ods-artifact artifact-name="${esc(A.analyses)}" scope-type="project"${sid ? ` scope-id="${sid}"` : ''}></ods-artifact>` : '';
@@ -15915,17 +15962,17 @@ ${O} .hwa-side button:focus-visible,${O} .hwa-tir button:focus-visible,${O} .hwa
     let h;
     if (d === 'panneau') { const ag = `<ods-agent ng-if="hwa.p0" ${attrsAgent(A, D, names, PP, domain, { mode: 'inline', extra: ext }).join(' ')}></ods-agent>`;
       h = panneauHtml(A, true, ag, artTag ? artTag.replace('<ods-artifact ', '<ods-artifact ng-if="hwa.p0" ') : '', ctx.ownerDocument.body);
-      if (A.pOuvert !== false) ctx.setAttribute('ng-init', String(ctx.getAttribute('ng-init') || '').replace('hwa = {v: {}}', 'hwa = {v: {}, p0: true}')); }
+      if (A.pOuvert === true) ctx.setAttribute('ng-init', String(ctx.getAttribute('ng-init') || '').replace('hwa = {v: {}}', 'hwa = {v: {}, p0: true}')); }
     else { const L = tiroirAgents(A); h = tiroirHtml(A, true, L.map((x, i) => `<ods-agent ${attrsAgent(i ? { ...A, nom: x.nom, analyses: null } : A, D, names, PP, domain, { mode: 'inline', artifact: i === 0, extra: ext }).join(' ')}></ods-agent>`), artTag, ctx.ownerDocument.body); }
     ctx.insertAdjacentHTML('beforeend', `\n<!-- Assistant IA de la page : ${d === 'panneau' ? 'panneau latéral' : 'tiroir de plusieurs agents'} (agent « ${esc(A.nom)} », espace ${esc(A.tenant || '')}). -->\n${h}\n`);
     return true; }
   /* aperçu dans le Studio, à la fin de la page : la disposition, avec un chat factice */
   function apercuDispo() { const out = $('#out'); if (!out) return; let el = $('#hwd-dispo'); const A = ag(), on = A && A.on && A.nom && A.lanceur !== false && dispo(A) !== 'lanceur';
     if (!on) { if (el) el.remove(); return; }
-    const d = dispo(A), sig = JSON.stringify([d, A.nom, A.affiche, A.icone, A.analyses, A.art, A.tiroir, A.descTiroir, titrePage(), choixPanneau(A, DOC())]); if (el && el._sig === sig && el.isConnected && el.parentNode === out) return;
+    const d = dispo(A), sig = JSON.stringify([d, A.nom, A.affiche, A.icone, A.analyses, A.art, A.tiroir, A.descTiroir, titrePage(), choixPanneau(A, DOC()), typeof dsTOn === 'function' && dsTOn()]); if (el && el._sig === sig && el.isConnected && el.parentNode === out) return;
     if (!el) { el = document.createElement('div'); el.id = 'hwd-dispo'; } el._sig = sig;
     const L = tiroirAgents(A), artTag = `<div class="hwa-dfx"><p class="m">Analyse rédigée par l’agent</p><small>Aperçu : sur la page publiée, ici l’analyse « ${nett(A.analyses || '')} ».</small></div>`;
-    el.innerHTML = `<p class="hwd-dh"><b>Aperçu · ${d === 'panneau' ? 'panneau latéral' : 'tiroir de plusieurs agents'}</b> — sur la page publiée, ${d === 'panneau' ? 'il est fixé à droite de l’écran (ouvert au chargement sur les grands écrans, sinon par l’onglet « Assistant »)' : 'il s’ouvre par le bouton « Assistant IA » en bas de l’écran et par les icônes ✦'}. Réglage : étape Agent.</p>${d === 'panneau' ? panneauHtml(A, false, faux(A.affiche || A.nom), artTag) : tiroirHtml(A, false, L.map(x => faux(x.affiche || x.nom)), artTag)}`;
+    el.classList.toggle('ds', typeof dsTOn === 'function' && dsTOn()); el.innerHTML = `<p class="hwd-dh"><b>Aperçu · ${d === 'panneau' ? 'panneau latéral' : 'tiroir de plusieurs agents'}</b> — sur la page publiée, ${d === 'panneau' ? 'il est fixé à droite de l’écran (replié au chargement derrière l’onglet « Assistant », sauf si « Ouvert au chargement » est coché)' : 'il s’ouvre par le bouton « Assistant IA » en bas de l’écran et par les icônes ✦'}. Réglage : étape Agent.</p>${d === 'panneau' ? panneauHtml(A, false, faux(A.affiche || A.nom), artTag) : tiroirHtml(A, false, L.map(x => faux(x.affiche || x.nom)), artTag)}`;
     out.appendChild(el); }
   function agentHw(html, D, domain) {
     const A = D.agent; if (!A || !A.on || !A.nom) return null;
@@ -15934,7 +15981,10 @@ ${O} .hwa-side button:focus-visible,${O} .hwa-tir button:focus-visible,${O} .hwa
     const names = (ctx.getAttribute('context') || '').split(',').map(s => s.trim()).filter(Boolean);
     ctx.setAttribute('ng-init', [ctx.getAttribute('ng-init'), 'hwa = {v: {}}'].filter(Boolean).join('; '));
     if (Object.values(A.map || {}).some(k => k && (k.startsWith('vue:') || k === 'nav' || estSel(k)))) instrumenterClics(B, D);
-    if (aSel(A)) ctx.insertAdjacentHTML('afterbegin', `<span class="hwa-sel" hidden aria-hidden="true">{{ (hwa.s = ${esc(exprSelections(names))}) ? '' : '' }}</span>`); // calculée une fois, découpée par les informations « selection… »
+    { const allN0 = [...new Set([...B.querySelectorAll('ods-dataset-context[context]')].flatMap(c => c.getAttribute('context').split(',').map(x => x.trim()).filter(Boolean)))]; ST._noms = allN0; ST._qr = curseurs(B); }
+    { const allN = [...new Set([...B.querySelectorAll('ods-dataset-context[context]')].flatMap(c => c.getAttribute('context').split(',').map(x => x.trim()).filter(Boolean)))], QR = curseurs(B);
+      if (aSel(A)) ctx.insertAdjacentHTML('afterbegin', `<span class="hwa-sel" hidden aria-hidden="true">{{ (hwa.s = ${esc(exprSelections(allN, QR))}) ? '' : '' }}</span>`);
+      if (A.lanceur !== false && dispo(A) !== 'lanceur') ctx.insertAdjacentHTML('afterbegin', `<span class="hwa-sel" hidden aria-hidden="true">{{ (hwa.sl = ${esc(exprSelections(allN, QR, true))}) ? '' : '' }}</span>`); } // calculée une fois, découpée par les informations « selection… »
     if (A.lanceur !== false) blocsSpark(D).forEach(b => { const s = hoteBloc(B, b); if (!s || s.querySelector(':scope > .hwa-spark')) return; if (s.tagName !== 'SECTION') s.classList.add('hwa-host');
       const { t, hd } = texteBloc(b, s);
       s.insertAdjacentHTML('afterbegin', sparkHtml(A, `title="Demander à l’assistant" aria-label="Demander à l’assistant sur : ${esc(t)}" ng-click="hwa.bloc = '${esc(jsq(t))}'; hwa.info = '${esc(jsq(hd || t))}'; hwa.ag && hwa.ag.open()"`)); });
@@ -15959,7 +16009,7 @@ ${O} .hwa-side button:focus-visible,${O} .hwa-tir button:focus-visible,${O} .hwa
   function brancherExport() {
     const G = window.genHuwise; if (typeof G !== 'function' || G._hwa) return;
     const f = function (P0, D, cfg, domain) { const r = G.apply(this, arguments); try { if (!r || !r.html) return r;
-      if (!D || !D.agent || !D.agent.on || !D.agent.nom) { let r2 = /data-hwa-(chat|ana|bar)/.test(r.html) ? { ...r, html: r.html.replace(/<ods-agent data-hwa-chat="[^"]*"><\/ods-agent>|<ods-artifact data-hwa-ana="[^"]*"><\/ods-artifact>|<ods-agent data-hwa-anachat="[^"]*"><\/ods-agent>|<ods-agent data-hwa-bar="[^"]*"><\/ods-agent>/g, VIDE('aucun agent réglé dans le Studio (étape Agent)')) } : r; if (/hwa-vide/.test(r2.html)) r2 = { ...r2, html: masquerVides(r2.html) }; return r2; } const h = agentHw(r.html, D, domain); return h ? { ...r, html: masquerVides(h), css: (r.css || '') + '\n' + HWA_CSS + (D.agent.lanceur !== false && dispo(D.agent) !== 'lanceur' ? cssDispo('.hwp', true) : '') } : r; } catch (e) { console.warn('[assistant]', e); return r; } };
+      if (!D || !D.agent || !D.agent.on || !D.agent.nom) { let r2 = /data-hwa-(chat|ana|bar)/.test(r.html) ? { ...r, html: r.html.replace(/<ods-agent data-hwa-chat="[^"]*"><\/ods-agent>|<ods-artifact data-hwa-ana="[^"]*"><\/ods-artifact>|<ods-agent data-hwa-anachat="[^"]*"><\/ods-agent>|<ods-agent data-hwa-bar="[^"]*"><\/ods-agent>/g, VIDE('aucun agent réglé dans le Studio (étape Agent)')) } : r; if (/hwa-vide/.test(r2.html)) r2 = { ...r2, html: masquerVides(r2.html) }; return r2; } const h = agentHw(r.html, D, domain); return h ? { ...r, html: masquerVides(h), css: (r.css || '') + '\n' + HWA_CSS + (D.agent.lanceur !== false && dispo(D.agent) !== 'lanceur' ? cssDispo('.hwp', true) + (typeof dsTOn === 'function' && dsTOn() ? cssDispoDS('.hwp') : '') : '') } : r; } catch (e) { console.warn('[assistant]', e); return r; } };
     f._hwa = 1; window.genHuwise = f;
   }
   function regen() { try { const PP = P(), D = DOC(), r = window.genHuwise(PP, D, g('CUR'), g('HWDOM')); const h = $('#hwhtml'), c = $('#hwcss'); if (h) h.value = r.html; if (c) c.value = r.css; } catch (e) { console.warn(e); } }
@@ -16016,7 +16066,8 @@ Thème : ${A.theme || titrePage()}. Ton : ${A.ton || TONS[0]}.
 
 CE QUE LE LECTEUR REGARDE (fourni par la page, à jour à chaque clic)
 ${lignes.join('\n') || '- (aucune information reliée)'}
-Réponds d'abord sur ce contexte. S'il a changé depuis la question précédente, dis-le et repars du nouveau contexte.${Object.entries(A.map || {}).some(([, k]) => k === 'question') ? `
+Réponds d'abord sur ce contexte. S'il a changé depuis la question précédente, dis-le et repars du nouveau contexte.
+« Dernier clic » est l'élément que le lecteur vient de cliquer ; un clic ne filtre pas la page. Quand il demande « ça », « cette valeur », « à quoi ça correspond », il parle de ce clic : réponds d'abord en une ou deux phrases sur cette valeur (pour un sigle ou un code, sa signification, lue dans la fiche du jeu ou la description du champ ; si tu ne la trouves pas, dis-le), puis seulement les chiffres, avec les filtres de la page.${Object.entries(A.map || {}).some(([, k]) => k === 'question') ? `
 Si ${Object.entries(A.map).filter(([, k]) => k === 'question').map(([v]) => '${' + v + '}')[0]} est renseignée, le lecteur vient de cliquer cette question dans la page : à son premier message, même un simple « oui », réponds directement à cette question.` : ''}
 
 DONNÉES (lis-les avec tes outils, jamais de mémoire)
@@ -16049,7 +16100,18 @@ ${A.analyses ? '\n' + SECTION_ANALYSES + '\n\n' + sectionMep() : ''}`.trim(); }
   const SECTION_ANALYSES = `ANALYSES
 Tu écris les analyses longues dans l'artifact \${artifactName} (portée \${artifactScopeType}, identifiant \${artifactScopeId}).
 Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
-  function varsNouvel() { const S = sources().filter(s => s.k.startsWith('vue:')); const o = {}; if (S.length) for (let i = 1; i <= NSEL; i++) o['selection' + (i > 1 ? i : '')] = 'sel:' + i; o.bloc = 'bloc'; if (aDesSousTitres()) o.detailBloc = 'blocInfo'; if ((DOC().blocks || []).some(b => b.kind === 'iaqf' && b.on !== false)) { o.questionPage = 'question'; o.sujetQuestion = 'sujet'; } return o; }
+  /* 12 déc. (validé) : agent existant — les lignes exactes à ajouter à sa consigne pour qu'il lise les champs de la page qu'il ne lit pas. Le Studio n'écrit rien. */
+  function lignesManquantes(A) { if (!A || A.src !== 'ex') return ''; const S = sources(), lus = new Set(Object.values(A.map || {}).filter(Boolean).map(k => k.replace(/^(vue|filtre|fil):/, ''))), V = varsCtx(A);
+    const F = S.filter(x => x.k.startsWith('fil:') && !lus.has(x.f)), clic = !Object.values(A.map || {}).includes('clic') && S.some(x => x.k === 'clic');
+    if (!F.length && !clic) return ''; const nom = x => { let n = camel(x.lab); if (V.includes(n)) n = camel(x.f); return n; };
+    const L = [...F.map(x => `- Filtre « ${x.lab} » appliqué à la page (vide = toutes les valeurs) : \${${nom(x)}}`), ...(clic ? ['- Dernier élément cliqué (ne filtre pas la page) : ${dernierClic}', "Quand le lecteur demande « ça » ou « cette valeur », il parle du dernier clic : réponds d'abord sur cette valeur (pour un sigle, sa signification d'après la fiche du jeu), puis les chiffres avec les filtres de la page."] : [])];
+    return `<div class="card"><h2>Champs de la page que l’agent ne lit pas</h2><p class="hn">« ${esc(A.nom)} » n’a pas été créé par le Studio : le Studio ne modifie pas sa consigne. Pour qu’il lise ${F.length ? F.length + ' filtre(s)' : ''}${F.length && clic ? ' et ' : ''}${clic ? 'le dernier clic' : ''}, ajoute ces lignes à sa consigne dans agents-admin, puis clique « Relire » : le Studio les reliera seul.</p>
+      <textarea readonly rows="${Math.min(10, L.length + 1)}" style="width:100%;font:12.5px/1.45 ui-monospace,monospace" id="hwe-lignes">${esc(L.join('\n'))}</textarea><button type="button" class="b-side" data-hwcopl style="margin-top:6px">Copier les lignes</button></div>`; }
+  function varsNouvel() { const F = sources().filter(s => s.k.startsWith('fil:')), o = {}, faq = (DOC().blocks || []).some(b => (b.kind === 'iaqf' || (b.kind === 'iacta' && ctaCfg(b).q.length)) && b.on !== false), A0 = ag() || {};
+    /* 12 déc. (validé) : une information nommée par champ filtré ou cliqué, comme sur la page GPS ; au-delà de la place disponible, « autresFiltres » */
+    const fixes = 1 + 1 + (aDesSousTitres() ? 1 : 0) + (faq ? 2 : 0) + 1 /* locale */ + (A0.analyses ? 3 : 0) + 1 /* autres */, place = Math.max(0, 20 - fixes), vus = new Set();
+    F.slice(0, place).forEach(s => { let n = camel(s.lab); if (vus.has(n) || ['bloc', 'detailBloc', 'dernierClic', 'autresFiltres', 'questionPage', 'sujetQuestion'].includes(n)) n = camel(s.f); vus.add(n); o[n] = s.k; });
+    if (F.length) { o.dernierClic = 'clic'; o.autresFiltres = 'autres'; } o.bloc = 'bloc'; if (aDesSousTitres()) o.detailBloc = 'blocInfo'; if ((DOC().blocks || []).some(b => b.kind === 'iaqf' && b.on !== false)) { o.questionPage = 'question'; o.sujetQuestion = 'sujet'; } return o; }
   /* 12 déc. : le détail du bloc n'est transmis que si des blocs ont un sous-titre ; sinon il répète le titre et occupe une place sur 20 */
   const sousTitre = b => String(b.lead || b.sub || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').trim();
   function aDesSousTitres() { return (DOC().blocks || []).some(b => b.on !== false && b.kind !== 'filters' && sousTitre(b) && sousTitre(b) !== String(b.title || '').replace(/\*\*/g, '').trim()); }
@@ -16210,7 +16272,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
         ${ST.err ? `<p class="status er">${esc(ST.err)}</p>` : ''}
         ${ST.liste ? listeAgents(A) : ''}</div>`;
       const D0 = ST.liste && ST.liste.find(a => a.nom === A.nom);
-      if (D0) h += varsCtx(D0).length ? `<div class="card"><h2>Ce que l'agent attend de la page</h2><p class="hn">Variables trouvées dans sa consigne ; chacune devient un attribut de la page, mis à jour à chaque geste du lecteur.</p>${tableCtx(A, false)}</div>` : `<div class="card"><h2>Ce que l'agent attend de la page</h2><p class="status ko">Sa consigne ne lit aucune information de la page : il répondra sans savoir ce que regarde le lecteur. Préfère « Créer un nouvel agent ».</p></div>`;
+      if (D0) h += (varsCtx(D0).length ? `<div class="card"><h2>Ce que l'agent attend de la page</h2><p class="hn">Variables trouvées dans sa consigne ; chacune devient un attribut de la page, mis à jour à chaque geste du lecteur.</p>${tableCtx(A, false)}</div>` : '') + lignesManquantes(A) + (varsCtx(D0).length ? '' : `<div class="card"><h2>Ce que l'agent attend de la page</h2><p class="status ko">Sa consigne ne lit aucune information de la page : il répondra sans savoir ce que regarde le lecteur. Préfère « Créer un nouvel agent ».</p></div>`);
       h += `</div><div>`;
       if (D0) { const V = varsCtx(D0), S9 = sources(), mapped = V.filter(v => (A.map || {})[v] && !aideVar(v, (A.map || {})[v], S9).wa).length, art = (D0.variables || []).includes('artifactName'), doms = [...new Set((D0.mcp || []).flatMap(m => m.domaines).map(domOf))], dOK = doms.includes(portailDonnees()) || doms.includes(domOf(g('HWDOM')));
         h += `<div class="card"><h2>Bilan de compatibilité</h2><div class="bil"><div><b class="${mapped === V.length && V.length ? 'ok' : 'wa'}">${mapped} / ${V.length}</b>informations reliées</div><div><b class="${dOK ? 'ok' : 'wa'}">${dOK ? '✓' : '⚠'}</b>${doms.length ? 'vise ' + esc(doms.join(', ')) : 'aucun portail lu'}${dOK ? '' : ' · les données sont sur ' + esc(portailDonnees())}</div><div><b class="${art ? 'ok' : 'wa'}">${art ? '✓' : '—'}</b>${art ? 'sait remplir Analyses' : 'pas d’analyses'}</div><div><b>${esc(D0.modele || '?')}</b>${esc(D0.modeleId || '')} · ${D0.public ? 'public' : 'privé'}</div></div>
@@ -16282,6 +16344,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
       qa('[data-hwtir]').forEach(c => c.onchange = () => { const A0 = ag(), T = [...(A0.tiroir || [])], n = c.dataset.hwtir, a = (ST.liste || []).find(x => x.nom === n) || {};
         maj({ tiroir: c.checked ? (T.some(x => x.nom === n) || T.length >= 5 ? T : [...T, { nom: n, affiche: a.affiche || n, desc: String(a.description || '').slice(0, 140) }]) : T.filter(x => x.nom !== n) }); re(); });
       qa('[data-hwtdesc]').forEach(c => c.onchange = () => { const A0 = ag(); maj({ tiroir: (A0.tiroir || []).map(x => x.nom === c.dataset.hwtdesc ? { ...x, desc: c.value.trim().slice(0, 140) } : x) }); }); } qa('[data-hwpos]').forEach(r => r.onchange = () => { maj({ position: r.dataset.hwpos }); re(); });
+    { const cl = q('[data-hwcopl]'); if (cl) cl.onclick = () => { try { navigator.clipboard.writeText(q('#hwe-lignes').value); cl.textContent = 'Copiées ✓'; } catch (e) { } }; }
     const cp = q('#hwe-copie'); if (cp) cp.onclick = () => { const t = consigneNouvel(ag()); try { navigator.clipboard.writeText(t); cp.textContent = 'Copiée ✓'; } catch (e) { } };
     /* lecture des ressources de l'espace (modèles, serveurs MCP) pour un nouvel agent */
     const A = ag(); if (A.src !== 'ex' && ext() && A.tenant && !(ST.ress && ST.ress.tenant === A.tenant) && !ST.ressCours && !ST.ressErr) ressources(A.tenant).then(re);
@@ -16341,7 +16404,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   function brancherPanneau() { const HR = window.hwRefresh; if (typeof HR !== 'function' || HR._hwa) return;
     const f = async function () { const r = await HR.apply(this, arguments); try { panneau(); } catch (e) { console.warn(e); } return r; }; f._hwa = 1; window.hwRefresh = f; }
   function brancherSparks() { if (ST._spk) return; ST._spk = 1; const st = document.createElement('style'); st.id = 'hwd-spk-css';
-    st.textContent = HWA_CSS.split('\n').filter(l => /hwa-spark|hwa-ic-/.test(l) && !/@media/.test(l)).map(l => l.replace(/\.hwp /g, '#out ')).join('\n') + '\n#out section[data-id]{position:relative}body.editing #out section[data-id]>.hwd-spk{top:60px}#out .hwd-spk{z-index:6}' + cssDispo('#hwd-dispo', false) + '#hwd-dispo{max-width:1100px;margin:30px auto 40px;padding:18px 22px;border:2px dashed #9aa6ff;border-radius:18px;background:#f6f7ff}#hwd-dispo .hwd-dh{margin:0 0 14px;font:14px/1.5 system-ui;color:#1d2a33}#hwd-dispo .hwa-side,#hwd-dispo .hwa-tir{width:420px;max-width:100%}';
+    st.textContent = HWA_CSS.split('\n').filter(l => /hwa-spark|hwa-ic-/.test(l) && !/@media/.test(l)).map(l => l.replace(/\.hwp /g, '#out ')).join('\n') + '\n#out section[data-id]{position:relative}body.editing #out section[data-id]>.hwd-spk{top:60px}#out .hwd-spk{z-index:6}' + cssDispo('#hwd-dispo', false) + cssDispoDS('#hwd-dispo.ds') + '#hwd-dispo{max-width:1100px;margin:30px auto 40px;padding:18px 22px;border:2px dashed #9aa6ff;border-radius:18px;background:#f6f7ff}#hwd-dispo .hwd-dh{margin:0 0 14px;font:14px/1.5 system-ui;color:#1d2a33}#hwd-dispo .hwa-side,#hwd-dispo .hwa-tir{width:420px;max-width:100%}';
     document.head.appendChild(st);
     const R = g('render'); if (typeof R === 'function') { const f = function () { const r = R.apply(this, arguments); try { sparksApercu(); } catch (e) { } return r; }; new Function('f', 'render = f')(f); }
     setInterval(() => { try { sparksApercu(); } catch (e) { } }, 1200);
@@ -16363,30 +16426,32 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   if (typeof KINDS === 'undefined' || KINDS.dtabs) return;
   const K = 'dtabs', MAXN = 6;
   const IC = '<rect x="2" y="5" width="6" height="4"/><rect x="9" y="5" width="6" height="4" opacity=".35"/><rect x="16" y="5" width="6" height="4" opacity=".35"/><rect x="2" y="9" width="20" height="11" fill="none" stroke="currentColor" stroke-width="1.6"/>';
-  const cfg = b => { const t = (b && b.tabs) || {}; return { n: Math.max(2, Math.min(MAXN, +t.n || 3)), lab: Array.isArray(t.lab) ? t.lab : [], cur: +t.cur || 0 }; };
+  const cfg = b => { const t = (b && b.tabs) || {}; return { ids: Array.isArray(t.ids) ? t.ids : null, n: Math.max(2, Math.min(MAXN, +t.n || 3)), lab: Array.isArray(t.lab) ? t.lab : [], labs: t.labs || {}, cur: +t.cur || 0 }; };
+  /* 12 déc. : les onglets regroupent les blocs COCHÉS dans les réglages, où qu'ils soient dans la page (avant : les N blocs placés dessous) */
+  const candidats = (b, D) => ((D || DOC).blocks || []).filter(x => x !== b && x.on && KINDS[x.kind] && x.kind !== K && !x.slot && x.kind !== 'filters');
   /* blocs regroupés : les N blocs affichés qui suivent, sans franchir un autre bloc Onglets */
   function groupe(b, D) { D = D || DOC; const C = cfg(b), i = D.blocks.indexOf(b), out = []; if (i < 0) return out;
+    if (C.ids) { const pris = new Set(); return C.ids.map(id => D.blocks.find(x => x.id === id && x.on && KINDS[x.kind])).filter(x => x && !pris.has(x.id) && pris.add(x.id)).slice(0, MAXN); }
     for (let j = i + 1; j < D.blocks.length && out.length < C.n; j++) { const x = D.blocks[j]; if (!x.on || !KINDS[x.kind]) continue; if (x.kind === K) break; if (x.slot) continue; out.push(x); }
     return out; }
-  const libelle = (b, x, k) => { const l = String(cfg(b).lab[k] || '').trim(); return l || String(x ? x.title || KINDS[x.kind].label : 'Onglet ' + (k + 1)).replace(/\*\*/g, ''); };
+  const libelle = (b, x, k) => { const C = cfg(b), l = String((x && C.labs[x.id]) || (C.ids ? '' : C.lab[k]) || '').trim(); return l || String(x ? x.title || KINDS[x.kind].label : 'Onglet ' + (k + 1)).replace(/\*\*/g, ''); };
   function liste(b, G, ng, e) { const C = cfg(b), n = ng ? G.length : Math.max(G.length, 1), id = b.id;
     return `<ul class="fr-tabs__list dx-tabl" role="tablist" aria-label="${e(b.title || 'Onglets')}">${Array.from({ length: n }, (_, k) => {
       const lab = e(libelle(b, G[k], k));
       return ng ? `<li role="presentation"><button type="button" class="fr-tabs__tab" id="tab-${id}-${k}" role="tab" aria-controls="pan-${id}-${k}" ng-attr-aria-selected="{{ hwt_${id}.t === ${k} }}" ng-class="{on: hwt_${id}.t === ${k}}" ng-click="hwt_${id}.t = ${k}">${lab}</button></li>`
         : `<li role="presentation"><button type="button" class="fr-tabs__tab${k === Math.min(C.cur, n - 1) ? ' on' : ''}" role="tab" aria-selected="${k === Math.min(C.cur, n - 1)}" data-dtab-go="${k}" data-dtab-b="${id}">${lab}</button></li>`; }).join('')}</ul>`; }
   function dessiner(n, b) { const dans = DOC.blocks.includes(b); // sur la page, la liste des onglets est posée par monter() ; ici, l'aperçu de la galerie
-    n.innerHTML = !dans ? `<div class="dx dx-tabs fr-tabs">${liste(b, [null, null, null], false, esc)}</div>` : !groupe(b).length ? '<p class="blk-note hwd-wa">Aucun bloc à regrouper : placez les blocs voulus juste sous cet élément (Réglages : « Déplacer au-dessus des derniers blocs »).</p>' : ''; }
+    n.innerHTML = !dans ? `<div class="dx dx-tabs fr-tabs">${liste(b, [null, null, null], false, esc)}</div>` : !groupe(b).length ? '<p class="blk-note hwd-wa">Aucun onglet pour l’instant : cochez dans ✎ Régler les blocs à ranger dans les onglets (2 à 6).</p>' : ''; }
   TXD[K] = { label: 'Onglets (DSFR)', d: 'regroupe les blocs placés dessous, un onglet par bloc', ic: IC }; TXK.push(K);
   KINDS[K] = { label: 'Onglets (DSFR)', group: 'DSFR', types: [], tx: 1, notip: 1, icon: ICON(IC), draw: dessiner, hw: () => '', props: proprietes };
   STK.push(K); KORDER.push(K); if (KOBJ.dsfr && !KOBJ.dsfr.includes(K)) KOBJ.dsfr.push(K);
-  { const TD = txDefault; txDefault = function (k) { if (k === K) return { w: 12, tabs: { n: 3, lab: [] } }; return TD.apply(this, arguments); }; }
+  { const TD = txDefault; txDefault = function (k) { if (k === K) return { w: 12, tabs: { ids: [], labs: {} } }; return TD.apply(this, arguments); }; }
 
-  function proprietes(b) { const C = cfg(b), G = groupe(b), i = DOC.blocks.indexOf(b), avant = DOC.blocks.slice(0, i).filter(x => x.on && x.kind !== K && !x.slot).length;
-    return `<div class="hwa-ed"><div class="f">Nombre d’onglets<select data-dtab="n" aria-label="Nombre d’onglets">${[2, 3, 4, 5, 6].map(v => `<option value="${v}"${C.n === v ? ' selected' : ''}>${v} onglets</option>`).join('')}</select>
-      <small>Les ${C.n} blocs placés juste sous cet élément deviennent ses onglets, dans l’ordre de la page. Pour en changer, déplacez les blocs dans la liste.</small></div>
-      <div class="f">Intitulés des onglets${Array.from({ length: C.n }, (_, k) => `<input data-dtab="l${k}" value="${esc(C.lab[k] || '')}" maxlength="60" placeholder="${esc(libelle({ tabs: {} }, G[k], k))}" style="margin-top:4px" aria-label="Intitulé de l’onglet ${k + 1}">`).join('')}<small>Vide : le titre du bloc.</small></div>
-      ${G.length < C.n && avant ? `<button type="button" class="b-side" data-dtab-up>Déplacer au-dessus des ${Math.min(C.n, avant)} derniers blocs</button>` : ''}${G.length < C.n ? `<p class="hwd-wa" style="margin:8px 0 0">${G.length ? `Seulement ${G.length} bloc(s) sous cet élément.` : 'Aucun bloc sous cet élément.'}</p>` : ''}
-      <small class="hint">Élément du Système de Design de l'État : réservé aux sites de l’État.</small></div>`; }
+  function proprietes(b) { const C = cfg(b), G = groupe(b), ids = new Set(G.map(x => x.id)), L = candidats(b);
+    return `<div class="hwa-ed"><div class="f">Blocs rangés dans les onglets (2 à ${MAXN}, un onglet par bloc)${L.map(x => { const on = ids.has(x.id), dans = DOC.blocks.some(y => y !== b && y.kind === K && y.on && groupe(y).some(z => z.id === x.id));
+        return `<label class="chk ${on ? 'on' : ''}" style="margin:4px 0;display:flex;gap:8px;align-items:center"><input type="checkbox" data-dtab-pick="${x.id}"${on ? ' checked' : ''}${!on && (G.length >= MAXN || dans) ? ' disabled' : ''}><span>${esc(String(x.title || KINDS[x.kind].label).replace(/\*\*/g, ''))}${dans ? ' <small>(déjà dans d’autres onglets)</small>' : ''}</span></label>${on ? `<input data-dtab-lab="${x.id}" value="${esc(C.labs[x.id] || '')}" maxlength="60" placeholder="Intitulé de l’onglet : ${esc(libelle({ tabs: {} }, x, 0))}" aria-label="Intitulé de l’onglet pour ce bloc" style="margin:0 0 6px 26px;width:calc(100% - 26px)">` : ''}`; }).join('') || '<small>Aucun autre bloc sur la page.</small>'}
+      <small>Les blocs cochés quittent leur place pour s’afficher dans les onglets, dans l’ordre où vous les cochez. Décocher remet le bloc à sa place.</small></div>
+      ${G.length === 1 ? '<p class="hwd-wa" style="margin:8px 0 0">Cochez au moins un deuxième bloc.</p>' : ''}<small class="hint">Élément du Système de Design de l'État : réservé aux sites de l’État.</small></div>`; }
 
   /* ---- Aperçu : déplacer les blocs regroupés dans le bloc Onglets ---- */
   function monter() { const out = $('out'); if (!out) return;
@@ -16401,18 +16466,17 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
     groupe(b).forEach((x, j) => { const sx = out.querySelector(`section[data-id="${x.id}"]`); if (sx) sx.hidden = j !== k; }); }
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-dtab-go]'); if (!t) return; const b = DOC.blocks.find(x => x.id === t.dataset.dtabB); if (b) { e.preventDefault(); e.stopPropagation(); aller(b, +t.dataset.dtabGo); } }, true);
   /* un bloc choisi dans le menu de droite et rangé dans un onglet fermé : ouvrir son onglet d'abord */
+  window.__dtabOuvrir = n => { if (!n || !n.closest || !n.closest('.dx-tpanes') || !n.dataset || !n.dataset.id) return; const host = n.parentNode.closest('section[data-id]'), b = host && DOC.blocks.find(x => x.id === host.dataset.id); if (b) { const k = groupe(b).findIndex(x => x.id === n.dataset.id); if (k >= 0) aller(b, k); } };
   { const VB = voirBloc; voirBloc = function (n, passe) { try { if (n && !passe && n.closest && n.closest('.dx-tpanes') && n.dataset && n.dataset.id) { const host = n.closest('section[data-id]:not(.dx-tin)') || n.parentNode.closest('section[data-id]'), b = host && DOC.blocks.find(x => x.id === host.dataset.id); if (b) { const k = groupe(b).findIndex(x => x.id === n.dataset.id); if (k >= 0) aller(b, k); } } } catch (e) { } return VB.apply(this, arguments); }; }
   /* liste des blocs du menu de droite : les blocs rangés dans un onglet sont signalés */
   { const PL = plan; plan = function () { const r = PL.apply(this, arguments); try { const S = new Set(); DOC.blocks.filter(b => b.kind === K && b.on).forEach(b => groupe(b).forEach(x => S.add(DOC.blocks.indexOf(x))));
       document.querySelectorAll('#e-plan .pt[data-i]').forEach(p => { const on = S.has(+p.dataset.i); p.classList.toggle('dx-intab', on); if (on && !p.querySelector('.dx-tg')) p.insertAdjacentHTML('afterbegin', '<span class="dx-tg" title="Rangé dans un onglet">⤷</span>'); if (!on) p.querySelectorAll('.dx-tg').forEach(x => x.remove()); }); } catch (e) { } return r; }; }
   /* réglages */
   const majP = () => { render(); try { editor(); } catch (e) { } };
-  document.addEventListener('change', e => { const t = e.target.closest && e.target.closest('[data-dtab]'); if (!t || !SEL || SEL.kind !== K) return; const C = cfg(SEL), k = t.dataset.dtab;
-    if (k === 'n') C.n = +t.value; else { const m = k.match(/^l(\d)$/); if (m) { C.lab[+m[1]] = t.value.trim().slice(0, 60); } }
-    SEL.tabs = { n: C.n, lab: C.lab, cur: Math.min(C.cur, C.n - 1) }; majP(); });
-  document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('[data-dtab-up]')) || !SEL || SEL.kind !== K) return; const b = SEL, C = cfg(b);
-    const i = DOC.blocks.indexOf(b); DOC.blocks.splice(i, 1); const vis = DOC.blocks.map((x, j) => x.on && x.kind !== K && !x.slot ? j : -1).filter(j => j >= 0 && j < i); const at = vis.length ? vis[Math.max(0, vis.length - C.n)] : 0;
-    DOC.blocks.splice(at, 0, b); b.w = 12; majP(); try { toast('Onglets placés au-dessus des derniers blocs'); } catch (x) { } });
+  document.addEventListener('change', e => { const t = e.target.closest && e.target.closest('[data-dtab-pick], [data-dtab-lab]'); if (!t || !SEL || SEL.kind !== K) return; const C = cfg(SEL), ids = groupe(SEL).map(x => x.id), labs = { ...C.labs };
+    if (t.dataset.dtabPick) { const id = t.dataset.dtabPick; SEL.tabs = { ids: t.checked ? [...ids.filter(x => x !== id), id].slice(0, MAXN) : ids.filter(x => x !== id), labs, cur: 0 }; }
+    else { labs[t.dataset.dtabLab] = t.value.trim().slice(0, 60); SEL.tabs = { ids, labs, cur: C.cur }; }
+    majP(); });
 
   /* ---- Export ---- */
   function section(html, id) { const a = html.search(new RegExp(`<section\\b[^>]*\\bid="b-${id}"`)); if (a < 0) return null; let i = a, d = 0; const re = /<section\b|<\/section>/g; re.lastIndex = a;
@@ -16430,6 +16494,43 @@ ${O} .dx-tabl .fr-tabs__tab:hover{background:color-mix(in srgb,var(--c-brand,#00
 ${O} .dx-tabl .fr-tabs__tab:focus-visible{outline:2px solid #0a76f6;outline-offset:2px}${O} .dx-tpanes{border:1px solid #ddd;margin-top:-1px;background:var(--c-card,#fff);padding:4px 0}${O} .dx-tpanes>section,${O} .dx-tpanes>div[id^="b-"]{width:100%;max-width:none;grid-column:1/-1;margin:0}`;
   { const G0 = genHuwise; genHuwise = function (P0, D0) { const r = G0.apply(this, arguments); try { if (r && r.html && (D0 || DOC).blocks.some(b => b.kind === K && b.on)) { r.html = exporter(r.html, D0 || DOC); r.css = (r.css || '') + '\n' + CSS('.hwp'); } } catch (e) { console.warn('onglets', e); } return r; }; }
   { const st = document.createElement('style'); st.id = 'dx-tabs-css'; st.textContent = CSS('#out') + '#e-plan .pt .dx-tg{color:#3355ff;font-weight:800;margin-right:4px}'; document.head.appendChild(st); }
+})();
+
+/* 12 déc. · Retouches générales du Studio.
+   1. Pendant l'édition, un nouveau rendu de la page (largeur 1/3, réglage d'un bloc…) ne fait plus sauter la vue :
+      le bloc sélectionné (ou, à défaut, le premier bloc visible) reste à la même hauteur à l'écran, y compris
+      pendant que les blocs du dessus se redessinent. Si l'utilisateur fait défiler la page entre-temps, on le laisse faire. */
+(function () {
+  if (typeof render !== 'function' || render._ancre) return;
+  const out = () => document.getElementById('out');
+  const scroller = () => { const o = out(); return o && o.scrollHeight > o.clientHeight + 2 && getComputedStyle(o).overflowY !== 'visible' ? o : document.scrollingElement; };
+  const haut = sc => sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top;
+  function ancre() { const o = out(); if (!o) return null; const sc = scroller(), h0 = haut(sc), hv = sc === document.scrollingElement ? innerHeight : sc.clientHeight;
+    let n = typeof SEL !== 'undefined' && SEL ? o.querySelector(`section[data-id="${SEL.id}"]`) : null;
+    if (n) { const t = n.getBoundingClientRect().top - h0; if (t > hv || n.getBoundingClientRect().bottom - h0 < 0) n = null; }
+    if (!n) n = [...o.querySelectorAll('section[data-id]')].find(s => { const r = s.getBoundingClientRect(); return r.bottom - h0 > 40 && r.top - h0 < hv; });
+    return n ? { id: n.dataset.id, d: n.getBoundingClientRect().top - h0, sc } : null; }
+  let jeton = 0;
+  function remettre(A, j, k) { if (j !== jeton) return; const o = out(), n = o && o.querySelector(`section[data-id="${A.id}"]`); if (!n) return;
+    const sc = A.sc, cur = sc.scrollTop; if (A.posee != null && Math.abs(cur - A.posee) > 4) return; // l'utilisateur a fait défiler : on arrête
+    const dd = n.getBoundingClientRect().top - haut(sc) - A.d; if (Math.abs(dd) > 2) sc.scrollTop = cur + dd; A.posee = sc.scrollTop;
+    if (k < 6) setTimeout(() => remettre(A, j, k + 1), [60, 200, 450, 800, 1300, 2000][k]); }
+  const R = render; render = function () { const ed = document.body.classList.contains('editing'), A = ed ? ancre() : null; const r = R.apply(this, arguments);
+    if (A) { const j = ++jeton; remettre(A, j, 0); } return r; };
+  render._ancre = 1;
+  /* 2. Amener un bloc en haut de l'écran (menu de droite, ajout d'un bloc) : saut direct puis maintien, au lieu d'un défilement animé
+        pendant lequel les blocs traversés se dessinent et décalent la cible */
+  if (typeof voirBloc === 'function') { voirBloc = function (n, passe) { if (passe) return; if (n && !n.isConnected && n.dataset && n.dataset.id) n = out() && out().querySelector(`section[data-id="${n.dataset.id}"]`); if (!n) return;
+      try { window.__dtabOuvrir && window.__dtabOuvrir(n); } catch (e) { }
+      const sc = scroller(), tb = document.getElementById('tool'), h0 = sc === document.scrollingElement ? (tb ? Math.max(0, tb.getBoundingClientRect().bottom) : 0) : haut(sc), hv = (sc === document.scrollingElement ? innerHeight : sc.getBoundingClientRect().bottom) - h0;
+      const t = n.getBoundingClientRect().top - h0; if (t >= -2 && t < hv * .45) return;
+      const sec = n.closest('section[data-id]') || n, A = { id: sec.dataset.id, d: (sc === document.scrollingElement ? h0 : 0) + 14, sc };
+      sc.scrollTop += sec.getBoundingClientRect().top - haut(sc) - A.d; A.posee = sc.scrollTop; const j = ++jeton; remettre(A, j, 0); }; }
+  /* 3. Choisir un modèle de page qui n'est pas DSFR retire la charte de l'État : avant, une fois le DSFR activé (par exemple en ajoutant
+        un élément DSFR), tous les modèles s'affichaient en DSFR, sans leur en-tête ni leurs effets. Le bouton DSFR reste disponible ensuite. */
+  const sansDS = d => { try { if (DIRS[d] && !DIRS[d].dsfr && CUR && CUR.dsfr) { CUR.dsfr = false; delete CUR.dsfrDir; const c = document.getElementById('dsfr-on'); if (c) c.checked = false; document.querySelectorAll('#colors .dsfr-opt').forEach(x => x.classList.remove('on')); } } catch (e) { } };
+  { const g = document.getElementById('dirgrid'); if (g) g.addEventListener('click', e => { const m = e.target.closest('.mini'); if (m) sansDS(m.dataset.dir); }, true); }
+  if (typeof videGo === 'function') { const V = videGo; videGo = function (d) { sansDS(d); return V.apply(this, arguments); }; }
 })();
 
 </script>
