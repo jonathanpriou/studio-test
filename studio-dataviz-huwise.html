@@ -2977,7 +2977,7 @@ function props() {
     h += `<details class="kpick"><summary><span class="pi">${K.icon}</span><span>Graphique : <b>${esc(K.label)}</b></span><em>Changer</em></summary><div class="kgrid">${kindTiles(f, b.kind)}</div></details>`;
     if (typeof moreProps === 'function') h += moreProps(b);
   }
-  if (b.kind !== 'filters') h += (typeof tipProps === 'function' && !K.ia ? tipProps(b) : '') + `<details class="kmore"${b.bg ? ' open' : ''}><summary>Fond du bloc</summary>
+  if (b.kind !== 'filters') h += (typeof tipProps === 'function' && !K.ia && !K.notip ? tipProps(b) : '') + `<details class="kmore"${b.bg ? ' open' : ''}><summary>Fond du bloc</summary>
     <div class="f">Couleur de fond<div class="bgrow"><label class="sw sw-l"><input type="checkbox" data-p="bgon" ${b.bg ? 'checked' : ''}><i></i>Couleur personnalisée</label>${b.bg ? `<input type="color" data-p="bg" value="${b.bg}">` : ''}</div></div></details>` + `${pcProps(b)}`;
   if (typeof SLAY === 'function' && SLAY() && !STK.includes(b.kind)) h += `<div class="f">Annotation sous le graphique<textarea data-p="x-ann" rows="2" placeholder="Une phrase qui aide à lire le graphique">${esc(b.ann || '')}</textarea><small>Modèle Data story · entourer un mot de ** pour le mettre en gras.</small></div>`;
   h += fltMember(b) + (typeof bfProps === 'function' ? bfProps(b) : '') + (typeof iaProps === 'function' ? iaProps(b) : '');
@@ -15604,7 +15604,13 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
 
   /* ---------- Lot 11 · lot 4 : réglages gardés dans l'agent, et mise à jour des seuls agents créés par le Studio ---------- */
   const ACCUEIL_FR = `Bonjour ! Je vois ce que vous regardez sur la page : posez une question, ou cliquez sur ✦ à côté d'un graphique.`, ACCUEIL_EN = 'Hello! I can see what you are looking at on the page: ask a question, or click ✦ next to a chart.';
-  function champsVoulus(A) { const fr = String(A.accueil || ACCUEIL_FR).trim(), Q = (A.questions || []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 3);
+  /* 12 déc. (proposition A) : la page ne peut pas envoyer de message au chat ; ses questions (Questions fréquentes, encart) deviennent donc
+     aussi les questions suggérées du chat : un clic sur la page ouvre le chat, où la même question attend en bouton. */
+  function questionsPage(D) { const L = []; ((D || DOC()).blocks || []).filter(b => b.on !== false).forEach(b => { if (b.kind === 'iaqf') qfCfg(b).q.forEach(x => L.push(x.t)); if (b.kind === 'iacta') ctaCfg(b).q.forEach(x => L.push(x)); });
+    return [...new Set(L.map(x => String(x || '').replace(/\{\{|\}\}/g, '').trim()).filter(Boolean))]; }
+  const MAXQ = 6; // ⚠ plafond choisi par le Studio, pas une limite documentée de l'API
+  const questionsChat = A => [...new Set([...questionsPage(), ...(A.questions || []).map(x => String(x || '').trim())].filter(Boolean))].slice(0, MAXQ);
+  function champsVoulus(A) { const fr = String(A.accueil || ACCUEIL_FR).trim(), Q = questionsChat(A);
     return { initial_messages: { fr, en: fr === ACCUEIL_FR ? ACCUEIL_EN : fr }, suggested_questions: Q.length ? { fr: Q, en: Q } : {}, system_prompt: consigneNouvel(A) }; }
   const creeParStudio = A => !!(A && A.on && A.nom && A.src !== 'ex' && A.cree && A.cree.ok);
   function secAgent() { const A = ag(); if (!A || !A.on || !A.nom) return '';
@@ -15656,13 +15662,13 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   async function ouvrirMaj() { const A = ag(); if (!creeParStudio(A)) return; ST.maj = { lecture: true }; rendreMaj();
     const r = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom }, 'studio-agents-reponse', 60000);
     if (r.error) { ST.maj = { err: r.error }; rendreMaj(); return; }
-    try { ST.maj = { cur: r, ch: changements(r, champsVoulus(ag())) }; } catch (e) { ST.maj = { err: 'erreur du Studio : ' + e.message }; } rendreMaj(); }
+    try { sauver({ ...ag(), qChat: ((r.suggested_questions || {}).fr || []) }); ST.maj = { cur: r, ch: changements(r, champsVoulus(ag())) }; } catch (e) { ST.maj = { err: 'erreur du Studio : ' + e.message }; } rendreMaj(); }
   async function confirmerMaj() { const M = ST.maj, A = ag(); if (!M || !M.ch || M.cours) return; M.cours = true; rendreMaj();
     let r = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom, champs: M.ch }, 'studio-agents-reponse', 90000), relu = false;
     if (r.error && /ne répond pas/.test(r.error)) { const r2 = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom }, 'studio-agents-reponse', 60000); if (!r2.error && (M.ana ? (!M.ch.ajout_serveur_artifacts || r2.artifacts) && /\$\{artifactName\}/.test(r2.system_prompt || '') : !Object.keys(changements(r2, champsVoulus(ag()))).length)) { r = { ok: true, modifie: Object.keys(M.ch), serveurs: r2.serveurs }; relu = true; } }
     if (r.error) { ST.maj = { err: r.error }; rendreMaj(); return; }
     if (M.ana && M.ch.ajout_serveur_artifacts && !(r.serveurs || []).includes('huwise-artifacts') && !relu) { ST.maj = { err: 'Enregistré, mais la relecture ne montre pas le serveur huwise-artifacts : vérifie l’agent dans agents-admin.' }; rendreMaj(); return; }
-    sauver({ ...ag(), ...(M.ana ? { analyses: M.ana, art: true, studio: true } : {}), maj: { quand: new Date().toISOString(), champs: r.modifie || Object.keys(M.ch) } }); ST.maj = { fait: r.modifie || Object.keys(M.ch), relu };
+    sauver({ ...ag(), ...(M.ana ? { analyses: M.ana, art: true, studio: true } : {}), maj: { quand: new Date().toISOString(), champs: r.modifie || Object.keys(M.ch) }, ...(M.ch.suggested_questions ? { qChat: M.ch.suggested_questions.fr || [] } : {}) }); ST.maj = { fait: r.modifie || Object.keys(M.ch), relu };
     if (M.ana && ag().src === 'ex' && ext()) lire(ag().tenant || '').then(() => { rendre(); majEd(); }); rendreMaj(); rendre(); majEd(); }
 
   /* ---------- Lot 11 · bloc « Questions fréquentes » ---------- */
@@ -15671,18 +15677,22 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function qfApercu(b) { const C = qfCfg(b), A = ag(), lit = A && Object.values(A.map || {}).includes('question');
     return `<div class="hwq ${C.disp === 'liste' ? 'li' : ''}">${C.q.map(x => `<button type="button" tabindex="-1"><span>${esc(x.t)}</span></button>`).join('')}</div>
       <p class="hwc-note${lit ? '' : ' hwd-wa'}">${!A || !A.nom ? 'Aucun agent réglé.' : lit ? `Un clic ${C.ouvre === 'chat' ? 'transmet la question au chat intégré' : 'ouvre l’assistant et lui transmet la question'} ; le lecteur la valide dans le chat (la page ne peut pas envoyer de message à sa place).` : 'L’agent ne lit pas la question cliquée : relie « Question cliquée » à l’une de ses informations à l’étape Agent' + (creeParStudio(A) ? ', puis mets l’agent à jour.' : '.')}</p>`; }
+  function aideQ() { const A = ag(); if (!A || !A.on || !A.nom) return '<small>Un clic ouvre l’assistant.</small>';
+    if (A.src === 'ex') return '<small>Un clic ouvre l’assistant et lui transmet la question en contexte. Agent existant : le Studio ne peut pas l’ajouter aux questions du chat ; le lecteur écrit « oui » pour l’envoyer.</small>';
+    const cur = creeParStudio(A) && A.qChat, manque = creeParStudio(A) && (!cur || questionsPage().some(q => !cur.includes(q)));
+    return `<small>Un clic ouvre l’assistant ; la question y apparaît en bouton (questions suggérées du chat), un clic l’envoie. Elle ne s’affiche qu’en début de conversation.</small>${manque ? '<p class="hwd-wa" style="margin:6px 0 0">À reporter dans l’agent : « Voir les changements et mettre à jour l’agent », ci-dessous.</p>' : ''}`; }
   function qfProps(b) { const C = qfCfg(b), A = ag(), chat = (DOC().blocks || []).find(x => x.kind === 'iachat' && x.on !== false);
     const seg = (k, L, v) => `<div class="hwseg">${L.map(([x, l]) => `<label class="${String(v) === String(x) ? 'on' : ''}"><input type="radio" name="hwq-${k}" data-iaqf="${k}" value="${esc(x)}"${String(v) === String(x) ? ' checked' : ''}>${esc(l)}</label>`).join('')}</div>`;
     return `<div class="hwa-ed">
       <div class="f">Questions (3 au plus) et sujet transmis à l'agent${C.q.map((x, i) => `<div class="hwqr"><input data-iaqf="t${i}" value="${esc(x.t)}" maxlength="120" aria-label="Question ${i + 1}"><select data-iaqf="s${i}" aria-label="Sujet de la question ${i + 1}">${SUJETS.map(([k, l]) => `<option value="${k}"${k === x.s ? ' selected' : ''}>${l}</option>`).join('')}</select><button type="button" data-iaqf-del="${i}" aria-label="Retirer la question ${i + 1}">✕</button></div>`).join('')}
-        ${C.q.length < 3 ? '<button type="button" class="b-side" data-iaqf-add>+ Ajouter une question</button>' : ''}<small>Un clic ouvre l'assistant et lui transmet la question et son sujet ; le lecteur la valide dans le chat.</small></div>
+        ${C.q.length < 3 ? '<button type="button" class="b-side" data-iaqf-add>+ Ajouter une question</button>' : ''}${aideQ()}</div>
       <div class="f">Disposition${seg('disp', [['puces', 'Puces'], ['liste', 'Liste']], C.disp)}</div>
       <div class="f">Ouvre${seg('ouvre', chat ? [['lanceur', 'Le bouton de l’assistant'], ['chat', 'Le chat intégré de la page']] : [['lanceur', 'Le bouton de l’assistant']], chat ? C.ouvre : 'lanceur')}${C.ouvre === 'chat' && chat ? '<small>Le clic transmet la question au chat intégré, sans faire défiler la page : un lien d’ancre change l’adresse de la page sur le portail (constaté le 12 déc.). Une phrase indique au lecteur où écrire.</small>' : ''}</div>
-      <p class="hwa-ap">Ces questions sont propres à la page ; elles ne changent pas les questions suggérées dans le chat, réglées ci-dessous.</p>
       ${secAgent()}</div>`; }
   function qfHw(b) { const A0 = ag(); if (!(A0 && A0.on && A0.nom)) return VIDE('aucun agent réglé dans le Studio (étape Agent)'); const C = qfCfg(b), chat = (DOC().blocks || []).find(x => x.kind === 'iachat' && x.on !== false), vers = C.ouvre === 'chat' && chat;
     return `<ul class="hwa-qf ${C.disp === 'liste' ? 'li' : ''}">${C.q.map(x => { const t = esc(jsq(String(x.t).replace(/\{\{|\}\}/g, ''))), s = esc(jsq(x.s));
-      return `<li><button type="button" ng-click="hwa.question = '${t}'; hwa.sujet = '${s}'${vers ? '' : '; hwa.ag &amp;&amp; hwa.ag.open()'}" ng-class="{on: hwa.question === '${t}'}">${esc(String(x.t).replace(/\{\{|\}\}/g, ''))}</button></li>`; }).join('')}</ul>${vers ? `<p class="hwa-qn" ng-if="hwa.question">Question transmise au chat de la page, plus bas : écrivez « oui » pour l’envoyer.</p>` : ''}`; }
+      return `<li><button type="button" ng-click="hwa.question = '${t}'; hwa.sujet = '${s}'${vers ? '' : '; hwa.ag &amp;&amp; hwa.ag.open()'}" ng-class="{on: hwa.question === '${t}'}">${esc(String(x.t).replace(/\{\{|\}\}/g, ''))}</button></li>`; }).join('')}</ul>${vers ? `<p class="hwa-qn" ng-if="hwa.question">Question transmise au chat de la page, plus bas : écrivez « oui » pour l’envoyer.</p>` : noteQ()}`; }
+  function noteQ() { const A = ag(); return `<p class="hwa-qn" ng-if="hwa.question">${A && A.src === 'ex' ? 'L’assistant est ouvert : écrivez « oui » pour lui poser cette question.' : 'L’assistant est ouvert : cliquez sur la question qu’il propose pour l’envoyer.'}</p>`; }
 
   /* ---------- Lot 11 · lot 5 : page vide et page proposée avec assistant dès le départ ---------- */
   function brancherDepart() { const sm = $('#startm'), g0 = sm && sm.querySelector('.startg'); if (!g0 || $('#st-ia')) return;
@@ -15740,11 +15750,11 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (ng && !lch) return VIDE(ok ? 'l’encart ouvre le bouton d’assistant flottant, masqué sur cette page' : 'aucun agent réglé dans le Studio (étape Agent)');
     const clic = x => ng ? ` ng-click="${x ? `hwa.question = '${esc(jsq(String(x).replace(/\{\{|\}\}/g, '')))}'; hwa.sujet = 'synthese'; ` : ''}hwa.ag &amp;&amp; hwa.ag.open()"` : ' tabindex="-1"';
     return `<div class="hwa-cta"><span class="hwa-qb-orb hwa-ic-${icone(A)}" aria-hidden="true"><i>${SVG[icone(A)]}</i></span><div><p class="hwa-cta-t">${e(C.titre)}</p><p class="hwa-cta-x">${e(C.texte)}</p>
-      <div class="hwa-cta-a"><button type="button" class="hwa-cta-b"${clic('')}>${e(C.bouton)}</button>${C.q.map(x => `<button type="button" class="hwa-cta-q"${clic(x)}>${e(x)}</button>`).join('')}</div></div></div>${!ng && ok && !lch ? '<p class="hwc-note hwd-wa">Le bouton d’assistant flottant est masqué : cet encart ne s’affichera pas.</p>' : ''}`; }
+      <div class="hwa-cta-a"><button type="button" class="hwa-cta-b"${clic('')}>${e(C.bouton)}</button>${C.q.map(x => `<button type="button" class="hwa-cta-q"${clic(x)}>${e(x)}</button>`).join('')}</div>${ng && C.q.length ? noteQ() : ''}</div></div>${!ng && ok && !lch ? '<p class="hwc-note hwd-wa">Le bouton d’assistant flottant est masqué : cet encart ne s’affichera pas.</p>' : ''}`; }
   function ctaProps(b) { const C = ctaCfg(b);
     return `<div class="hwa-ed"><div class="f">Accroche<input data-iacta="titre" value="${esc(C.titre)}" maxlength="80"></div><div class="f">Texte<textarea data-iacta="texte" rows="2" maxlength="200">${esc(C.texte)}</textarea></div>
       <div class="f">Libellé du bouton<input data-iacta="bouton" value="${esc(C.bouton)}" maxlength="40"></div>
-      <div class="f">Questions proposées (3 au plus, facultatif)${[0, 1, 2].map(i => `<input data-iacta="q${i}" value="${esc(C.q[i] || '')}" maxlength="100" placeholder="Question ${i + 1}" style="margin-top:4px">`).join('')}<small>Un clic ouvre l’assistant et lui transmet la question ; le lecteur la valide dans le chat.</small></div>${secAgent()}</div>`; }
+      <div class="f">Questions proposées (3 au plus, facultatif)${[0, 1, 2].map(i => `<input data-iacta="q${i}" value="${esc(C.q[i] || '')}" maxlength="100" placeholder="Question ${i + 1}" style="margin-top:4px">`).join('')}${aideQ()}</div>${secAgent()}</div>`; }
 
   /* L'écran « Agent » du parcours, ouvert depuis l'éditeur du Studio (ajout d'un bloc agent, menu Édition) */
   function ouvrirAgent() { let m = $('#hwa-modal'); if (!m) { m = document.createElement('div'); m.id = 'hwa-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Agent de la page');
@@ -15924,7 +15934,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   function aDesSousTitres() { return (DOC().blocks || []).some(b => b.on !== false && b.kind !== 'filters' && sousTitre(b) && sousTitre(b) !== String(b.title || '').replace(/\*\*/g, '').trim()); }
   function nomDefaut() { return ('assistant-' + norm(P().ds || titrePage()).replace(/ /g, '-')).replace(/^studio-/, '').slice(0, 50).replace(/-+$/, ''); }
   function envoi(A) { return { technical_name: A.nom, display_name: A.affiche, display_names: { fr: A.affiche, en: A.affiche }, description: `Assistant de la page « ${titrePage()} » (${portailPage()}), créé par le Studio dataviz.`,
-    system_prompt: consigneNouvel(A), suggested_questions: (A.questions || []).filter(Boolean).length ? champsVoulus(A).suggested_questions : null, /* l'API exige une entrée « en » (langue de repli) */
+    system_prompt: consigneNouvel(A), suggested_questions: questionsChat(A).length ? champsVoulus(A).suggested_questions : null, /* l'API exige une entrée « en » (langue de repli) */
     initial_messages: champsVoulus(A).initial_messages, model_id: A.modele || null, mcp_server_ids: A.serveurs || [] }; }
   function serveursProposes(R, A) { if (!R) return []; const pd = portailDonnees(), al = domOf(g('HWDOM')); const vise = x => x.domaines.map(domOf).some(d => d === pd || (al && d === al));
     const ex = R.serveurs.filter(x => /explore-(catalog|records)|huwise-mcp-production/.test(x.nom) && vise(x)).map(x => x.id);
@@ -15932,7 +15942,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   async function creer() { const A = ag(); ST.creation = { cours: true }; rendre();
     let r = await msg('studio-agent-creer', { tenant: A.tenant || '', agent: envoi(A) }, 'studio-agents-reponse', 180000);
     if (r.error && /ne répond pas/.test(r.error)) { /* 12 déc. : la création peut aboutir sans que la réponse revienne ; on relit l'espace */ const L = await msg('studio-agents-liste', { tenant: A.tenant || '' }, 'studio-agents-reponse', 45000), x = (L.agents || []).find(y => y.nom === A.nom); if (x) r = { ok: true, tenant: L.tenant, nom: x.nom, relu: true }; }
-    if (r.error) ST.creation = { err: r.error }; else { ST.creation = null; sauver({ ...ag(), cree: { ok: true, id: r.objet_id || null, tenant: r.tenant, quand: new Date().toISOString() } }); ST.liste = null; }
+    if (r.error) ST.creation = { err: r.error }; else { ST.creation = null; sauver({ ...ag(), qChat: questionsChat(ag()), cree: { ok: true, id: r.objet_id || null, tenant: r.tenant, quand: new Date().toISOString() } }); ST.liste = null; }
     rendre(); }
 
   /* ---------- Serveurs MCP dédiés au portail des données (extension 2.8) ---------- */
@@ -16206,8 +16216,85 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 0)); else setTimeout(init, 0);
   setTimeout(init, 1500);
   const api = { ecran: (h, apres) => { init(); ST.host = h; ST.mode = 'ecran'; ST.apres = apres; ecran(h); }, resume: h => { init(); ST.host = h; ST.mode = 'resume'; ST.apres = null; resume(h); }, pret: agentPret, rendre, lire, tester,
-    _test: { manquants, setMcp: x => { ST.mcp = x; }, setListe: (l, t) => { ST.liste = l.filter(a => !STUDIO_INTERNE.test(a.nom)); ST.tenant = t || ''; }, setRess: r => { ST.ress = r; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab, envoi, ST } };
+    _test: { manquants, setMcp: x => { ST.mcp = x; }, setListe: (l, t) => { ST.liste = l.filter(a => !STUDIO_INTERNE.test(a.nom)); ST.tenant = t || ''; }, setRess: r => { ST.ress = r; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab, champsVoulus, questionsPage, changements, envoi, ST } };
   if (window.StudioIA) window.StudioIA.assistant = api; else window.StudioIA = { assistant: api };
+})();
+
+/* 12 déc. · Élément DSFR « Onglets » : regroupe les N blocs placés juste sous lui, un onglet par bloc.
+   Studio : les blocs regroupés sont déplacés dans le bloc Onglets à l'aperçu ; un seul est visible.
+   Export : onglets au balisage DSFR (fr-tabs), pilotés par AngularJS sans JavaScript ; ng-if pour qu'un graphique
+   soit dessiné à l'ouverture de son onglet, à la bonne largeur. */
+(function () {
+  if (typeof KINDS === 'undefined' || KINDS.dtabs) return;
+  const K = 'dtabs', MAXN = 6;
+  const IC = '<rect x="2" y="5" width="6" height="4"/><rect x="9" y="5" width="6" height="4" opacity=".35"/><rect x="16" y="5" width="6" height="4" opacity=".35"/><rect x="2" y="9" width="20" height="11" fill="none" stroke="currentColor" stroke-width="1.6"/>';
+  const cfg = b => { const t = (b && b.tabs) || {}; return { n: Math.max(2, Math.min(MAXN, +t.n || 3)), lab: Array.isArray(t.lab) ? t.lab : [], cur: +t.cur || 0 }; };
+  /* blocs regroupés : les N blocs affichés qui suivent, sans franchir un autre bloc Onglets */
+  function groupe(b, D) { D = D || DOC; const C = cfg(b), i = D.blocks.indexOf(b), out = []; if (i < 0) return out;
+    for (let j = i + 1; j < D.blocks.length && out.length < C.n; j++) { const x = D.blocks[j]; if (!x.on || !KINDS[x.kind]) continue; if (x.kind === K) break; if (x.slot) continue; out.push(x); }
+    return out; }
+  const libelle = (b, x, k) => { const l = String(cfg(b).lab[k] || '').trim(); return l || String(x ? x.title || KINDS[x.kind].label : 'Onglet ' + (k + 1)).replace(/\*\*/g, ''); };
+  function liste(b, G, ng, e) { const C = cfg(b), n = ng ? G.length : Math.max(G.length, 1), id = b.id;
+    return `<ul class="fr-tabs__list dx-tabl" role="tablist" aria-label="${e(b.title || 'Onglets')}">${Array.from({ length: n }, (_, k) => {
+      const lab = e(libelle(b, G[k], k));
+      return ng ? `<li role="presentation"><button type="button" class="fr-tabs__tab" id="tab-${id}-${k}" role="tab" aria-controls="pan-${id}-${k}" ng-attr-aria-selected="{{ hwt_${id}.t === ${k} }}" ng-class="{on: hwt_${id}.t === ${k}}" ng-click="hwt_${id}.t = ${k}">${lab}</button></li>`
+        : `<li role="presentation"><button type="button" class="fr-tabs__tab${k === Math.min(C.cur, n - 1) ? ' on' : ''}" role="tab" aria-selected="${k === Math.min(C.cur, n - 1)}" data-dtab-go="${k}" data-dtab-b="${id}">${lab}</button></li>`; }).join('')}</ul>`; }
+  function dessiner(n, b) { const dans = DOC.blocks.includes(b); // sur la page, la liste des onglets est posée par monter() ; ici, l'aperçu de la galerie
+    n.innerHTML = !dans ? `<div class="dx dx-tabs fr-tabs">${liste(b, [null, null, null], false, esc)}</div>` : !groupe(b).length ? '<p class="blk-note hwd-wa">Aucun bloc à regrouper : placez les blocs voulus juste sous cet élément (Réglages : « Déplacer au-dessus des derniers blocs »).</p>' : ''; }
+  TXD[K] = { label: 'Onglets (DSFR)', d: 'regroupe les blocs placés dessous, un onglet par bloc', ic: IC }; TXK.push(K);
+  KINDS[K] = { label: 'Onglets (DSFR)', group: 'DSFR', types: [], tx: 1, notip: 1, icon: ICON(IC), draw: dessiner, hw: () => '', props: proprietes };
+  STK.push(K); KORDER.push(K); if (KOBJ.dsfr && !KOBJ.dsfr.includes(K)) KOBJ.dsfr.push(K);
+  { const TD = txDefault; txDefault = function (k) { if (k === K) return { w: 12, tabs: { n: 3, lab: [] } }; return TD.apply(this, arguments); }; }
+
+  function proprietes(b) { const C = cfg(b), G = groupe(b), i = DOC.blocks.indexOf(b), avant = DOC.blocks.slice(0, i).filter(x => x.on && x.kind !== K && !x.slot).length;
+    return `<div class="hwa-ed"><div class="f">Nombre d’onglets<select data-dtab="n" aria-label="Nombre d’onglets">${[2, 3, 4, 5, 6].map(v => `<option value="${v}"${C.n === v ? ' selected' : ''}>${v} onglets</option>`).join('')}</select>
+      <small>Les ${C.n} blocs placés juste sous cet élément deviennent ses onglets, dans l’ordre de la page. Pour en changer, déplacez les blocs dans la liste.</small></div>
+      <div class="f">Intitulés des onglets${Array.from({ length: C.n }, (_, k) => `<input data-dtab="l${k}" value="${esc(C.lab[k] || '')}" maxlength="60" placeholder="${esc(libelle({ tabs: {} }, G[k], k))}" style="margin-top:4px" aria-label="Intitulé de l’onglet ${k + 1}">`).join('')}<small>Vide : le titre du bloc.</small></div>
+      ${G.length < C.n && avant ? `<button type="button" class="b-side" data-dtab-up>Déplacer au-dessus des ${Math.min(C.n, avant)} derniers blocs</button>` : ''}${G.length < C.n ? `<p class="hwd-wa" style="margin:8px 0 0">${G.length ? `Seulement ${G.length} bloc(s) sous cet élément.` : 'Aucun bloc sous cet élément.'}</p>` : ''}
+      <small class="hint">Élément du Système de Design de l'État : réservé aux sites de l’État.</small></div>`; }
+
+  /* ---- Aperçu : déplacer les blocs regroupés dans le bloc Onglets ---- */
+  function monter() { const out = $('out'); if (!out) return;
+    DOC.blocks.filter(b => b.kind === K && b.on).forEach(b => { const s = out.querySelector(`section[data-id="${b.id}"]`); if (!s) return; const G = groupe(b), hote = s.querySelector(':scope > .blk-in') || s; let pn = hote.querySelector(':scope > .dx-tpanes');
+      if (!pn) { pn = document.createElement('div'); pn.className = 'dx-tpanes fr-tabs__panel'; pn.setAttribute('role', 'tabpanel'); hote.appendChild(pn); }
+      const cur = Math.min(cfg(b).cur, Math.max(0, G.length - 1)); hote.querySelectorAll(':scope > .dx-tabs').forEach(x => x.remove());
+      if (G.length) { const u = document.createElement('div'); u.className = 'dx dx-tabs fr-tabs'; u.innerHTML = liste(b, G, false, esc); hote.insertBefore(u, pn); u.querySelectorAll('[data-dtab-go]').forEach(x => { const on = +x.dataset.dtabGo === cur; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); }); }
+      G.forEach((x, k) => { const sx = out.querySelector(`section[data-id="${x.id}"]`); if (!sx) return; if (sx.parentNode !== pn) pn.appendChild(sx); sx.hidden = k !== cur; sx.classList.add('dx-tin'); }); }); }
+  { const R = render; render = function () { const r = R.apply(this, arguments); try { monter(); } catch (e) { console.warn(e); } return r; }; }
+  function aller(b, k) { b.tabs = { ...cfg(b), cur: k }; const out = $('out'), s = out && out.querySelector(`section[data-id="${b.id}"]`); if (!s) return;
+    s.querySelectorAll('[data-dtab-go]').forEach(x => { const on = +x.dataset.dtabGo === k; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+    groupe(b).forEach((x, j) => { const sx = out.querySelector(`section[data-id="${x.id}"]`); if (sx) sx.hidden = j !== k; }); }
+  document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-dtab-go]'); if (!t) return; const b = DOC.blocks.find(x => x.id === t.dataset.dtabB); if (b) { e.preventDefault(); e.stopPropagation(); aller(b, +t.dataset.dtabGo); } }, true);
+  /* un bloc choisi dans le menu de droite et rangé dans un onglet fermé : ouvrir son onglet d'abord */
+  { const VB = voirBloc; voirBloc = function (n, passe) { try { if (n && !passe && n.closest && n.closest('.dx-tpanes') && n.dataset && n.dataset.id) { const host = n.closest('section[data-id]:not(.dx-tin)') || n.parentNode.closest('section[data-id]'), b = host && DOC.blocks.find(x => x.id === host.dataset.id); if (b) { const k = groupe(b).findIndex(x => x.id === n.dataset.id); if (k >= 0) aller(b, k); } } } catch (e) { } return VB.apply(this, arguments); }; }
+  /* liste des blocs du menu de droite : les blocs rangés dans un onglet sont signalés */
+  { const PL = plan; plan = function () { const r = PL.apply(this, arguments); try { const S = new Set(); DOC.blocks.filter(b => b.kind === K && b.on).forEach(b => groupe(b).forEach(x => S.add(DOC.blocks.indexOf(x))));
+      document.querySelectorAll('#e-plan .pt[data-i]').forEach(p => { const on = S.has(+p.dataset.i); p.classList.toggle('dx-intab', on); if (on && !p.querySelector('.dx-tg')) p.insertAdjacentHTML('afterbegin', '<span class="dx-tg" title="Rangé dans un onglet">⤷</span>'); if (!on) p.querySelectorAll('.dx-tg').forEach(x => x.remove()); }); } catch (e) { } return r; }; }
+  /* réglages */
+  const majP = () => { render(); try { editor(); } catch (e) { } };
+  document.addEventListener('change', e => { const t = e.target.closest && e.target.closest('[data-dtab]'); if (!t || !SEL || SEL.kind !== K) return; const C = cfg(SEL), k = t.dataset.dtab;
+    if (k === 'n') C.n = +t.value; else { const m = k.match(/^l(\d)$/); if (m) { C.lab[+m[1]] = t.value.trim().slice(0, 60); } }
+    SEL.tabs = { n: C.n, lab: C.lab, cur: Math.min(C.cur, C.n - 1) }; majP(); });
+  document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('[data-dtab-up]')) || !SEL || SEL.kind !== K) return; const b = SEL, C = cfg(b);
+    const i = DOC.blocks.indexOf(b); DOC.blocks.splice(i, 1); const vis = DOC.blocks.map((x, j) => x.on && x.kind !== K && !x.slot ? j : -1).filter(j => j >= 0 && j < i); const at = vis.length ? vis[Math.max(0, vis.length - C.n)] : 0;
+    DOC.blocks.splice(at, 0, b); b.w = 12; majP(); try { toast('Onglets placés au-dessus des derniers blocs'); } catch (x) { } });
+
+  /* ---- Export ---- */
+  function section(html, id) { const a = html.search(new RegExp(`<section\\b[^>]*\\bid="b-${id}"`)); if (a < 0) return null; let i = a, d = 0; const re = /<section\b|<\/section>/g; re.lastIndex = a;
+    let m; while ((m = re.exec(html))) { d += m[0] === '</section>' ? -1 : 1; if (!d) return [a, m.index + m[0].length]; } return null; }
+  function exporter(html, D) { (D.blocks || []).filter(b => b.kind === K && b.on).forEach(b => { const G = groupe(b, D); const sb = section(html, b.id); if (!sb) return;
+      const parts = []; G.forEach(x => { const r = section(html, x.id); if (!r) return; parts.push(html.slice(r[0], r[1]).replace(/^<section\b/, '<div').replace(/<\/section>$/, '</div>')); html = html.slice(0, r[0]) + html.slice(r[1]); });
+      const sb2 = section(html, b.id); if (!sb2) return; const id = b.id;
+      const tabs = parts.length ? `<div class="fr-tabs dx-tabs" ng-init="hwt_${id} = {t: 0}">${liste(b, G.slice(0, parts.length), true, hesc)}${parts.map((p, k) => `<div class="fr-tabs__panel dx-tpanes" id="pan-${id}-${k}" role="tabpanel" aria-labelledby="tab-${id}-${k}" ng-if="hwt_${id}.t === ${k}">${p}</div>`).join('')}</div>` : '';
+      const S = html.slice(sb2[0], sb2[1]), j = S.lastIndexOf('</section>'), k2 = S.lastIndexOf('</div>', j);
+      html = html.slice(0, sb2[0]) + S.slice(0, k2) + tabs + S.slice(k2) + html.slice(sb2[1]); });
+    return html; }
+  const CSS = (O) => `${O} .dx-tabs{margin:4px 0 0}${O} .dx-tpanes>section{display:block}${O} section.k-dtabs>.blk-in{display:block!important}${O} section.k-dtabs>.blk-in>.blk-head{position:static!important;max-width:none;margin-bottom:14px}${O} section.k-dtabs{min-height:0!important}${O} .blk-in>.dx-tabs,${O} .blk-in>.dx-tpanes{grid-column:1/-1;flex:0 0 100%;width:100%;min-width:0}${O} .dx-tabl{flex-direction:row}${O} .dx-tabl{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end}
+${O} .dx-tabl li{margin:0}${O} .dx-tabl .fr-tabs__tab{border:0;border-radius:0;background:color-mix(in srgb,var(--c-brand,#000091) 10%,#fff);color:var(--c-ink,#161616);font:600 .95rem/1.4 inherit;padding:.55rem 1rem;cursor:pointer;border-top:2px solid transparent}
+${O} .dx-tabl .fr-tabs__tab:hover{background:color-mix(in srgb,var(--c-brand,#000091) 18%,#fff)}${O} .dx-tabl .fr-tabs__tab.on{background:var(--c-card,#fff);color:var(--c-brand,#000091);border-top-color:var(--c-brand,#000091);box-shadow:inset 1px 0 0 #ddd,inset -1px 0 0 #ddd}
+${O} .dx-tabl .fr-tabs__tab:focus-visible{outline:2px solid #0a76f6;outline-offset:2px}${O} .dx-tpanes{border:1px solid #ddd;margin-top:-1px;background:var(--c-card,#fff);padding:4px 0}${O} .dx-tpanes>section,${O} .dx-tpanes>div[id^="b-"]{width:100%;max-width:none;grid-column:1/-1;margin:0}`;
+  { const G0 = genHuwise; genHuwise = function (P0, D0) { const r = G0.apply(this, arguments); try { if (r && r.html && (D0 || DOC).blocks.some(b => b.kind === K && b.on)) { r.html = exporter(r.html, D0 || DOC); r.css = (r.css || '') + '\n' + CSS('.hwp'); } } catch (e) { console.warn('onglets', e); } return r; }; }
+  { const st = document.createElement('style'); st.id = 'dx-tabs-css'; st.textContent = CSS('#out') + '#e-plan .pt .dx-tg{color:#3355ff;font-weight:800;margin-right:4px}'; document.head.appendChild(st); }
 })();
 
 </script>
