@@ -15402,6 +15402,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
 .hwp .hwa-spark:hover,.hwp .hwa-spark:focus-visible{box-shadow:0 0 0 3px var(--c-accent,#e5b04a);outline:none}
 @media print{.hwp .hwa-spark{display:none}}
 /* Lot 11 · chat intégré : le widget remplit son conteneur ; au-delà de 800 px son rendu est irrégulier */
+.hwp .hwa-anag{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:16px;align-items:stretch}.hwp .hwa-anac{border-radius:14px;overflow:hidden}.hwp .hwa-anac ods-agent{display:block;height:100%}
+@media (max-width:800px){.hwp .hwa-anag{grid-template-columns:1fr}.hwp .hwa-anac{height:360px!important}}
 .hwp .hwa-ana{width:100%;border-radius:14px;overflow:hidden;background:#fff}.hwp .hwa-ana ods-artifact{display:block;height:100%}
 .hwp .hwa-qf{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}.hwp .hwa-qf.li{flex-direction:column}.hwp .hwa-qn{margin:8px 0 0;font-size:.9em;opacity:.85}.hwp .hwa-qf button.on{background:var(--c-brand,#3355ff);color:#fff}
 .hwp .hwa-qf button,.hwp .hwa-qf a{display:inline-block;border:1.5px solid var(--c-brand,#3355ff);background:transparent;color:var(--c-brand,#3355ff);border-radius:999px;padding:8px 16px;font:inherit;font-weight:600;text-align:left;cursor:pointer;text-decoration:none}.hwp .hwa-qf.li button,.hwp .hwa-qf.li a{border-radius:10px;width:100%}.hwp .hwa-qf button:focus-visible,.hwp .hwa-qf a:focus-visible{outline:3px solid var(--c-accent,#e5b04a);outline-offset:2px}
@@ -15468,7 +15470,8 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       props: chatProps };
     try { const IC = g('ICON'); if (typeof IC === 'function') K.iachat.icon = IC(ICO_CHAT); } catch (e) { }
     K.iaana = { label: 'Analyse rédigée par l’assistant', group: 'Agents IA', types: [], ia: 1, icon: '', draw: (n, b) => { cssIcone(); n.innerHTML = anaApercu(b); },
-      hw: (c, i, f, fn, f2, fn2, b) => `<div class="hwa-ana" style="height:${+anaCfg(b).h || 640}px"><ods-artifact data-hwa-ana="${esc(b.id)}"></ods-artifact></div>`, props: anaProps };
+      hw: (c, i, f, fn, f2, fn2, b) => { const C = anaCfg(b), h = +C.h || 640, pan = `<div class="hwa-ana" style="height:${h}px"><ods-artifact data-hwa-ana="${esc(b.id)}"></ods-artifact></div>`;
+        return C.saisie === 'bloc' ? `<div class="hwa-anag"><div class="hwa-anac" style="height:${h}px"><ods-agent data-hwa-anachat="${esc(b.id)}"></ods-agent></div>${pan}</div>` : pan; }, props: anaProps };
     try { const IC = g('ICON'); if (typeof IC === 'function') K.iaana.icon = IC(ICO_ANA); } catch (e) { }
     K.iaqf = { label: 'Questions fréquentes', group: 'Agents IA', types: [], ia: 1, icon: '', draw: (n, b) => { n.innerHTML = qfApercu(b); }, hw: (c, i, f, fn, f2, fn2, b) => qfHw(b), props: qfProps };
     try { const IC = g('ICON'); if (typeof IC === 'function') K.iaqf.icon = IC(ICO_QF); } catch (e) { }
@@ -15488,7 +15491,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   }
   /* ---------- Lot 11 · bloc « Analyse rédigée par l'assistant » (panneau d'artifact) ---------- */
   const artOK = A => !!(A && A.analyses && (A.src === 'ex' ? A.art : true));
-  const anaCfg = b => ({ decl: 'chat', h: 640, portee: 'page', sid: '', q: 'Analyse complète de cette page', ...((b && b.ana) || {}) });
+  const anaCfg = b => ({ decl: 'chat', h: 640, portee: 'page', sid: '', q: 'Analyse complète de cette page', saisie: 'bloc', ph: 'Demandez une analyse : un arrondissement, une comparaison…', ...((b && b.ana) || {}) });
   const uuid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
   const UUIDRE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   /* Identifiant de portée fixé : nécessaire si l'analyse est préparée par le Studio ou partagée entre pages ; sinon la plateforme le calcule (domaine + page) */
@@ -15498,18 +15501,25 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function activerAnalyses() { const A = ag(); if (!A || A.analyses) return; const cree = A.cree && A.cree.ok; if (A.src !== 'ex' && !cree) sauver({ ...A, analyses: nomAnalyse(), _servInit: 0 }); }
   function etatAnalyses() { const A = ag(); if (!A || !A.on || !A.nom) return { ok: false, msg: 'Aucun agent réglé : le panneau restera vide.' };
     if (artOK(A)) return { ok: true, msg: `L’agent écrit dans l’analyse « ${A.analyses} ».` };
-    if (A.src === 'ex') return { ok: false, msg: 'Cet agent existant ne sait pas écrire d’analyses (sa consigne ne lit pas artifactName) : le panneau restera vide. Choisissez un autre agent.' };
-    return { ok: false, msg: 'L’agent a été créé sans « Onglet Analyses » : il n’a pas le serveur huwise-artifacts, et le Studio ne modifie pas les serveurs d’un agent. Ajoute ce serveur dans agents-admin, ou crée un nouvel agent.' }; }
+    if (A.src === 'ex' && !studioMade(A)) return { ok: false, msg: 'Cet agent existant ne sait pas écrire d’analyses (sa consigne ne lit pas artifactName), et il n’a pas été créé par le Studio : le panneau restera vide. Choisis un autre agent, ou crée-en un avec l’« Onglet Analyses ».' };
+    return { ok: false, ajout: true, msg: 'Cet agent a été créé par le Studio sans les analyses : sa consigne ne les prévoit pas et il n’a pas le serveur huwise-artifacts. Le Studio peut les lui ajouter, après t’avoir montré les changements exacts.' }; }
+  /* Agent créé par le Studio, même choisi comme « agent existant » : sa description porte la mention écrite par le Studio */
+  const MENTION = /créé par le Studio dataviz\.\s*$/;
+  function studioMade(A) { if (creeParStudio(A)) return true; if (!A || A.src !== 'ex') return false; const a = (ST.liste || []).find(x => x.nom === A.nom); return a ? MENTION.test(String(a.description || '')) : A.studio === true; }
   function anaApercu(b) { const C = anaCfg(b), E = etatAnalyses(), pr = C.prep;
-    return `<div class="hwd" style="min-height:${Math.round(C.h / 2.2)}px"><div class="hwd-h"><small>ANALYSE · RÉDIGÉE PAR L’ASSISTANT · À RELIRE</small><b>${esc(String(DOC().title || P().title || 'Analyse de la page').replace(/\*\*/g, ''))}</b></div>
+    const doc = `<div class="hwd" style="min-height:${Math.round(C.h / 2.2)}px"><div class="hwd-h"><small>ANALYSE · RÉDIGÉE PAR L’ASSISTANT · À RELIRE</small><b>${esc(String(DOC().title || P().title || 'Analyse de la page').replace(/\*\*/g, ''))}</b></div>
       <div class="hwd-q"><b>Déclencheur :</b> ${C.decl === 'prep' ? 'préparée avant publication' : C.decl === 'sugg' ? `question suggérée « ${esc(C.q)} »` : 'demande du lecteur dans le chat'}</div>
       ${pr && pr.ok ? `<div class="hwd-x">${esc(String(pr.extrait || '').slice(0, 400))}</div><p class="hwc-note">Préparée le ${esc(new Date(pr.quand).toLocaleString('fr-FR'))}. Ci-dessus, la réponse de l’agent : le Studio ne lit pas le document lui-même. Vérifie-le sur la page avant de publier.</p>` : '<i class="hwd-l"></i><i class="hwd-l" style="width:80%"></i><i class="hwd-l" style="width:60%"></i>'}
-      <p class="hwc-note${E.ok ? '' : ' hwd-wa'}">${esc(E.msg)} Visible des lecteurs connectés uniquement ; rédaction jusqu’à 50 s environ.</p></div>`; }
+      <p class="hwc-note${E.ok ? '' : ' hwd-wa'}">${esc(E.msg)} Visible des lecteurs connectés uniquement ; rédaction jusqu’à 50 s environ.</p>${E.ajout ? '<button type="button" class="hwc-go" data-hwa-addana>Permettre à cet agent d’écrire des analyses</button>' : ''}</div>`;
+    return C.saisie === 'bloc' ? `<div class="hwdg"><div class="hwdc"><div class="hwc-m">Demandez une analyse : l’assistant l’écrit à droite.</div><div class="hwc-sp"></div><div class="hwc-in">${esc(C.ph)}</div></div>${doc}</div>` : doc; }
   function anaProps(b) { const A = ag(), C = anaCfg(b), E = etatAnalyses(), ok = A && A.on && A.nom, cree = ok && A.src !== 'ex' && A.cree && A.cree.ok, pr = C.prep || {};
     const seg = (k, L, v) => `<div class="hwseg">${L.map(([x, l]) => `<label class="${String(v) === String(x) ? 'on' : ''}"><input type="radio" name="hwn-${k}" data-iaana="${k}" value="${esc(x)}"${String(v) === String(x) ? ' checked' : ''}>${esc(l)}</label>`).join('')}</div>`;
     const chat = (DOC().blocks || []).some(x => x.kind === 'iachat' && x.on !== false);
     return `<div class="hwa-ed">
       <div class="f">Agent${ok ? `<p class="hwa-ap" style="margin:4px 0"><b>${esc(A.affiche || A.nom)}</b> <code>${esc(A.nom)}</code></p>` : ''}<p class="hwa-ap${E.ok ? '' : ' hwd-wa'}" style="margin:4px 0">${esc(E.msg)}</p><button type="button" class="b-side" data-hwa-agent>Régler l’agent de la page</button></div>
+      ${E.ajout ? '<button type="button" class="hwc-go" data-hwa-addana style="margin:-4px 0 10px">Permettre à cet agent d’écrire des analyses</button>' : ''}
+      <div class="f">Où le lecteur demande l’analyse${seg('saisie', [['bloc', 'Dans le bloc'], ['bouton', 'Par le bouton de l’assistant'], ['aucune', 'Nulle part (analyse en lecture)']], C.saisie)}
+        ${C.saisie === 'bloc' ? `<input data-iaana="ph" value="${esc(C.ph)}" maxlength="120" aria-label="Texte du champ de saisie"><small>Un champ de saisie à gauche du panneau : le lecteur demande, l’analyse s’écrit à droite. Sur petit écran, l’un sous l’autre.</small>` : C.saisie === 'aucune' ? '<small>Utile pour une analyse préparée avant publication : le lecteur la lit sans pouvoir la remplacer depuis ce bloc.</small>' : '<small>Le lecteur demande l’analyse dans le chat du bouton de l’assistant.</small>'}</div>
       <div class="f">Déclencheur${seg('decl', [['chat', 'Demande du lecteur dans le chat'], ['sugg', 'Question suggérée dédiée'], ['prep', 'Préparée avant publication']], C.decl)}
         ${C.decl === 'chat' ? '<small>L’agent écrit l’analyse quand un lecteur la demande, selon sa consigne. La demande d’un lecteur remplace l’analyse que voient les autres.</small>' : ''}
         ${C.decl === 'sugg' ? `<input data-iaana="q" value="${esc(C.q)}" maxlength="120" aria-label="Question suggérée"><small>${A && A.src === 'ex' ? 'Agent existant : la question ne peut pas être ajoutée à ses suggestions ; un bloc « Questions fréquentes » peut l’afficher dans la page.' : cree ? 'Agent déjà créé : ajoutée à ses questions suggérées par « Mettre à jour l’agent », avec envoi exact et confirmation.' : 'Ajoutée aux questions suggérées du nouvel agent, envoyées à sa création.'}</small>` : ''}
@@ -15564,22 +15574,33 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     else if (M.err) h += `<p class="hwd-wa">✗ ${esc(M.err)}</p>`;
     else if (M.fait) h += `<p class="status ok">✓ Agent mis à jour : ${esc(M.fait.join(', '))}${M.relu ? ' (constaté par relecture)' : ''}.</p>`;
     else { const C = M.ch, k = Object.keys(C);
-      h += k.length ? `<p>Cet agent a été créé par le Studio pour cette page : la modification ne touche que lui. Voici exactement ce qui change dans agents-admin (lignes − retirées, + ajoutées). Rien d’autre n’est modifié : ni le nom, ni le modèle, ni les serveurs, ni la visibilité.</p>`
+      h += k.length ? `<p>Cet agent a été créé par le Studio : la modification ne touche que lui. Voici exactement ce qui change dans agents-admin (lignes − retirées, + ajoutées). Rien d’autre n’est modifié : ni le nom, ni le modèle, ni la visibilité${C.ajout_serveur_artifacts ? ' ; un seul serveur est ajouté, aucun n’est retiré' : ', ni les serveurs'}.</p>`
         + (C.initial_messages ? bloc('Message d’accueil (fr, puis en)', [(M.cur.initial_messages || {}).fr || '', (M.cur.initial_messages || {}).en || ''].join('\n'), [C.initial_messages.fr, C.initial_messages.en].join('\n')) : '')
         + (C.suggested_questions ? bloc('Questions suggérées (fr ; la même liste est envoyée en « en »)', ((M.cur.suggested_questions || {}).fr || []).join('\n'), (C.suggested_questions.fr || []).join('\n')) : '')
         + (C.system_prompt ? bloc('Consigne (system_prompt)', M.cur.system_prompt, C.system_prompt) : '')
+        + (C.ajout_serveur_artifacts ? bloc('Serveurs MCP (ajout seulement, aucun retrait)', (M.cur.serveurs || []).join('\n'), [...(M.cur.serveurs || []), 'huwise-artifacts'].join('\n')) : '')
         + `<div class="row" style="display:flex;justify-content:space-between;margin-top:14px"><button type="button" class="hwm-x" data-maj-x>Annuler</button><button type="button" class="hwc-go" data-maj-ok${M.cours ? ' disabled' : ''}>${M.cours ? 'Enregistrement…' : 'Enregistrer dans l’agent'}</button></div>`
         : '<p>Rien à changer : l’agent a déjà ces réglages.</p>'; }
     m.innerHTML = h + '</div></div>'; const f = m.querySelector('[data-maj-ok]') || m.querySelector('[data-maj-x]'); if (f) setTimeout(() => f.focus(), 30); }
+  async function ajouterAnalyses() { const A = ag(); if (!A || !A.nom) return; ST.maj = { lecture: true }; rendreMaj();
+    const r = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom }, 'studio-agents-reponse', 60000);
+    if (r.error) { ST.maj = { err: r.error }; rendreMaj(); return; }
+    const nom = A.analyses || nomAnalyse(); let ch = {};
+    if (creeParStudio(A)) ch = changements(r, champsVoulus({ ...A, analyses: nom }));
+    else { const p = String(r.system_prompt || ''); if (!/\$\{artifactName\}/.test(p)) ch.system_prompt = p.trim() + '\n\n' + SECTION_ANALYSES; }
+    if (!r.artifacts) ch.ajout_serveur_artifacts = true;
+    ST.maj = { cur: r, ch, ana: nom }; rendreMaj(); }
   async function ouvrirMaj() { const A = ag(); if (!creeParStudio(A)) return; ST.maj = { lecture: true }; rendreMaj();
     const r = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom }, 'studio-agents-reponse', 60000);
     if (r.error) { ST.maj = { err: r.error }; rendreMaj(); return; }
     try { ST.maj = { cur: r, ch: changements(r, champsVoulus(ag())) }; } catch (e) { ST.maj = { err: 'erreur du Studio : ' + e.message }; } rendreMaj(); }
   async function confirmerMaj() { const M = ST.maj, A = ag(); if (!M || !M.ch || M.cours) return; M.cours = true; rendreMaj();
     let r = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom, champs: M.ch }, 'studio-agents-reponse', 90000), relu = false;
-    if (r.error && /ne répond pas/.test(r.error)) { const r2 = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom }, 'studio-agents-reponse', 60000); if (!r2.error && !Object.keys(changements(r2, champsVoulus(ag()))).length) { r = { ok: true, modifie: Object.keys(M.ch) }; relu = true; } }
+    if (r.error && /ne répond pas/.test(r.error)) { const r2 = await msg('studio-agent-studio', { tenant: A.tenant || '', nom: A.nom }, 'studio-agents-reponse', 60000); if (!r2.error && (M.ana ? (!M.ch.ajout_serveur_artifacts || r2.artifacts) && /\$\{artifactName\}/.test(r2.system_prompt || '') : !Object.keys(changements(r2, champsVoulus(ag()))).length)) { r = { ok: true, modifie: Object.keys(M.ch), serveurs: r2.serveurs }; relu = true; } }
     if (r.error) { ST.maj = { err: r.error }; rendreMaj(); return; }
-    sauver({ ...ag(), maj: { quand: new Date().toISOString(), champs: r.modifie || Object.keys(M.ch) } }); ST.maj = { fait: r.modifie || Object.keys(M.ch), relu }; rendreMaj(); rendre(); majEd(); }
+    if (M.ana && M.ch.ajout_serveur_artifacts && !(r.serveurs || []).includes('huwise-artifacts') && !relu) { ST.maj = { err: 'Enregistré, mais la relecture ne montre pas le serveur huwise-artifacts : vérifie l’agent dans agents-admin.' }; rendreMaj(); return; }
+    sauver({ ...ag(), ...(M.ana ? { analyses: M.ana, art: true, studio: true } : {}), maj: { quand: new Date().toISOString(), champs: r.modifie || Object.keys(M.ch) } }); ST.maj = { fait: r.modifie || Object.keys(M.ch), relu };
+    if (M.ana && ag().src === 'ex' && ext()) lire(ag().tenant || '').then(() => { rendre(); majEd(); }); rendreMaj(); rendre(); majEd(); }
 
   /* ---------- Lot 11 · bloc « Questions fréquentes » ---------- */
   const SUJETS = [['synthese', 'synthèse'], ['comparaison', 'comparaison'], ['definition', 'définition'], ['evolution', 'évolution']];
@@ -15671,6 +15692,9 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       if (C.ctx === 'propre') { const cb = (D.blocks || []).find(x => x.id === C.bloc); bloc = cb ? texteBloc(cb, B.querySelector('#b-' + (window.CSS && CSS.escape ? CSS.escape(cb.id) : cb.id))) : { t: 'page entière', hd: '' }; }
       const extra = [`placeholder="${esc(String(C.ph || '').replace(/\{\{|\}\}/g, '').slice(0, 120))}"`]; if (!C.hd) extra.push('hide-header="true"'); if (C.persist) extra.push('persist-conversation="true"'); if (C.voice) extra.push('voice="true"', 'voice-lang="fr-FR"');
       el.outerHTML = `<ods-agent ${attrsAgent(A, D, names, PP, domain, { mode: 'inline', bloc, extra }).join(' ')}></ods-agent>`; });
+    B.querySelectorAll('ods-agent[data-hwa-anachat]').forEach(el => { const b = (D.blocks || []).find(x => x.id === el.getAttribute('data-hwa-anachat')); if (!b || !artOK(A)) { const c = el.closest('.hwa-anac'); (c || el).remove(); return; }
+      const C = anaCfg(b), extra = [`placeholder="${esc(String(C.ph || '').replace(/\{\{|\}\}/g, '').slice(0, 120))}"`, 'hide-header="true"', 'persist-conversation="true"', 'theme-radius="12"'];
+      el.outerHTML = `<ods-agent ${attrsAgent(A, D, names, PP, domain, { mode: 'inline', bloc: { t: 'page entière', hd: '' }, extra }).join(' ')}></ods-agent>`; });
     B.querySelectorAll('ods-artifact[data-hwa-ana]').forEach(el => { if (!artOK(A)) { el.outerHTML = '<p class="hwa-off">L’agent de la page ne sait pas écrire d’analyses : ce panneau reste vide.</p>'; return; }
       const sid = scopeFixe(D); el.outerHTML = `<ods-artifact artifact-name="${esc(A.analyses)}" scope-type="project"${sid ? ` scope-id="${sid}"` : ''}></ods-artifact>`; });
     const at = attrsAgent(A, D, names, PP, domain, { mount: 'hwa.ag = $instance' });
@@ -15680,7 +15704,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   function brancherExport() {
     const G = window.genHuwise; if (typeof G !== 'function' || G._hwa) return;
     const f = function (P0, D, cfg, domain) { const r = G.apply(this, arguments); try { if (!r || !r.html) return r;
-      if (!D || !D.agent || !D.agent.on || !D.agent.nom) return /data-hwa-(chat|ana)/.test(r.html) ? { ...r, html: r.html.replace(/<ods-agent data-hwa-chat="[^"]*"><\/ods-agent>|<ods-artifact data-hwa-ana="[^"]*"><\/ods-artifact>/g, '<p class="hwa-off">Assistant à régler dans le Studio (étape Agent) : ce bloc reste vide sans agent.</p>') } : r; const h = agentHw(r.html, D, domain); return h ? { ...r, html: h, css: (r.css || '') + '\n' + HWA_CSS } : r; } catch (e) { console.warn('[assistant]', e); return r; } };
+      if (!D || !D.agent || !D.agent.on || !D.agent.nom) return /data-hwa-(chat|ana)/.test(r.html) ? { ...r, html: r.html.replace(/<ods-agent data-hwa-chat="[^"]*"><\/ods-agent>|<ods-artifact data-hwa-ana="[^"]*"><\/ods-artifact>|<ods-agent data-hwa-anachat="[^"]*"><\/ods-agent>/g, '<p class="hwa-off">Assistant à régler dans le Studio (étape Agent) : ce bloc reste vide sans agent.</p>') } : r; const h = agentHw(r.html, D, domain); return h ? { ...r, html: h, css: (r.css || '') + '\n' + HWA_CSS } : r; } catch (e) { console.warn('[assistant]', e); return r; } };
     f._hwa = 1; window.genHuwise = f;
   }
   function regen() { try { const PP = P(), D = DOC(), r = window.genHuwise(PP, D, g('CUR'), g('HWDOM')); const h = $('#hwhtml'), c = $('#hwcss'); if (h) h.value = r.html; if (c) c.value = r.css; } catch (e) { console.warn(e); } }
@@ -15740,10 +15764,10 @@ Avant de répondre, lis la structure du jeu (champs, valeurs possibles) avec tes
 
 RÈGLES
 ${REGLES.slice(0, A.analyses ? 5 : 4).map((r, i) => `${i + 1}. ${r}.`).join('\n')}
-${A.analyses ? `
-ANALYSES
+${A.analyses ? '\n' + SECTION_ANALYSES : ''}`.trim(); }
+  const SECTION_ANALYSES = `ANALYSES
 Tu écris les analyses longues dans l'artifact \${artifactName} (portée \${artifactScopeType}, identifiant \${artifactScopeId}).
-Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim(); }
+Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   function varsNouvel() { const S = sources().filter(s => s.f); const o = {}; S.forEach(s => { o[camel(s.lab)] = s.k; }); o.bloc = 'bloc'; if (aDesSousTitres()) o.detailBloc = 'blocInfo'; if ((DOC().blocks || []).some(b => b.kind === 'iaqf' && b.on !== false)) { o.questionPage = 'question'; o.sujetQuestion = 'sujet'; } return o; }
   /* 12 déc. : le détail du bloc n'est transmis que si des blocs ont un sous-titre ; sinon il répète le titre et occupe une place sur 20 */
   const sousTitre = b => String(b.lead || b.sub || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').trim();
@@ -15836,6 +15860,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
 .hwc-m{background:#f4f2ec;border-radius:10px;padding:8px 10px;margin:10px 0 0;align-self:flex-start;max-width:85%}.hwc-sp{flex:1}.hwc-in{border:1.5px solid #e4e1d8;border-radius:10px;padding:8px 10px;color:#80868b}.hwc-note{margin:8px 0 0;font-size:12px;color:#5f6368}.hwc-go{border:0;background:#3355ff;color:#fff;border-radius:10px;padding:7px 12px;font:inherit;font-weight:700;cursor:pointer}
 .hwseg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.hwseg label{border:1.5px solid #dcd8cc;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:600;cursor:pointer;background:#fff}.hwseg label.on{border-color:#3355ff;background:#eef1ff;color:#1f3bd1}.hwseg input{position:absolute;opacity:0}.hwseg label:focus-within{outline:2px solid #3355ff;outline-offset:2px}
 .hwa-ed select[data-iachat]{width:100%;margin-top:4px}
+.hwdg{display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:14px}.hwdc{display:flex;flex-direction:column;border:1px solid #e3e0d6;border-radius:14px;background:#fff;padding:12px 14px;font-size:13.5px;color:#1d2a33}
 .hwd{max-width:900px;border:1px solid #e3e0d6;border-radius:14px;background:#fff;padding:14px 16px;color:#1d2a33;font-size:13.5px}.hwd-h small{display:block;font-size:10.5px;letter-spacing:.08em;color:#8a6d1d;font-weight:800}.hwd-h b{font-size:17px}.hwd-q{background:#f4f2ec;border-radius:8px;padding:6px 10px;margin:8px 0;font-size:12.5px}.hwd-l{display:block;height:9px;border-radius:5px;background:#ecebe5;margin:8px 0}.hwd-x{white-space:pre-wrap;font-size:13px;line-height:1.5;max-height:180px;overflow:auto;border-left:3px solid #3355ff;padding-left:10px}.hwd-wa{color:#8a4b00!important}.hwd-p{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.hwd-p button:disabled{opacity:.5;cursor:default}.hwa-ed input[data-iaana]{width:100%;margin-top:4px}
 .hwq{display:flex;flex-wrap:wrap;gap:8px}.hwq.li{flex-direction:column}.hwq button{border:1.5px solid #c9d2ff;background:#f3f5ff;color:#1f3bd1;border-radius:999px;padding:7px 14px;font:inherit;font-weight:600;text-align:left}.hwq.li button{border-radius:10px}
 .hwqr{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-top:6px}.hwqr button{border:0;background:#f1efe8;border-radius:8px;cursor:pointer}.hwa-ed textarea[data-iaag],.hwa-ed input[data-iaag]{width:100%;margin-top:6px}
@@ -15988,6 +16013,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.` : ''}`.trim
     const SEL = () => g('SEL'), maj = () => { regen(); if (typeof window.props === 'function' && SEL()) try { window.props(); } catch (e) { } };
     document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-hwa-agent]'); if (t) { e.preventDefault(); ouvrirAgent(); }
       if (e.target.closest && e.target.closest('[data-hwa-maj]')) { e.preventDefault(); ouvrirMaj(); return; }
+      if (e.target.closest && e.target.closest('[data-hwa-addana]')) { e.preventDefault(); ajouterAnalyses(); return; }
       const qa = e.target.closest && e.target.closest('[data-iaqf-add],[data-iaqf-del]'); if (qa) { const b = g('SEL'); if (b && b.kind === 'iaqf') { const C = { ...qfCfg(b), q: qfCfg(b).q.map(x => ({ ...x })) }; if (qa.dataset.iaqfDel !== undefined) C.q.splice(+qa.dataset.iaqfDel, 1); else if (C.q.length < 3) C.q.push({ t: 'Nouvelle question', s: 'synthese' }); b.qf = C; regen(); majEd(); } return; }
       const pp = e.target.closest && e.target.closest('[data-hwa-prep]'); if (pp && !pp.disabled) { e.preventDefault(); const b = g('SEL'); if (b && b.kind === 'iaana') preparer(b); } });
     pb.addEventListener('change', e => { const t = e.target, b = SEL(); if (!b) return;
