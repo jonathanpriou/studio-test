@@ -14550,7 +14550,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       if (!b) { PA.sel = null; sd.innerHTML = `<div class="cd"><h4>Graphiques</h4><p class="mute">Cliquez un bloc dans la page pour changer son graphique, son texte ou sa place. Recliquez-le (ou Échap) pour le désélectionner.</p></div>`; placer(); return; }
       let h = `<div class="cd"><div class="cdh"><h4>${esc(b.title || (K[b.kind] || {}).label || 'Bloc')}</h4><button class="x" data-desel title="Désélectionner">×</button></div><p class="mute">${esc(b.kind === 'mx' ? 'Chapitre calculé' : (K[b.kind] || {}).label || '')} · les chiffres ne changent pas.</p>`;
       if (b.kind === 'mx') { const ch = chOf(b), o = vizPossibles(b), cur = g('mxVizT') ? g('mxVizT')(b) : b.mx.viz;
-        if (o.length) h += `<style>${VZ.CSS || ''}</style><div class="vr">${o.map(t => { let x = ''; try { x = ['map', 'mapb', 'maplab', 'zoom', 'pts'].includes(t) ? `<div class="iap-mapic"><svg viewBox="0 0 100 100" width="74" height="74" aria-hidden="true"><path d="M38 6l14 6 12-2 8 10 14 6-4 14 8 10-6 12 4 14-14 6-6 10-14-4-12 6-10-8-14 2-4-12 6-12-8-10 4-14 12-4 2-12z" fill="${t === 'pts' ? '#e6e9fb' : '#9aa7f0'}" stroke="#3355ff" stroke-width="2"/>${t === 'pts' ? '<g fill="#3355ff"><circle cx="40" cy="40" r="4"/><circle cx="60" cy="55" r="5"/><circle cx="45" cy="70" r="3"/></g>' : t === 'mapb' ? '<g fill="#3355ff" opacity=".8"><circle cx="42" cy="42" r="9"/><circle cx="62" cy="60" r="6"/></g>' : ''}</svg></div>` : VZ.html(t, ch, {}); } catch (e) { } return `<button class="vc ${t === cur ? 'on' : ''}" data-v="${t}"><div class="vt"><div class="vzw">${x}</div></div><span>${esc(libelleVz(t))}</span></button>`; }).join('')}</div>`;
+        if (o.length) h += vignettesMx(b, o, cur, 'data-v');
         const f = champCh(b), alt = autresKinds(b).map(k => catalogueBlocs().find(c => c.k === k)).filter(Boolean);
         if (alt.length) { h += `<h4 style="margin-top:14px;font-size:14px">${estCarte(b) ? 'Autres cartes' : 'Graphiques du modèle ' + (estDsfr() ? 'DSFR' : '')}</h4><p class="mute">Même champ, même mesure.</p><div class="vr">${alt.slice(0, 8).map(c => { const nb = { ...g('mk')(c.k, f), id: 'pv' + c.k, ...(b.mx.r !== 'n' ? { ms: 'sum:' + b.mx.r + ':' } : {}) }; todo.push(nb); return `<button class="vc" data-rk="${c.k}">${apercu(nb)}<span>${esc(K[c.k].label)}</span></button>`; }).join('')}</div>`; }
         if (estCarte(b)) h += `<div class="chips"><button class="chip ${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? 'on' : ''}" data-crop>${b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0 ? '✓ Carte recadrée sur les zones avec des données' : 'Recadrer la carte sur les zones avec des données'}</button></div>`;
@@ -14600,6 +14600,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   const blocDe = id => { const n = +String(id || '').replace(/\D/g, ''); return n ? blocsPage()[n - 1] : null; };
   const champ = n => (P0().fields || []).find(f => f.name === n);
   const PARTS = ['donut', 'waffle', 'units', 'stack', 'treemap', 'ring', 'punits', 'pmille', 'vspie', 'vsdonut', 'vswaffle', 'dshare'];
+  function vignettesMx(b, o, cur, attr) { const VZ = VZx(), ch = chOf(b); return `<style>${VZ.CSS || ''}</style><div class="vr">${o.map(t => { let x = ''; try { x = ['map', 'mapb', 'maplab', 'zoom', 'pts'].includes(t) ? `<div class="iap-mapic"><svg viewBox="0 0 100 100" width="74" height="74" aria-hidden="true"><path d="M38 6l14 6 12-2 8 10 14 6-4 14 8 10-6 12 4 14-14 6-6 10-14-4-12 6-10-8-14 2-4-12 6-12-8-10 4-14 12-4 2-12z" fill="${t === 'pts' ? '#e6e9fb' : '#9aa7f0'}" stroke="#3355ff" stroke-width="2"/>${t === 'pts' ? '<g fill="#3355ff"><circle cx="40" cy="40" r="4"/><circle cx="60" cy="55" r="5"/><circle cx="45" cy="70" r="3"/></g>' : t === 'mapb' ? '<g fill="#3355ff" opacity=".8"><circle cx="42" cy="42" r="9"/><circle cx="62" cy="60" r="6"/></g>' : ''}</svg></div>` : VZ.html(t, ch, {}); } catch (e) { } return `<button type="button" class="vc ${t === cur ? 'on' : ''}" ${attr}="${t}"><div class="vt"><div class="vzw">${x}</div></div><span>${esc(libelleVz(t))}</span></button>`; }).join('')}</div>`; } // 13 déc. · lot B : partagé par Ajuster et l'Édition
   function vizPossibles(b) { // graphiques d'un bloc existant : variantes du chapitre (matrice), ou types de blocs compatibles avec ses champs
     if (b.kind === 'mx') { const ch = chOf(b); try { return ch ? VZx().ok(ch) : []; /* tous les graphiques que le Studio propose pour ce chapitre, cartes comprises */ } catch (e) { return []; } }
     const f = champ(b.field), kf = g('kindsFor'); if (!f || !kf) return [];
@@ -15343,6 +15344,24 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       ${!BANC.run ? `<div class="acts"><button data-b="cp">Copier les résultats</button><button data-b="dl">Télécharger (.json)</button></div>` : ''}` : ''}`; }
   document.addEventListener('keydown', e => { if (e.altKey && e.shiftKey && (e.key === 'B' || e.key === 'b' || e.code === 'KeyB')) { e.preventDefault(); BANC.vis = !BANC.vis; bancDessiner(); } }); // Mac : Option (⌥) + Maj + B
   PA.retoucher = retoucher;
+  /* 13 déc. · lot B : ce qui n'existait que dans « Ajuster », servi à l'Édition (vignettes, remplacement par un bloc du modèle, recadrage, chapitres retirés, rédaction par public) */
+  function edVignettes(b, el) { if (!b || !el) return; const K = KK(), todo = []; let h = '';
+    try { if (b.kind === 'mx' && b.mx) { const o = vizPossibles(b), cur = g('mxVizT') ? g('mxVizT')(b) : b.mx.viz;
+        if (o.length) h += `<p class="ab-g">Graphiques en aperçu</p>${vignettesMx(b, o, cur, 'data-epv')}`;
+        const f = champCh(b), alt = autresKinds(b).map(k => catalogueBlocs().find(c => c.k === k)).filter(Boolean);
+        if (alt.length) h += `<p class="ab-g">${estCarte(b) ? 'Autres cartes' : 'Graphiques du modèle ' + (estDsfr() ? 'DSFR' : '')}</p><small class="hint">Même champ, même mesure.</small><div class="vr">${alt.slice(0, 8).map(c => { const nb = { ...g('mk')(c.k, f), id: 'pe' + c.k, ...(b.mx.r !== 'n' ? { ms: 'sum:' + b.mx.r + ':' } : {}) }; todo.push(nb); return `<button type="button" class="vc" data-eprk="${c.k}">${apercu(nb)}<span>${esc(K[c.k].label)}</span></button>`; }).join('')}</div>`;
+        if (estCarte(b)) { const on = !!(b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0); h += `<button type="button" class="b-side" data-epcrop style="margin-top:8px">${on ? '✓ Carte recadrée sur les zones avec des données' : 'Recadrer la carte sur les zones avec des données'}</button>`; }
+      } else { const o = vizPossibles(b).filter(k => k !== b.kind);
+        if (o.length) h += `<p class="ab-g">Graphiques en aperçu</p><div class="vr">${[b.kind, ...o].slice(0, 10).map(k => { const nb = { ...b, kind: k, id: 'pe' + k }; todo.push(nb); return `<button type="button" class="vc ${k === b.kind ? 'on' : ''}" data-epkk="${k}">${apercu(nb)}<span>${esc((K[k] || {}).label || k)}</span></button>`; }).join('')}</div>`; } } catch (e) { h = ''; }
+    el.innerHTML = h; el.hidden = !h; if (!h) return;
+    const L = todo.map(x => ({ b: x, el: el.querySelector(`[data-apb="${CSS_(x.id)}"] .vzw`) })).filter(x => x.el); if (L.length) dessinerApercus(el, L); }
+  const edHorsPlan = () => (D0().blocks || []).filter(x => !x.on && x._iac && !x._iacR);
+  function edRemettre(id) { const D = D0(), x = (D.blocks || []).find(y => y.id === id); if (!x) return null; const V = chapitres().filter(y => y.on); D.blocks.splice(D.blocks.indexOf(x), 1); D.blocks.splice(V.length ? D.blocks.indexOf(V[V.length - 1]) + 1 : D.blocks.length, 0, x); x.on = true; return x; }
+  function edRemplacer(b, k) { if (!remplacer(b, k)) return null; return (D0().blocks || []).find(x => x._remplace === b.id && x.on) || null; }
+  async function edRediger(pub) { const F = faits(); if (!Object.keys(F).length) return { error: 'Pas de chiffre calculé à citer : la proposition demande une page composée avec l\'IA.' };
+    const r = await SIA().ask('studio-redacteur', { public: pub, ton: pub === 'grand public' ? 'vivant, accrocheur' : 'sobre mais percutant', angle: D0().intent || chapitres().filter(b => b.on).map(b => b.title).join(' ; '), faits: F }, o => checkRedac(o, F));
+    if (!r || r.error) return { error: r ? r.error : 'IA indisponible' }; return { titre: remplir(r.obj.titre, F), chapeau: remplir(r.obj.chapeau, F) }; }
+  PA.edition = { vignettes: edVignettes, horsPlan: edHorsPlan, remettre: edRemettre, remplacer: edRemplacer, recadrer: (b, on) => recadrer(b, on), rediger: edRediger, estCarte, carteRecadree: b => !!(b && b.mx && b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0), apercuHorsPlan: (b) => { const ch = chOf(b), VZ = VZx(); try { return ch ? VZ.html(g('mxVizT') ? g('mxVizT')(b) : 'bars', ch, {}) : ''; } catch (e) { return ''; } }, vzCss: () => (VZx() || {}).CSS || '' };
   PA._test = { socleGarantir, tenir, reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, positions, modelesPage, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
 })();
 
@@ -16533,6 +16552,75 @@ ${O} .dx-tabl .fr-tabs__tab:focus-visible{outline:2px solid #0a76f6;outline-offs
   const sansDS = d => { try { if (DIRS[d] && !DIRS[d].dsfr && CUR && CUR.dsfr) { CUR.dsfr = false; delete CUR.dsfrDir; const c = document.getElementById('dsfr-on'); if (c) c.checked = false; document.querySelectorAll('#colors .dsfr-opt').forEach(x => x.classList.remove('on')); } } catch (e) { } };
   { const g = document.getElementById('dirgrid'); if (g) g.addEventListener('click', e => { const m = e.target.closest('.mini'); if (m) sansDS(m.dataset.dir); }, true); }
   if (typeof videGo === 'function') { const V = videGo; videGo = function (d) { sansDS(d); return V.apply(this, arguments); }; }
+})();
+
+/* 13 déc. · Lot B — ce qui n'existait que dans « Ajuster » arrive dans l'Édition, pour pouvoir retirer Ajuster plus tard sans rien perdre.
+   1. Panneau d'un bloc : graphiques en aperçu (vignettes réelles), autres cartes / graphiques du modèle DSFR (remplacement), recadrage de la carte de lieux.
+   2. « + Ajouter un bloc » : les chapitres retirés du plan, remis d'un clic.
+   3. Paramétrage de la page : proposition de titre et d'introduction par public (avec l'IA). */
+(function () {
+  if (typeof props !== 'function' || props._ep) return;
+  const $id = id => document.getElementById(id);
+  const ED = () => (window.StudioIA && StudioIA.parcours && StudioIA.parcours.edition) || null;
+  const live = () => !!(window.StudioIA && StudioIA.isLive && StudioIA.isLive());
+  const esc_ = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const setSel = b => { try { new Function('v', 'SEL = v')(b); } catch (e) { } };
+  const css = `#drawer .ep-vig{margin:12px 0 4px}#drawer .ep-vig .vr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 4px}
+#drawer .ep-vig .vc{border:1.5px solid #dfe2ef;border-radius:10px;padding:6px;background:#fff;text-align:center;min-width:0;overflow:hidden;cursor:pointer;font:inherit}
+#drawer .ep-vig .vc.on{border-color:#3355ff;box-shadow:0 0 0 3px rgba(51,85,255,.15)}#drawer .ep-vig .vc:hover{border-color:#7984ee}
+#drawer .ep-vig .vc .vt{height:84px;overflow:hidden;position:relative;pointer-events:none}#drawer .ep-vig .vc .vt>div{position:absolute;left:0;top:0;transform:scale(.3);transform-origin:top left;width:333%;font-size:15px}
+#drawer .ep-vig .vc span{font-size:12px;font-weight:700;display:block;margin-top:4px}#drawer .ep-vig .iap-mapic{display:grid;place-items:center;height:250px}
+#addm .ep-hors{margin:0 0 14px;padding:12px 14px;border-radius:14px;background:#f4f6ff;border:1.5px dashed #b9c2ff}#addm .ep-hors h4{margin:0 0 4px;font-size:14px}#addm .ep-hors p{margin:0 0 8px;font-size:12.5px;color:#5b6080}
+#addm .ep-hors .ep-hg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}#addm .ep-hors button{text-align:left;border:1.5px solid #dfe2ef;border-radius:12px;background:#fff;padding:8px 10px;font:inherit;cursor:pointer}
+#addm .ep-hors button:hover{border-color:#3355ff}#addm .ep-hors button b{display:block;font-size:13px}#addm .ep-hors button small{color:#5b6080;font-size:11.5px}#addm .ep-hors .vt{height:70px;overflow:hidden;position:relative;pointer-events:none;margin-bottom:6px}#addm .ep-hors .vt>div{position:absolute;left:0;top:0;transform:scale(.28);transform-origin:top left;width:357%;font-size:15px}
+#drawer .ep-red{margin:14px 0 6px;padding:12px 14px;border-radius:14px;background:#f6f4ff;border:1.5px solid #e3dcfd}#drawer .ep-red b.t{display:block;font-size:13.5px;margin-bottom:6px}#drawer .ep-red .chips{display:flex;gap:6px;flex-wrap:wrap}
+#drawer .ep-red .chip{border:1.5px solid #d9dcef;background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer}#drawer .ep-red .chip.on{background:#3355ff;border-color:#3355ff;color:#fff}
+#drawer .ep-red .prop{margin-top:10px;background:#fff;border-radius:12px;padding:10px 12px;border:1px solid #e6e8f4}#drawer .ep-red .prop h4{margin:4px 0;font-size:15px}#drawer .ep-red .prop p{margin:0 0 6px;font-size:13px}#drawer .ep-red .warn{color:#8a5300;font-size:12px}`;
+  function styler() { if ($id('ep-css')) return; const s = document.createElement('style'); s.id = 'ep-css'; s.textContent = css; document.head.appendChild(s); }
+
+  /* 1. Panneau d'un bloc */
+  const P0 = props;
+  props = function () { const r = P0.apply(this, arguments); try { vignettes(); } catch (e) { console.warn('[édition +] vignettes', e); } return r; };
+  props._ep = 1;
+  function vignettes() { const E = ED(), body = $id('p-body'); if (!E || !body || typeof SEL === 'undefined' || !SEL) return; styler();
+    let el = body.querySelector('.ep-vig'); if (!el) { el = document.createElement('div'); el.className = 'ep-vig'; const ref = body.querySelector('.kpick, .pp-act'); body.insertBefore(el, ref || null); }
+    E.vignettes(SEL, el); }
+  document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('#drawer .ep-vig [data-epv], #drawer .ep-vig [data-epkk], #drawer .ep-vig [data-eprk], #drawer .ep-vig [data-epcrop]'); if (!t) return;
+    const E = ED(), b = typeof SEL !== 'undefined' ? SEL : null; if (!E || !b) return; e.preventDefault(); const d = t.dataset;
+    if (d.epv && b.mx) { b.mx.viz = d.epv; b.mx.vizBy = 'u'; }
+    else if (d.epkk) { const old = b.kind; b.kind = d.epkk; try { retitle(b, old, b.field, b.field2); } catch (x) { } }
+    else if (d.eprk) { const nb = E.remplacer(b, d.eprk); if (!nb) { try { toast('Remplacement impossible pour ce bloc'); } catch (x) { } return; } setSel(nb); try { toast('Le chapitre est remplacé par « ' + ((KINDS[d.eprk] || {}).label || d.eprk) + ' » ; l\'ancien reste dans « + Ajouter un bloc ».'); } catch (x) { } }
+    else if (d.epcrop !== undefined) { const err = E.recadrer(b, !E.carteRecadree(b)); if (err) { try { toast('Recadrage impossible : ' + err); } catch (x) { } } }
+    try { editor(); } catch (x) { } try { render(); } catch (x) { } }, true);
+
+  /* 2. « + Ajouter un bloc » : les chapitres retirés du plan */
+  function hors() { const E = ED(), m = $id('addm'), body = $id('add-body'); if (!E || !m || !body || !m.classList.contains('open')) return; const L = E.horsPlan(); const ex = body.querySelector('.ep-hors');
+    if (!L.length) { if (ex) ex.remove(); return; } if (ex && ex.dataset.n === String(L.length)) return; styler();
+    const h = `<h4>Chapitres retirés du plan · ${L.length}</h4><p>Calculés pendant le plan, puis décochés : un clic les remet dans la page, après le dernier chapitre.</p><style>${E.vzCss()}</style><div class="ep-hg">${L.map(b => `<button type="button" data-ephors="${esc_(b.id)}"><div class="vt"><div class="vzw">${E.apercuHorsPlan(b)}</div></div><b>${esc_(b.title || 'Chapitre')}</b><small>Chapitre calculé · remettre dans la page</small></button>`).join('')}</div>`;
+    const box = ex || document.createElement('div'); box.className = 'ep-hors'; box.dataset.n = String(L.length); box.innerHTML = h; if (!ex) body.insertBefore(box, body.firstChild); }
+  const mo = new MutationObserver(() => { clearTimeout(mo._t); mo._t = setTimeout(hors, 60); });
+  function brancher() { const body = $id('add-body'), m = $id('addm'); if (body) mo.observe(body, { childList: true }); if (m) mo.observe(m, { attributes: true, attributeFilter: ['class'] }); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', brancher); else brancher();
+  document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('#addm [data-ephors]'); if (!t) return; const E = ED(); if (!E) return; e.preventDefault();
+    const b = E.remettre(t.dataset.ephors); const m = $id('addm'); if (m) m.classList.remove('open'); if (!b) return; setSel(b);
+    try { render(); } catch (x) { } try { editor(); } catch (x) { } try { const s = document.querySelector(`#out section[data-id="${b.id}"]`); if (s && typeof voirBloc === 'function') voirBloc(s); } catch (x) { }
+    try { toast('Chapitre remis dans la page : « ' + (b.title || '') + ' »'); } catch (x) { } }, true);
+
+  /* 3. Paramétrage de la page : proposition de titre et d'introduction par public */
+  let red = { pub: null, html: '', o: null };
+  function redaction() { const lead = $id('e-lead'), E = ED(); if (!lead || !E) return; const f = lead.closest('.f') || lead; let box = $id('ep-red');
+    if (!live()) { if (box) box.remove(); return; } styler();
+    if (!box) { box = document.createElement('div'); box.id = 'ep-red'; box.className = 'ep-red'; f.parentNode.insertBefore(box, f.nextSibling); }
+    box.innerHTML = `<b class="t">✦ Proposer un titre et une introduction</b><div class="chips">${['élus et direction', 'grand public', 'presse'].map(p => `<button type="button" class="chip ${red.pub === p ? 'on' : ''}" data-eppub="${p}">${p}</button>`).join('')}</div>${red.html}`; }
+  const E0 = editor; editor = function () { const r = E0.apply(this, arguments); try { redaction(); } catch (e) { console.warn('[édition +] rédaction', e); } return r; };
+  document.addEventListener('click', async e => { const t = e.target.closest && e.target.closest('#ep-red [data-eppub], #ep-red [data-epuse], #ep-red [data-epno]'); if (!t) return; const E = ED(); if (!E) return; e.preventDefault(); const d = t.dataset;
+    if (d.epuse !== undefined && red.o) { DOC.title = red.o.titre; DOC.lead = red.o.chapeau; red = { pub: null, html: '', o: null }; try { editor(); render(); } catch (x) { } return; }
+    if (d.epno !== undefined) { red = { pub: null, html: '', o: null }; redaction(); return; }
+    red = { pub: d.eppub, html: '<p class="warn" style="margin-top:8px">Le Studio écrit une proposition…</p>', o: null }; redaction();
+    const r = await E.rediger(d.eppub); if (red.pub !== d.eppub) return;
+    if (r.error) red.html = `<p class="warn" style="margin-top:8px">${esc_(r.error)}</p>`;
+    else { red.o = r; red.html = `<div class="prop"><b style="font-size:11.5px;color:#5b26c9">✦ Proposition</b><h4>${esc_(r.titre)}</h4><p>${esc_(r.chapeau)}</p><p class="warn">Les chiffres sont ceux de la page aujourd'hui ; écrits dans le texte, ils ne suivront pas les mises à jour des données.</p><div class="chips"><button type="button" class="chip on" data-epuse>Utiliser ce texte</button><button type="button" class="chip" data-epno>Garder le mien</button></div></div>`; }
+    redaction(); }, true);
 })();
 
 </script>
