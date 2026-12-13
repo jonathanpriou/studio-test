@@ -16195,7 +16195,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   const sousTitre = b => String(b.lead || b.sub || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').trim();
   function aDesSousTitres() { return (DOC().blocks || []).some(b => b.on !== false && b.kind !== 'filters' && sousTitre(b) && sousTitre(b) !== String(b.title || '').replace(/\*\*/g, '').trim()); }
   function nomDefaut() { return ('assistant-' + norm(P().ds || titrePage()).replace(/ /g, '-')).replace(/^studio-/, '').slice(0, 50).replace(/-+$/, ''); }
-  function envoi(A) { return { technical_name: A.nom, display_name: A.affiche, display_names: { fr: A.affiche, en: A.affiche }, description: `Assistant de la page « ${titrePage()} » (${portailPage()}), créé par le Studio dataviz.`,
+  function envoi(A) { return { technical_name: A.nom, display_name: A.affiche, display_names: { fr: A.affiche, en: A.affiche }, description: `${A.profil === 'analyste' ? 'Analyste' : 'Assistant'} de la page « ${titrePage()} » (${portailPage()}), créé par le Studio dataviz.`,
     system_prompt: consigneNouvel(A), suggested_questions: questionsChat(A).length ? champsVoulus(A).suggested_questions : null, /* l'API exige une entrée « en » (langue de repli) */
     initial_messages: champsVoulus(A).initial_messages, model_id: A.modele || null, mcp_server_ids: A.serveurs || [] }; }
   function serveursProposes(R, A) { if (!R) return []; const pd = portailDonnees(), al = domOf(g('HWDOM')); const vise = x => x.domaines.map(domOf).some(d => d === pd || (al && d === al));
