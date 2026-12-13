@@ -16152,9 +16152,9 @@ DONNÉES (lis-les avec tes outils, jamais de mémoire)
 - Jeu principal : ${PP.ds || ''} (« ${PP.title || ''} »), sur le portail ${portailDonnees()}
 Avant de répondre, lis la structure du jeu (champs, valeurs possibles) avec tes outils.${champs}
 
-${A.profil === 'analyste' && A.hub && A.hub.ok && SIA().hub ? SIA().hub.consigne(A.hub, { themes: A.hubThemes || [] }) + '\n' : ''}
+${A.profil === 'analyste' && A.hub && A.hub.ok && SIA().hub ? SIA().hub.consigne(A.hub, { themes: A.hubThemes || [], definitions: A.definitions, categories: categories(), unite: (g('UP') && g('UP')()) || 'lignes' }) + '\n' : defsAssistant(A)}
 RÈGLES
-${REGLES.slice(0, A.analyses ? 5 : 4).map((r, i) => `${i + 1}. ${r}.`).join('\n')}
+${[...REGLES.slice(0, A.analyses ? 5 : 4), ...(A.profil === 'analyste' && A.hub && A.hub.ok && SIA().hub ? SIA().hub.REGLES_ANALYSTE : [])].map((r, i) => `${i + 1}. ${r}.`).join('\n')}
 ${A.analyses ? '\n' + SECTION_ANALYSES + '\n\n' + sectionMep() : ''}`.trim(); }
   /* Gabarit HTML (styles en ligne, sans signe dollar) que l'agent recopie en remplaçant les repères ⟦…⟧ : bandeau aux couleurs de la page, « En bref », chiffres clés, parties, source */
   const MEP_TITRE = 'MISE EN PAGE DES ANALYSES';
@@ -16356,11 +16356,24 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
           ${H.lignes - H.lignesReliees - nAp > 0 ? `<tr><td colspan="2">Lignes sans valeur</td><td style="text-align:right">${Fn(H.lignes - H.lignesReliees - nAp)}</td></tr>` : ''}</table>
         ${H.ok ? `<p class="status ok">✓ ${pct(H.couverture)} des lignes reliées : au-dessus du seuil de ${pct(H.seuil)}. Les autres sont signalées « à part » à l’agent.</p>` : `<p class="status er">✗ ${esc(H.raison || '')}. L’Analyste rapporterait aux habitants trop peu de lignes : choisissez « Assistant de la page », ou réduisez le périmètre de la page.</p>`}
         <div class="row"><button type="button" class="bo w hwpetit" id="hwe-hub">Recalculer</button><span class="hn">Calcul du ${esc(new Date(H.quand || Date.now()).toLocaleString('fr-FR'))}</span></div></div></div></div>`; }
-  async function tester5() { const A = ag(), H = HUBX(); if (!A || !A.nom || !H || !A.hub || ST.t5cours) return; const L = H.questionsTest(A.hub, P()); ST.t5cours = true; ST.t5 = L.map(x => ({ ...x, rep: null })); rendre();
+  async function tester5() { const A = ag(), H = HUBX(); if (!A || !A.nom || !H || !A.hub || ST.t5cours) return; const q0 = questionsDef().find(q => (A.defRep || {})[q.f + '|' + q.v]), L = H.questionsTest(A.hub, P(), q0 ? { v: q0.v, ligne: String(A.definitions || '').split('\n').find(x => x.startsWith('« ' + q0.v + ' »')) } : null); ST.t5cours = true; ST.t5 = L.map(x => ({ ...x, rep: null })); rendre();
     const ctx = contexteExemple(A); for (const x of ST.t5) { const r = await msg('studio-ask', { agent: A.nom, tenant: A.tenant || '', context: ctx, payload: x.q }, 'studio-answer', 100000); x.rep = r && (r.text || r.answer || r.reponse || r.error) || '—'; rendre(); } ST.t5cours = false; rendre(); }
   function boiteTest5(A, e) { if (A.profil !== 'analyste' || !A.hub) return ''; const T = ST.t5;
     return `<div class="rep" style="white-space:normal"><b>Tester 5 questions types</b> <span class="hn">réponses de l’agent face aux chiffres calculés par le Studio (API du portail et du Hub)</span><div class="row"><button type="button" class="bo b hwpetit" id="hwe-t5"${ST.t5cours || !e ? ' disabled' : ''}>${ST.t5cours ? 'Test en cours… (jusqu’à 90 s par question)' : 'Lancer les 5 questions'}</button></div>
       ${T ? `<table style="margin-top:8px"><tr><th>Question</th><th>Agent</th><th>Studio</th></tr>${T.map(x => `<tr><td>${esc(x.q)}</td><td style="white-space:pre-wrap">${x.rep == null ? '…' : esc(String(x.rep).slice(0, 600))}</td><td>${esc(x.ref)}</td></tr>`).join('')}</table>` : ''}</div>`; }
+
+  /* ---------- Lot E · Définitions : champs de catégories, questions ciblées sur les valeurs proches ---------- */
+  function categories() { const PP = P(), D = DOC(), vus = new Set((D.blocks || []).filter(b => b.on !== false).flatMap(b => [b.field, b.field2, b.mx && b.mx.c]).filter(Boolean));
+    return (PP.fields || []).filter(f => f.type === 'text' && !f.skip && !f.failed && f.k >= 2 && f.k <= 12 && (f.top || []).length).map(f => ({ f: f.name, lab: f.label || f.name, vals: (f.top || []).map(x => String(x.label != null ? x.label : x)).filter(v => v && v !== 'null') })); }
+  const nv = v => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  function questionsDef() { const out = []; categories().forEach(c => { const V = c.vals.slice().sort((a, b) => a.length - b.length);
+      V.forEach((a, i) => { const na = nv(a); if (na.length < 4) return; const proches = V.slice(i + 1).filter(b => nv(b) !== na && nv(b).startsWith(na)); if (proches.length && out.length < 3 && !out.some(q => q.f === c.f && q.v === a)) out.push({ f: c.f, lab: c.lab, v: a, proches }); }); }); return out; }
+  function carteDefinitions(A, cree) { const Q = questionsDef(), D = A.definitions || '', rep = A.defRep || {};
+    return `<div class="card"><h2>Définitions</h2><p class="hn">Le sens précis des mots du lecteur que les données ne tranchent pas. Repris tel quel dans la consigne ; l’agent annonce son interprétation de tout autre mot ambigu.</p>
+      ${Q.map((q, i) => { const k = q.f + '|' + q.v, r = rep[k]; return `<div class="rule" style="display:block"><b>« ${esc(q.v)} »</b> et ${q.proches.map(p => '« ' + esc(p) + ' »').join(', ')} se ressemblent (champ ${esc(q.lab)}). Quand le lecteur dit « ${esc(q.v)} », compter :
+        <div class="row" style="margin-top:4px"><label><input type="radio" name="hwdq${i}" data-hwdq="${esc(k)}" value="seul"${r === 'seul' ? ' checked' : ''}${cree ? ' disabled' : ''}> « ${esc(q.v)} » seulement</label><label><input type="radio" name="hwdq${i}" data-hwdq="${esc(k)}" value="tous"${r === 'tous' ? ' checked' : ''}${cree ? ' disabled' : ''}> aussi ${q.proches.map(p => '« ' + esc(p) + ' »').join(', ')}</label></div></div>`; }).join('')}
+      <label for="hwe-def" class="hn" style="display:block;margin-top:10px">Définitions de la page (une par ligne)</label><textarea id="hwe-def" rows="4" maxlength="1500" placeholder="Ex. : « grand arbre » = hauteur de 20 m ou plus"${cree ? ' disabled' : ''}>${esc(D)}</textarea></div>`; }
+  function defsAssistant(A) { const d = String(A.definitions || '').split('\n').map(x => x.trim()).filter(Boolean); return `DÉFINITIONS\n${d.map(x => '- ' + x).join('\n')}${d.length ? '\n' : ''}- Un mot du lecteur qui n'est pas défini ici et qui peut recouvrir plusieurs valeurs : annonce d'abord ton interprétation (« j'ai compté … »), puis le chiffre.\n`; }
   function ecran(host) {
     const D = DOC(); let A = D.agent; if (A && A.tenant && RESERVE.test(A.tenant)) { const bt = ((SIA().bridge || {}).tenant) || ''; A.tenant = RESERVE.test(bt) ? '' : bt; ST.liste = null; ST.err = null; ST.ress = null; } if (!A) { A = D.agent = { on: true, src: 'new', map: {} }; }
     if (!A.tenant) { const bt = ((SIA().bridge || {}).tenant) || ''; A.tenant = RESERVE.test(bt) ? '' : bt; } if (A.src === 'new') { if (!A.map || !Object.keys(A.map).length) A.map = varsNouvel(); if (!A.affiche) A.affiche = 'Assistant · ' + (P().title || titrePage()).slice(0, 50); if (!A.nom) A.nom = nomDefaut(); if (!A.theme) A.theme = titrePage(); if (!A.ton) A.ton = TONS[0]; if (!A.questions) A.questions = ['Explique ce graphique', 'Qu’est-ce qui ressort de cette page ?', '']; }
@@ -16389,7 +16402,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
           <p class="hn" style="margin-top:8px">La page sera publiée sur <b>${esc(portailPage())}</b> ; l'agent lit les données sur <b>${esc(portailDonnees())}</b> : ses serveurs MCP doivent viser ce portail.</p>
           ${!e ? '' : ST.ressCours ? '<p class="hn">Lecture des serveurs MCP et des modèles de l’espace…</p>' : ST.ressErr ? `<p class="status er">${esc(ST.ressErr)}</p>` : R ? `<div>${R.serveurs.filter(x => /explore|artifacts|huwise-mcp/.test(x.nom)).map(x => { const on = (A.serveurs || []).includes(x.id), vise = x.domaines.map(domOf); return `<label class="chk ${on ? 'on' : ''}"><input type="checkbox" data-hwsv="${esc(x.id)}"${on ? ' checked' : ''}${cree ? ' disabled' : ''}><div><b>${esc(x.affiche || x.nom)}</b><small>${vise.length ? 'vise ' + esc(vise.join(', ')) : x.nom === 'huwise-artifacts' ? 'analyses (onglet Analyses)' : 'aucun domaine'}${vise.includes(portailDonnees()) ? ' · <span class="ok">✓ portail des données</span>' : vise.length ? ' · <span class="wa">autre portail</span>' : ''}</small></div></label>`; }).join('')}</div>
             ${boiteMcp(R, cree)}` : ''}</div>
-        <div class="card"><h2>Règles de l'agent</h2>${REGLES.slice(0, A.analyses ? 5 : 4).map(r => `<div class="rule"><i>✓</i>${esc(r)}</div>`).join('')}</div>
+        ${carteDefinitions(A, cree)}<div class="card"><h2>Règles de l'agent</h2>${REGLES.slice(0, A.analyses ? 5 : 4).map(r => `<div class="rule"><i>✓</i>${esc(r)}</div>`).join('')}</div>
         <div class="card"><h2>Questions suggérées</h2><p class="hn">Proposées au lecteur à l'ouverture (3 au plus, 120 caractères).</p>${[0, 1, 2].map(i => `<input type="text" data-hwq="${i}" value="${esc((A.questions || [])[i] || '')}" maxlength="120" placeholder="Question ${i + 1}" style="margin-top:6px">`).join('')}</div>
       </div><div>
         <div class="card create"><h2>Créer l'agent</h2><p class="hn">Obligatoire pour continuer. Rien n'est créé sans ta confirmation ; l'agent est privé.</p>
@@ -16481,7 +16494,11 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
     const cb = q('#hwe-creer'); if (cb) cb.onclick = () => { ST.modal = false; creer(); };
     brancherIcone(host, re);
     qa('[data-hwss]').forEach(b => b.onclick = () => { ST.ss = b.dataset.hwss; re(); });
-    qa('[data-hwprof]').forEach(b => b.onclick = () => { const v = b.dataset.hwprof, A0 = ag(); if ((A0.profil || 'assistant') === v) return; const o = { profil: v, _servInit: 0 }; if (!A0.modeleChoisi) o.modele = ''; maj(o); ST.t5 = null; re(); });
+    qa('[data-hwdq]').forEach(r => r.onchange = () => { const A0 = ag(), k = r.dataset.hwdq, [f, v] = k.split('|'), q = questionsDef().find(x => x.f === f && x.v === v); if (!q) return; const rep = { ...(A0.defRep || {}), [k]: r.value };
+      const ligne = r.value === 'seul' ? `« ${v} » (champ ${f}) = uniquement « ${v} » ; ${q.proches.map(p => '« ' + p + ' »').join(', ')} ${q.proches.length > 1 ? 'sont des valeurs distinctes' : 'est une valeur distincte'}, à donner à part si c'est utile.` : `« ${v} » (champ ${f}) = « ${v} » et ${q.proches.map(p => '« ' + p + ' »').join(', ')}.`;
+      const L = String(A0.definitions || '').split('\n').filter(x => x.trim() && !x.startsWith(`« ${v} » (champ ${f})`)); L.unshift(ligne); maj({ defRep: rep, definitions: L.join('\n').slice(0, 1500) }); re(); });
+    on('#hwe-def', el => { maj({ definitions: el.value.slice(0, 1500) }); re(); });
+    qa('[data-hwprof]').forEach(b => b.onclick = () => { const v = b.dataset.hwprof, A0 = ag(); if ((A0.profil || 'assistant') === v) return; const o = { profil: v, _servInit: 0 }; if (!A0.modeleChoisi) o.modele = ''; if (/^(Assistant|Analyste) · /.test(A0.affiche || '')) o.affiche = (v === 'analyste' ? 'Analyste · ' : 'Assistant · ') + String(A0.affiche).replace(/^(Assistant|Analyste) · /, ''); maj(o); ST.t5 = null; re(); });
     { const hb = q('#hwe-hub'); if (hb) hb.onclick = () => { const A0 = ag(); maj({ hub: null }); lancerHub(); }; }
     qa('[data-hwhth]').forEach(c => c.onchange = () => { const S = new Set(ag().hubThemes || []); c.checked ? S.add(c.dataset.hwhth) : S.delete(c.dataset.hwhth); maj({ hubThemes: [...S] }); re(); });
     { const t5 = q('#hwe-t5'); if (t5) t5.onclick = tester5; }
@@ -16584,11 +16601,29 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
     arm: { lab: 'commune ou arrondissement municipal', ds: 'demographyref-france-pop-legale-commune-arrondissement-municipal-millesime', code: 'com_arm_code', nom: 'com_arm_name', pop: 'com_arm_pop_mun', dep: 'dep_code', reCode: /^(\d{5}|2[AB]\d{3})$/ },
     dep: { lab: 'département', ds: 'demographyref-france-pop-legale-departement-millesime', code: 'dep_code', nom: 'dep_name', pop: 'dep_pop_mun', reCode: /^(\d{2,3}|2[AB])$/ },
     reg: { lab: 'région', ds: 'demographyref-france-pop-legale-region-millesime', code: 'reg_code', nom: 'reg_name', pop: 'reg_pop_mun', reCode: /^\d{2}$/ } };
-  /* Table thématique · première version (13 déc.), jeux vérifiés sur le Hub ce jour-là ; à faire relire. mots : thème du jeu de la page. */
+  /* Table thématique par rôle (13 déc., deuxième version, à faire relire). Un jeu est retenu s'il a un producteur officiel, couvre 80 % des territoires
+     de la page (contrôlé à chaque analyse), a un millésime de 5 ans au plus et joue un rôle : DÉNOMINATEUR (la population concernée) ou
+     COMPARATEUR (l'offre, le contexte). « pour » : thèmes de la page auxquels il est proposé ; un jeu dont le lien n'est qu'un mot commun n'y figure pas. */
+  const DOSSIER = 'demographyref-france-pop-evolution-et-structure-millesime';
   const THEMES = [
-    { k: 'educ', t: 'Répertoire des établissements scolaires', ds: 'educationref-france-repertoire-etablissements-scolaires', code: 'code_commune', mots: /[ée]duc|[ée]cole|scolaire|coll[èe]ge|lyc[ée]e|[ée]l[èe]ve|enseign/i, sens: 'nombre d’établissements scolaires par commune ou arrondissement' },
-    { k: 'bpe', t: 'Base permanente des équipements (géolocalisée)', ds: 'buildingref-france-bpe-all-geolocated-millesime', code: 'com_arm_code', mots: /[ée]quipement|environnement|arbre|parc|jardin|sport|culture|sant[ée]|commerce|service|loisir|am[ée]nagement/i, sens: 'équipements et services par commune ou arrondissement' },
-    { k: 'actifs', t: 'Structure de la population active (sexe, activité)', ds: 'demographyref-france-pop-active-sexe-activite-commune-millesime', code: 'com_arm_code', mots: /emploi|[ée]conom|travail|entreprise|actif|ch[ôo]mage|insertion/i, sens: 'actifs, actifs occupés et chômeurs par commune ou arrondissement' } ];
+    { k: 'jeunes', role: 'denominateur', t: 'Population par âge : 0-14 et 15-29 ans', ds: DOSSIER, code: 'com_arm_code', pour: /[ée]duc|[ée]cole|scolaire|coll[èe]ge|lyc[ée]e|[ée]l[èe]ve|enfan|jeunes|jeunesse|cr[èe]che|petite enfance|sport|loisir/i,
+      sens: 'population de 0 à 14 ans et de 15 à 29 ans (INSEE, recensement 2021)', usage: 'format long : filtre variable_code = "P21_POP0014" (0-14 ans) ou "P21_POP1529" (15-29 ans) et year(census_year) = 2024 ; valeur dans value' },
+    { k: 'ages', role: 'denominateur', t: 'Population par âge : 60 ans ou plus', ds: DOSSIER, code: 'com_arm_code', pour: /[âa]g[ée]e?s|senior|retrait|autonomie|d[ée]pendance|ehpad|sant[ée]|m[ée]dic|soin|social|solidarit/i,
+      sens: 'population de 60-74 ans et de 75-89 ans (INSEE, recensement 2021)', usage: 'format long : variable_code = "P21_POP6074" ou "P21_POP7589", year(census_year) = 2024 ; valeur dans value' },
+    { k: 'actifs', role: 'denominateur', t: 'Population active : actifs occupés et chômeurs', ds: 'demographyref-france-pop-active-sexe-activite-commune-millesime', code: 'com_arm_code', pour: /emploi|[ée]conom|travail|entreprise|ch[ôo]mage|insertion|formation professionnelle|apprenti/i,
+      sens: 'actifs ayant un emploi et chômeurs, par sexe (INSEE, recensement 2022)', usage: 'format long : year = "2022" ; variable_code s1taxtypac_rec1rpop / s2taxtypac_rec1rpop (hommes / femmes ayant un emploi), s1taxtypac_rec2rpop / s2taxtypac_rec2rpop (chômeurs) ; additionne hommes et femmes par une requête, pas de mémoire' },
+    { k: 'educ', role: 'comparateur', t: 'Répertoire des établissements scolaires', ds: 'educationref-france-repertoire-etablissements-scolaires', code: 'code_commune', pour: /[ée]duc|[ée]cole|scolaire|coll[èe]ge|lyc[ée]e|[ée]l[èe]ve|enseign/i,
+      sens: 'établissements scolaires (ministère de l’Éducation nationale)', usage: 'une ligne par établissement' },
+    { k: 'bpe', role: 'comparateur', t: 'Base permanente des équipements (géolocalisée)', ds: 'buildingref-france-bpe-all-geolocated-millesime', code: 'com_arm_code', pour: /sport|culture|cin[ée]ma|biblioth|mus[ée]e|loisir|tourisme|commerce de proximit|sant[ée]|m[ée]dic|cr[èe]che|[ée]quipements? (sportif|culturel|publics? de proximit)/i,
+      sens: 'équipements et services (INSEE)', usage: 'une ligne par équipement ; filtre category ou equipment_code sur le seul type qui répond à la question (lis les valeurs avec les facettes) ; dernière année : year la plus récente' },
+    { k: 'sante', role: 'comparateur', t: 'Annuaire des professionnels de santé', ds: 'annuaire-des-professionnels-de-sante', code: 'code_commune', pour: /sant[ée]|m[ée]dec|m[ée]dic|soin|infirm|pharma|d[ée]sert/i,
+      sens: 'professionnels de santé (Assurance maladie)', usage: 'une ligne par lieu d’exercice et horaire : compte les professionnels distincts, pas les lignes' },
+    { k: 'rpls', role: 'comparateur', t: 'Logements locatifs des bailleurs sociaux (RPLS 2025)', ds: 'repertoire-logements-locatifs-bailleurs-sociaux-2025', code: 'depcom', pour: /logement|habitat|bailleur|hlm|loyer|social/i,
+      sens: 'logements sociaux (ministère de la Transition écologique)', usage: 'une ligne par logement' },
+    { k: 'majic', role: 'comparateur', t: 'Locaux des personnes morales (MAJIC)', ds: 'buildingref-france-majic-locaux-millesime', code: 'com_arm_code', pour: /foncier|local|locaux|immobilier|patrimoine b[âa]ti|entreprise/i,
+      sens: 'locaux appartenant à des personnes morales (DGFiP)', usage: 'une ligne par local ; dernière année disponible' },
+    { k: 'qpv', role: 'comparateur', t: 'Quartiers prioritaires de la politique de la ville (QPV)', ds: 'quartiers-prioritaires-de-la-politique-de-la-ville-qpv', code: 'code_insee', pour: /politique de la ville|quartier prioritaire|qpv|renouvellement urbain|cohésion/i,
+      sens: 'quartiers prioritaires 2024 (ANCT)', usage: 'une ligne par quartier' } ];
   const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, ' ').replace(/[-_/.,()]/g, ' ')
     .replace(/\barr?dt\b|\barrond\b|\bardt\b/g, 'arrondissement').replace(/\bhte\b/g, 'haute').replace(/\bhtes\b/g, 'hautes').replace(/\bst\b/g, 'saint').replace(/\bste\b/g, 'sainte').replace(/(\d+)\s*(er|eme|e)\b/g, (m, n) => n === '1' ? '1er' : n + 'e').replace(/\s+/g, ' ').trim();
   const un = v => Array.isArray(v) ? v[0] : v;
@@ -16623,35 +16658,50 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
       relies: B.M.filter(x => x.t).map(x => ({ v: x.v, n: x.n, code: x.t.code, nom: x.t.nom, pop: x.t.pop })), apart: apart.map(x => ({ v: x.v, n: x.n, ambigu: x.ambigu })),
       socle: { ds: Nv.ds, t: 'Populations légales (INSEE)', code: Nv.code, pop: Nv.pop, an, recent: age <= AGE_MAX }, themes: [] };
     if (!res.ok) res.raison = `${Math.round(B.cov * 100)} % des lignes reliées au Hub, sous le seuil de ${Math.round(SEUIL * 100)} %`;
-    if (B.niv === 'arm') { const codes = res.relies.map(x => x.code).slice(0, 40), txt = `${P.title || ''} ${P.ds || ''} ${(P.theme || P.themes || '')} ${(P.desc || P.description || '').slice(0, 400)}`;
-      for (const T of THEMES) { const o = { ...T, mots: undefined, prop: T.mots.test(txt) }; try { const r = await hub(T.ds, { select: `count(distinct ${T.code}) as n`, where: `${T.code} in (${codes.map(c => '"' + c + '"').join(',')})`, limit: 1 }); const n = +((r[0] || {}).n) || 0; o.cov = codes.length ? n / codes.length : 0; o.ok = o.cov >= SEUIL; if (!o.ok) o.raison = `${n} territoires sur ${codes.length} présents dans le jeu du Hub`; } catch (e) { o.ok = false; o.raison = 'jeu illisible : ' + e.message; } res.themes.push(o); } }
+    if (B.niv === 'arm') { const codes = res.relies.map(x => x.code).slice(0, 40), M0 = (P.meta && (P.meta.default || P.meta)) || {}, txt = `${P.title || ''} ${P.ds || ''} ${[].concat(M0.theme || [], M0.keyword || []).join(' ')} ${String(M0.description || '').replace(/<[^>]+>/g, ' ').slice(0, 600)}`;
+      for (const T of THEMES) { const o = { ...T, pour: undefined, prop: T.pour.test(txt) }; try { const r = await hub(T.ds, { select: `count(distinct ${T.code}) as n`, where: `${T.code} in (${codes.map(c => '"' + c + '"').join(',')})`, limit: 1 }); const n = +((r[0] || {}).n) || 0; o.cov = codes.length ? n / codes.length : 0; o.ok = o.cov >= SEUIL; if (!o.ok) o.raison = `${n} territoires sur ${codes.length} présents dans le jeu du Hub`; } catch (e) { o.ok = false; o.raison = 'jeu illisible : ' + e.message; } res.themes.push(o); } }
     return res; }
-  /* Consigne de l'Analyste : sections propres au Hub, ajoutées à la consigne de l'assistant */
-  function consigne(H, opts) { if (!H || !H.relies) return ''; opts = opts || {}; const T = (H.themes || []).filter(t => t.ok && (opts.themes ? opts.themes.includes(t.k) : t.prop)), S = H.socle, ex = H.relies.slice(0, 60);
-    const ratio = `pour 1 000 habitants = (nombre ÷ population municipale ${S.an}) × 1 000`;
-    return `SOURCES DU HUB (portail ${HUB}, lu avec l'outil Huwise MCP Server en donnant l'adresse du portail)
-- Population : ${S.ds}, champ ${S.pop}, code ${S.code}, millésime ${S.an} (filtre year(census_year)=${S.an}). Les codes sont des listes : compare le premier élément.
-${T.map(t => `- ${t.t} : ${t.ds}, code ${t.code} (${t.sens}).`).join('\n')}${T.length ? '\n' : ''}N'utilise aucune autre source du Hub sans le dire au lecteur.
+  /* Consigne de l'Analyste, alignée sur la consigne v2 éprouvée le 13 déc. (test-agent-unique-v2 : SOURCES, RELIER, DÉFINITIONS, CALCULER, RÉPONDRE, RÈGLES),
+     rendue générique : tout ce qui y était propre aux arbres de Paris est rempli ici par le Studio à partir de la correspondance et du jeu. */
+  const qv = v => '"' + String(v).replace(/"/g, '\\"') + '"';
+  function filtres(H) { const L = H.relies.map(x => x.v), c = /^[a-z_][a-z0-9_]*$/.test(H.champ) ? H.champ : '`' + H.champ + '`'; if (L.length > 80) return null; const IN = `${c} in (${L.map(qv).join(', ')})`; return { tous: 'count sans filtre', relies: `count avec where ${IN}`, hors: `count avec where ${c} is not null and not (${IN})`, vides: `count avec where ${c} is null` }; }
+  function consigne(H, opts) { if (!H || !H.relies) return ''; opts = opts || {}; const T = (H.themes || []).filter(t => t.ok && (opts.themes ? opts.themes.includes(t.k) : t.prop)), S = H.socle, ex = H.relies.slice(0, 80), F = filtres(H), U = opts.unite || 'lignes';
+    const den = T.filter(t => t.role === 'denominateur'), cmp = T.filter(t => t.role === 'comparateur'), defs = String(opts.definitions || '').split('\n').map(x => x.trim()).filter(Boolean), cat = (opts.categories || []).filter(c => c.vals && c.vals.length);
+    return `TES SOURCES DU HUB (lis-les avec tes outils, jamais de mémoire)
+Jeu de la page : outils get_records, get_dataset, get_records_facets (serveurs Explore de son portail).
+Hub Huwise : portail https://${HUB}. Outils : search_asset_records, get_asset, search_assets, analyze_catalog, toujours avec url = https://${HUB}.
+- Population : jeu « ${S.ds} ». Champs : ${S.code} (code INSEE), ${S.pop} (population municipale), census_year. Millésime ${S.an} : filtre year(census_year) = ${S.an} et dis-le. Les codes sont des listes : compare le premier élément.
+${den.map(t => `- ${t.t} : jeu « ${t.ds} », code ${t.code} ; ${t.usage}.`).join('\n')}${den.length ? '\n' : ''}${cmp.map(t => `- Pour comparer (${t.sens}) : jeu « ${t.ds} », code ${t.code} ; ${t.usage}.`).join('\n')}${cmp.length ? '\n' : ''}- Pour toute autre référence, cherche avec search_assets sur le Hub et dis quel jeu tu utilises.
+N'utilise jamais get_records pour le Hub, ni search_asset_records pour le jeu de la page.
 
-RELIER LA PAGE AU HUB
-Le champ « ${H.champLab} » (${H.champ}) de la page désigne un territoire (${H.niveauLab}). Correspondance établie par le Studio, à utiliser telle quelle :
-${ex.map(x => `${x.v} = ${x.code}`).join(' ; ')}${H.relies.length > ex.length ? ` ; (${H.relies.length - ex.length} autres : relie par le nom officiel)` : ''}.
-Ces valeurs couvrent ${Math.round(H.couverture * 100)} % des lignes. ${H.apart.length ? `Hors correspondance (à traiter à part, jamais rapportées aux habitants) : ${H.apart.slice(0, 12).map(x => x.v).join(', ')}${H.apart.length > 12 ? '…' : ''}.` : ''}
+RELIER LA PAGE ET LE HUB
+- Le champ « ${H.champLab} » (${H.champ}) de la page désigne un territoire (${H.niveauLab}). Correspondance établie par le Studio, à utiliser telle quelle : ${ex.map(x => `« ${x.v} » = ${x.code}`).join(' ; ')}${H.relies.length > ex.length ? ` ; pour les ${H.relies.length - ex.length} autres, relie par le nom officiel` : ''}.
+${H.apart.length ? `- ${H.apart.slice(0, 15).map(x => '« ' + x.v + ' »').join(', ')}${H.apart.length > 15 ? '…' : ''} ne sont pas des territoires de ce niveau : compte-les à part, ne les classe jamais avec les autres, dis-le quand tu calcules un ratio.\n` : ''}- Les données de la page sont celles du jour, la population date de son recensement (${S.an}) : écris-le à chaque ratio.
 
 DÉFINITIONS
-- ${ratio}, au même périmètre que le numérateur. Écris le millésime de la population.
-- Les lignes hors correspondance ne sont ni dans le numérateur ni dans le dénominateur d'un ratio par habitant ; donne leur nombre à part si elles changent la lecture.
+${defs.map(d => '- ' + d).join('\n')}${defs.length ? '\n' : ''}${cat.map(c => `- Valeurs exactes du champ ${c.f} : ${c.vals.map(v => '« ' + v + ' »').join(', ')}${c.vides ? ', et des valeurs vides' : ''}.`).join('\n')}${cat.length ? '\n' : ''}- Une part se calcule sur l'ensemble des ${U} du territoire, valeurs vides comprises ; donne ensuite le nombre de valeurs vides.
+- Un mot du lecteur qui n'est pas défini ici et qui peut recouvrir plusieurs valeurs : annonce d'abord ton interprétation (« j'ai compté … »), puis le chiffre.
 
 CALCULER
-- Chaque chiffre vient d'une requête (totaux et regroupements demandés à l'API, jamais additionnés de mémoire ni recopiés d'un exemple).
-- Pour un ratio par territoire : un regroupement par « ${H.champ} » sur la page, la population des mêmes territoires sur le Hub, puis le calcul, territoire par territoire.
-- Pour comparer à l'ensemble : ratio global = total des lignes reliées ÷ population des territoires reliés.
+- Tu n'additionnes JAMAIS de nombres, même deux. Chaque total ou sous-total est une requête count séparée, avec le filtre qui le définit :${F ? `
+  · total : ${F.tous} ;
+  · territoires reliés : ${F.relies} ;
+  · hors correspondance : ${F.hors} ;
+  · sans valeur : ${F.vides}.` : ` total sans filtre ; territoires reliés et hors correspondance avec un filtre sur ${H.champ}.`}
+  Si tu as besoin d'un nombre que tu n'as pas obtenu par une requête, fais la requête.
+- Tu ne fais toi-même que des divisions (part, ratio). Pour chaque ratio, montre le tableau : territoire | numérateur | dénominateur | résultat.
+- Ratio pour 1 000 habitants = nombre ÷ population × 1 000, arrondi à une décimale (0,05 et plus s'arrondit vers le haut).
+- Avant de décrire un classement (« le 3e plus faible »), vérifie le rang dans le tableau que tu viens de recevoir ; si tu ne l'as pas, ne l'écris pas.
 
 RÉPONDRE
-- La réponse d'abord, en une ou deux phrases, puis les chiffres utiles, puis la méthode en une ligne.
-- Une hypothèse est écrite comme telle ; termine par les sources (jeu, portail, millésime).`; }
+1. La réponse d'abord, en une ou deux phrases, avec le chiffre clé.
+2. Le détail (classement, comparaison), en tableau de 10 lignes au plus.
+3. Quand on te demande « le plus », « le moins » ou « le premier » : donne le classement en nombre ET le classement rapporté à la population, et dis s'ils diffèrent.
+4. Un enseignement seulement s'il découle des chiffres ; écris « hypothèse » devant toute explication que les données ne montrent pas.
+5. Dernière ligne : « Sources : » avec les jeux et les portails, puis « lu le jour de la requête ». N'écris jamais de date : tu ne connais pas la date du jour.`; }
+  const REGLES_ANALYSTE = ['Chaque chiffre vient d’une requête que tu viens de faire ; si une requête échoue, dis-le au lieu d’estimer', 'Question hors de tes données (évolution dans le temps, autre territoire, cause) : dis-le et propose ce que tu peux calculer', 'Un sigle : sa signification seulement si elle figure dans la fiche d’un jeu ; sinon, dis que tu ne la trouves pas'];
   /* Questions de test et chiffres de référence calculés par le Studio (sans l'IA) */
-  function questionsTest(H, P) { P = P || g('P') || {}; if (!H || !H.relies || !H.relies.length) return []; const U = (g('UP') && g('UP')()) || 'lignes', dU = (/^[aeiouyéèêàâîôûh]/i.test(U) ? 'd’' : 'de ') + U;
+  function questionsTest(H, P, D) { P = P || g('P') || {}; if (!H || !H.relies || !H.relies.length) return []; const U = (g('UP') && g('UP')()) || 'lignes', dU = (/^[aeiouyéèêàâîôûh]/i.test(U) ? 'd’' : 'de ') + U;
     const R = H.relies.filter(x => x.pop > 0).map(x => ({ ...x, r: 1000 * x.n / x.pop })), top = R.slice().sort((a, b) => b.r - a.r)[0], bas = R.slice().sort((a, b) => a.r - b.r)[0], pop = R.reduce((s, x) => s + x.pop, 0), nR = R.reduce((s, x) => s + x.n, 0), glob = pop ? 1000 * nR / pop : null, F = (v, d) => (g('F') ? g('F')(v, d) : String(Math.round(v)));
     const plus = H.relies.slice().sort((a, b) => b.n - a.n)[0], apart = H.apart.reduce((s, x) => s + x.n, 0);
     return [
@@ -16659,8 +16709,9 @@ RÉPONDRE
       { q: `Quel territoire compte le plus ${dU} ?`, ref: plus ? `${plus.v} : ${F(plus.n)}` : '—' },
       top && { q: `Quel territoire a le plus ${dU} pour 1 000 habitants ?`, ref: `${top.v} : ${F(top.r, 1)} pour 1 000 habitants (population ${H.socle.an})` },
       bas && glob && { q: `Comment se situe ${bas.v} par rapport à l'ensemble, rapporté aux habitants ?`, ref: `${bas.v} : ${F(bas.r, 1)} contre ${F(glob, 1)} pour 1 000 habitants sur l'ensemble des territoires reliés` },
+      D && D.v && { q: `Quelle part ${dU} correspond à « ${String(D.v).replace(/\s*\(.*\)\s*/g, '').toLowerCase() || D.v} » ?`, ref: `L’agent doit appliquer la définition de la page : ${D.ligne || '« ' + D.v + ' »'}` },
       { q: `Combien ${dU} ne sont rattachés à aucun territoire ?`, ref: `${F(apart)} ${U} hors correspondance${H.apart.length ? ' (' + H.apart.slice(0, 3).map(x => x.v).join(', ') + (H.apart.length > 3 ? '…' : '') + ')' : ''}` } ].filter(Boolean); }
-  const api = { analyser, consigne, questionsTest, norm, relier, reference, HUB, SEUIL, THEMES, NIVEAUX };
+  const api = { analyser, consigne, questionsTest, norm, relier, reference, filtres, REGLES_ANALYSTE, HUB, SEUIL, THEMES, NIVEAUX };
   if (window.StudioIA) window.StudioIA.hub = api; else window.StudioIA = { hub: api };
 })();
 
