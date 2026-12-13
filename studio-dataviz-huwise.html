@@ -14202,7 +14202,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   const AS = () => SIA().assistant || {};
   const agOK = () => !!(AS().peutContinuer ? AS().peutContinuer() : AS().pret && AS().pret());
   function barreAgentIn() { const ok = agOK(), n = AS().nav ? AS().nav() : {}, bas = s => String(s || '').charAt(0).toLowerCase() + String(s || '').slice(1);
-    return `<div class="in">${n.prev ? `<button class="ghost" data-agprev>← ${esc(n.prev)}</button>` : '<button class="ghost" data-step="2">← Plan</button>'}<div class="sum" id="iap-agsum">${ok ? '<b>✓ Agent prêt</b>' : 'Crée ou choisis l’agent de la page'} · <a href="#" data-agskip>continuer sans assistant</a></div>${n.next ? `<button class="cta" data-agnext>Continuer : ${esc(bas(n.next))} →</button>` : `<button class="cta" data-agok ${ok ? '' : 'disabled'}>Continuer : ajuster la page →</button>`}</div>`; }
+    return `<div class="in">${n.prev ? `<button class="ghost" data-agprev>← ${esc(n.prev)}</button>` : '<button class="ghost" data-step="2">← Plan</button>'}<div class="sum" id="iap-agsum">${n.bloque ? esc(n.bloque) : ok ? '<b>✓ Agent prêt</b>' : 'Crée ou choisis l’agent de la page'} · <a href="#" data-agskip>continuer sans assistant</a></div>${n.next ? `<button class="cta" data-agnext${n.bloque ? ' disabled title="' + esc(n.bloque) + '"' : ''}>Continuer : ${esc(bas(n.next))} →</button>` : `<button class="cta" data-agok ${ok ? '' : 'disabled'}>Continuer : ajuster la page →</button>`}</div>`; }
   function barreAgent() { return `<div class="iapbar" id="iap-agbar">${barreAgentIn()}</div>`; }
   function majBarreAgent() { const b = $('#iap-agbar'); if (b) b.innerHTML = barreAgentIn(); }
   function entete() {
@@ -16152,6 +16152,7 @@ DONNÉES (lis-les avec tes outils, jamais de mémoire)
 - Jeu principal : ${PP.ds || ''} (« ${PP.title || ''} »), sur le portail ${portailDonnees()}
 Avant de répondre, lis la structure du jeu (champs, valeurs possibles) avec tes outils.${champs}
 
+${A.profil === 'analyste' && A.hub && A.hub.ok && SIA().hub ? SIA().hub.consigne(A.hub, { themes: A.hubThemes || [] }) + '\n' : ''}
 RÈGLES
 ${REGLES.slice(0, A.analyses ? 5 : 4).map((r, i) => `${i + 1}. ${r}.`).join('\n')}
 ${A.analyses ? '\n' + SECTION_ANALYSES + '\n\n' + sectionMep() : ''}`.trim(); }
@@ -16199,7 +16200,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
     initial_messages: champsVoulus(A).initial_messages, model_id: A.modele || null, mcp_server_ids: A.serveurs || [] }; }
   function serveursProposes(R, A) { if (!R) return []; const pd = portailDonnees(), al = domOf(g('HWDOM')); const vise = x => x.domaines.map(domOf).some(d => d === pd || (al && d === al));
     const ex = R.serveurs.filter(x => /explore-(catalog|records)|huwise-mcp-production/.test(x.nom) && vise(x)).map(x => x.id);
-    const art = A.analyses ? R.serveurs.filter(x => x.nom === 'huwise-artifacts').map(x => x.id) : []; return [...ex, ...art]; }
+    const art = A.analyses ? R.serveurs.filter(x => x.nom === 'huwise-artifacts').map(x => x.id) : [], hb = A.profil === 'analyste' ? R.serveurs.filter(x => x.nom === 'huwise-mcp-production' && !ex.includes(x.id)).map(x => x.id) : []; return [...ex, ...hb, ...art]; }
   async function creer() { const A = ag(); ST.creation = { cours: true }; rendre();
     let r = await msg('studio-agent-creer', { tenant: A.tenant || '', agent: envoi(A) }, 'studio-agents-reponse', 180000);
     if (r.error && /ne répond pas/.test(r.error)) { /* 12 déc. : la création peut aboutir sans que la réponse revienne ; on relit l'espace */ const L = await msg('studio-agents-liste', { tenant: A.tenant || '' }, 'studio-agents-reponse', 45000), x = (L.agents || []).find(y => y.nom === A.nom); if (x) r = { ok: true, tenant: L.tenant, nom: x.nom, relu: true }; }
@@ -16310,26 +16311,56 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   /* ---------- 13 déc. · Lot D : écran Agent en sous-étapes (Profil · Apparence · Contenu et création ; Agent existant) ----------
      Rien n'est retiré : les cartes d'avant sont rangées dans les sous-étapes. Ajouts : « Pas d'agent », profil, modèle d'IA en cartes,
      aperçu du chat, « Préparer l'assistant (à créer) » sans extension. */
-  const SS_LAB = { profil: 'Profil', existant: 'Agent existant', apparence: 'Apparence', contenu: 'Contenu et création' };
-  function sousEtapes(A) { if (A && A.on === false && A.sans) return ['profil']; return A && A.src === 'ex' ? ['profil', 'existant', 'apparence'] : ['profil', 'apparence', 'contenu']; }
+  const SS_LAB = { profil: 'Profil', sources: 'Sources du Hub', existant: 'Agent existant', apparence: 'Apparence', contenu: 'Contenu et création' };
+  function sousEtapes(A) { if (A && A.on === false && A.sans) return ['profil']; return A && A.src === 'ex' ? ['profil', 'existant', 'apparence'] : A && A.profil === 'analyste' ? ['profil', 'sources', 'apparence', 'contenu'] : ['profil', 'apparence', 'contenu']; }
   function sousNav(SS) { if (SS.length < 2) return ''; const i0 = SS.indexOf(ST.ss); return `<nav class="ssn" aria-label="Étapes de l’agent">${SS.map((k, i) => `<button type="button" data-hwss="${k}" class="${i < i0 ? 'd' : i === i0 ? 'o' : ''}"${i === i0 ? ' aria-current="step"' : ''}><i>${i < i0 ? '✓' : i + 1}</i>${SS_LAB[k]}</button>`).join('')}</nav>`; }
   /* Mesures du Studio (13 déc., 10 questions sur les arbres de Paris, jetons relevés dans agents-admin › Usage, prix officiels du jour) */
   const MESURES = [[/claude-sonnet-5-5|sonnet 5\.5/i, 'Précis', 'test du 13 déc. : 10 justes sur 10, 24 s, 0,07 à 0,10 $ par question'], [/mistral-large|mistral large/i, 'Économique · souverain', 'test du 13 déc. : 7 justes, 3 avec erreur secondaire, 19 s, 0,02 $ par question']];
   const mesureDe = m => MESURES.find(([re]) => re.test(`${m.modele || ''} ${m.nom || ''}`));
-  function modeleDefaut(R) { const L = (R && R.modeles) || []; const mi = L.find(m => /mistral-large|mistral large/i.test(`${m.modele || ''} ${m.nom || ''}`)); return (mi || L[0] || {}).id; }
+  function modeleDefaut(R, A) { const L = (R && R.modeles) || [], an = A && A.profil === 'analyste', re = an ? /claude-sonnet|sonnet/i : /mistral-large|mistral large/i; const mi = L.find(m => re.test(`${m.modele || ''} ${m.nom || ''}`)); return (mi || L[0] || {}).id; }
   function profilNouvel(A, e) { if (A.src === 'ex' || (A.on === false && A.sans)) return ''; const R = ST.ress && ST.ress.tenant === A.tenant ? ST.ress : null, cree = A.cree && A.cree.ok && A.cree.tenant === A.tenant;
     const prof = `<div class="card"><h2>Ce que fait l'agent <span class="hn">· pour un nouvel agent</span></h2><div class="prf">
-      <button type="button" class="on" data-hwprof="assistant"${cree ? ' disabled' : ''}><b>Assistant de la page</b><small>Explique les graphiques, les filtres et les valeurs du jeu affiché.</small><em>« Que veut dire DASCO ? » · « Combien dans le 15e ? »</em><span class="tgs"><span>~10 à 20 s</span><span>Jeu de la page</span></span></button>
-      <button type="button" disabled data-hwprof="analyste" title="Arrive avec le lot E"><b>Analyste augmenté <span class="bt">bientôt</span></b><small>Croise la page avec les références du Hub Huwise (population, référentiels).</small><em>« Arbres par habitant ? » · « Comparez à la moyenne de Paris. »</em><span class="tgs"><span>~25 s</span><span>Jeu + Hub</span></span></button></div>
+      <button type="button" class="${A.profil !== 'analyste' ? 'on' : ''}" data-hwprof="assistant"${cree ? ' disabled' : ''}><b>Assistant de la page</b><small>Explique les graphiques, les filtres et les valeurs du jeu affiché.</small><em>« Que veut dire DASCO ? » · « Combien dans le 15e ? »</em><span class="tgs"><span>~10 à 20 s</span><span>Jeu de la page</span></span></button>
+      <button type="button" class="${A.profil === 'analyste' ? 'on' : ''}" data-hwprof="analyste"${cree ? ' disabled' : ''}><b>Analyste augmenté</b><small>Croise la page avec les références du Hub Huwise : population légale et jeux du thème, reliés par territoire.</small><em>« Combien pour 1 000 habitants ? » · « Comparez à l’ensemble. »</em><span class="tgs"><span>~25 s</span><span>Jeu + Hub</span><span>connexion requise</span></span></button></div>
       <label class="chk ${A.analyses ? 'on' : ''}" style="margin-top:12px"><input type="checkbox" id="hwe-ana"${A.analyses ? ' checked' : ''}${cree ? ' disabled' : ''}><div><b>Rédige aussi des analyses dans le panneau « Analyses »</b><small>Une note mise en page aux couleurs de la page, écrite à la demande du lecteur (artifact Huwise)${A.analyses ? ' : <code>' + esc(A.analyses) + '</code>' : ''}. Lecteur connecté uniquement.</small></div></label></div>`;
-    const L = (R && R.modeles) || [], mods = L.map(m => { const me = mesureDe(m), on = m.id === (A.modele || modeleDefaut(R)); return `<button type="button" class="${on ? 'on' : ''}" data-hwmodc="${esc(m.id)}"${cree ? ' disabled' : ''}><b>${me ? esc(me[1]) + ' · ' : ''}${esc(m.nom)}</b><small>${me ? esc(me[2]) : 'Disponible dans l’espace · pas encore testé par le Studio'}</small></button>`; }).join('');
+    const L = (R && R.modeles) || [], mods = L.map(m => { const me = mesureDe(m), on = m.id === (A.modele || modeleDefaut(R, A)); return `<button type="button" class="${on ? 'on' : ''}" data-hwmodc="${esc(m.id)}"${cree ? ' disabled' : ''}><b>${me ? esc(me[1]) + ' · ' : ''}${esc(m.nom)}</b><small>${me ? esc(me[2]) : 'Disponible dans l’espace · pas encore testé par le Studio'}</small></button>`; }).join('');
     const mod = `<div class="card"><h2>Modèle d'IA de l'agent</h2><p class="hn">Les modèles configurés dans l’espace ${esc(A.tenant || '…')}. Le même choix figure à l’étape « Contenu et création ».</p>${R ? `<div class="mdc">${mods || '<p class="hn">Aucun modèle dans l’espace.</p>'}</div>` : !e ? '<p class="status ko">Sans l’extension Huwise bridge, la liste des modèles n’est pas lisible : le modèle se choisira à la création.</p>' : ST.ressErr ? `<p class="status er">${esc(ST.ressErr)}</p>` : '<p class="hn">Lecture des modèles de l’espace…</p>'}</div>`;
     return prof + mod; }
   function apercuChat(A) { const nom = A.affiche || A.nom || 'Assistant', acc = A.accueil || ACCUEIL_FR, Q = (A.questions || []).filter(Boolean).slice(0, 3);
     return `<div class="card"><h2>Aperçu du chat</h2><p class="hn">Indicatif : le vrai chat s’affiche sur le portail, pour un lecteur connecté.</p><div class="chv"><div class="chh"><span class="hwa-ic-${icone(A)}" style="width:26px;height:26px"><i style="font-size:12px">${SVG[icone(A)]}</i></span><b>${esc(nom)}</b></div><div class="chb"><p class="b1">Je suis un assistant IA. ${esc(acc)}</p>${Q.map(q => `<span class="sq">${esc(q)}</span>`).join('')}</div></div></div>`; }
-  function navAgent() { const A = ag(), SS = sousEtapes(A || {}); if (!SS.includes(ST.ss)) ST.ss = SS[0]; const i = SS.indexOf(ST.ss); return { prev: i > 0 ? SS_LAB[SS[i - 1]] : null, next: i < SS.length - 1 ? SS_LAB[SS[i + 1]] : null }; }
-  function allerSs(d) { const A = ag(), SS = sousEtapes(A || {}), i = Math.max(0, SS.indexOf(ST.ss)) + d; if (i < 0 || i >= SS.length) return false; ST.ss = SS[i]; rendre(); try { const h = ST.host; if (h) (h.closest('#iap') || h.closest('.hwm-b') || h).scrollTop = 0; } catch (e) { } return true; }
+  function navAgent() { const A = ag(), SS = sousEtapes(A || {}); if (!SS.includes(ST.ss)) ST.ss = SS[0]; const i = SS.indexOf(ST.ss); const H = A && A.hub, bloque = ST.ss === 'sources' ? (ST.hubCours ? 'Le Studio relie la page au Hub…' : !H ? 'Correspondance avec le Hub pas encore établie' : !H.ok ? 'Correspondance insuffisante : choisissez « Assistant de la page »' : '') : ''; return { prev: i > 0 ? SS_LAB[SS[i - 1]] : null, next: i < SS.length - 1 ? SS_LAB[SS[i + 1]] : null, bloque }; }
+  function allerSs(d) { const A = ag(), SS = sousEtapes(A || {}), i = Math.max(0, SS.indexOf(ST.ss)) + d; if (i < 0 || i >= SS.length) return false; if (d > 0 && navAgent().bloque) return false; ST.ss = SS[i]; rendre(); try { const h = ST.host; if (h) (h.closest('#iap') || h.closest('.hwm-b') || h).scrollTop = 0; } catch (e) { } return true; }
   function peutContinuer() { const A = ag(); if (A && A.on === false && A.sans) return true; if (agentPret()) return true; return !!(A && A.on && A.src !== 'ex' && A.aCreer && A.nom && !ext()); }
+
+  /* ---------- Lot E · sous-étape « Sources du Hub » (Analyste augmenté) ---------- */
+  const HUBX = () => SIA().hub;
+  const pct = x => { const v = 100 * x, f = g('F'); return (typeof f === 'function' ? f(v, Math.abs(v - Math.round(v)) < .05 ? 0 : 1) : v.toFixed(1)) + ' %'; }, Fn = (v, d) => { const f = g('F'); return typeof f === 'function' ? f(v, d) : String(v); };
+  async function lancerHub() { const H = HUBX(); if (!H || ST.hubCours) return; ST.hubCours = true; ST.hubErr = ''; rendre();
+    try { const r = await H.analyser(P()); const A = ag(); const th = (r.themes || []).filter(t => t.ok && t.prop).map(t => t.k); sauver({ ...A, hub: { ...r, quand: Date.now(), cle: (P().dom || '') + '|' + (P().ds || '') + '|' + (P().where || '') }, hubThemes: A.hubThemes || th }); }
+    catch (e) { ST.hubErr = e.message || String(e); } ST.hubCours = false; rendre(); }
+  function sectionSources(A) { if (A.profil !== 'analyste' || A.src === 'ex') return ''; const H = A.hub, cle = (P().dom || '') + '|' + (P().ds || '') + '|' + (P().where || ''), perime = H && H.cle !== cle;
+    if (!HUBX()) return '<div class="card"><p class="status er">Module du Hub absent du Studio.</p></div>';
+    if (ST.hubCours) return '<div class="card"><h2>Données qu’il interroge</h2><p class="status ko">Le Studio relie la page au Hub : niveau géographique, correspondance, jeux du thème… (10 à 40 s)</p></div>';
+    if (!H || perime) return `<div class="card"><h2>Données qu’il interroge</h2>${ST.hubErr ? `<p class="status er">✗ ${esc(ST.hubErr)}</p>` : ''}<p class="hn">Le Studio cherche le champ de la page qui désigne un territoire, le relie aux codes officiels du Hub Huwise (${esc((HUBX() || {}).HUB || '')}) et mesure la part des lignes reliées. Lecture seule ; il faut la connexion au portail et au Hub.</p><button type="button" class="bo y" id="hwe-hub">${perime ? 'Relancer : la page a changé' : 'Relier la page au Hub'}</button></div>`;
+    const S = H.socle || {}, T = H.themes || [], sel = new Set(A.hubThemes || []), ex = H.relies.slice(0, 3), ap = H.apart.slice().sort((a, b) => b.n - a.n), nAp = ap.reduce((s, x) => s + x.n, 0);
+    return `<div class="g3"><div><div class="card"><h2>Données qu'il interroge</h2><p class="hn">Niveau repéré : <b>${esc(H.niveauLab)}</b> (champ « ${esc(H.champLab)} »).</p>
+      <label class="chk on"><input type="checkbox" checked disabled><div><b>${esc(P().ds || '')} · ${esc(P().title || '')}</b><small>${esc(portailDonnees())} · jeu de la page · lu avec les droits du lecteur</small></div></label>
+      <h3 style="margin:14px 0 4px;font-size:14px">Socle</h3><label class="chk ${S.recent ? 'on' : ''}"><input type="checkbox" checked disabled><div><b>${esc(S.t || '')} · ${esc(H.niveauLab)}</b><small>Hub · ${esc(S.ds || '')} · millésime ${esc(S.an || '?')} · ${H.relies.length} territoire(s) relié(s)${S.recent ? '' : ' · <span class="wa">⚠ millésime de plus de 5 ans</span>'}</small></div></label>
+      ${T.length ? `<h3 style="margin:14px 0 4px;font-size:14px">Jeux du thème <span class="hn">· table thématique, première version à relire</span></h3>${T.map(t => `<label class="chk ${t.ok && sel.has(t.k) ? 'on' : ''}"><input type="checkbox" data-hwhth="${esc(t.k)}"${t.ok && sel.has(t.k) ? ' checked' : ''}${t.ok ? '' : ' disabled'}><div><b>${esc(t.t)}${t.prop && t.ok ? ' <span class="sc g">proposé pour ce thème</span>' : ''}</b><small>Hub · ${esc(t.ds)} · ${t.ok ? esc(t.sens) : '<span class="wa">⚠ ' + esc(t.raison || 'non disponible à ce niveau') + ' : écarté</span>'}</small></div></label>`).join('')}` : `<p class="hn" style="margin-top:10px">Pas de jeu thématique à ce niveau dans la table du Studio : seul le socle est utilisé.</p>`}</div>
+      <div class="card"><h2>Serveurs MCP</h2><p class="hn">Proposés à la création : les serveurs Explore du portail des données (${esc(portailDonnees())}) et <b>Huwise MCP Server</b> (huwise-mcp-production), qui lit le Hub par l’adresse du portail. Les serveurs Explore d’un autre portail, comme ${esc((HUBX() || {}).HUB || '')}, ne sont pas ajoutés : leurs outils portent les mêmes noms et masqueraient ceux du portail des données.</p></div></div>
+      <div><div class="card"><h2>Correspondance</h2><table><tr><th>Votre jeu</th><th></th><th>Le Hub</th></tr><tr><td>${esc(H.champLab)}${ex[0] ? ` · « ${esc(ex[0].v)} »` : ''}</td><td>⇄</td><td>${esc(S.code || '')}${ex[0] ? ` · « ${esc(ex[0].code)} »` : ''}</td></tr></table>
+        <div class="gauge"><div><i style="width:${Math.min(100, Math.round(100 * H.couverture))}%;background:${H.ok ? '#4aa58a' : '#e5a23a'}"></i></div>${pct(H.couverture)} des lignes reliées</div>
+        <table><tr><th>Vos valeurs</th><th>Hub</th><th style="text-align:right">Lignes</th></tr>
+          <tr><td>${H.relies.length} valeur(s) reliée(s)${ex.length ? ' : ' + ex.map(x => esc(x.v)).join(', ') + (H.relies.length > ex.length ? '…' : '') : ''}</td><td>${ex.map(x => esc(x.code)).join(', ')}${H.relies.length > ex.length ? '…' : ''}</td><td style="text-align:right">${Fn(H.lignesReliees)}</td></tr>
+          ${ap.slice(0, 5).map(x => `<tr><td>${esc(x.v)}${x.ambigu ? ' <span class="hn">(homonymes)</span>' : ''}</td><td>— à part</td><td style="text-align:right">${Fn(x.n)}</td></tr>`).join('')}${ap.length > 5 ? `<tr><td colspan="2">${ap.length - 5} autre(s) valeur(s) à part</td><td style="text-align:right">${Fn(ap.slice(5).reduce((s, x) => s + x.n, 0))}</td></tr>` : ''}
+          ${H.lignes - H.lignesReliees - nAp > 0 ? `<tr><td colspan="2">Lignes sans valeur</td><td style="text-align:right">${Fn(H.lignes - H.lignesReliees - nAp)}</td></tr>` : ''}</table>
+        ${H.ok ? `<p class="status ok">✓ ${pct(H.couverture)} des lignes reliées : au-dessus du seuil de ${pct(H.seuil)}. Les autres sont signalées « à part » à l’agent.</p>` : `<p class="status er">✗ ${esc(H.raison || '')}. L’Analyste rapporterait aux habitants trop peu de lignes : choisissez « Assistant de la page », ou réduisez le périmètre de la page.</p>`}
+        <div class="row"><button type="button" class="bo w hwpetit" id="hwe-hub">Recalculer</button><span class="hn">Calcul du ${esc(new Date(H.quand || Date.now()).toLocaleString('fr-FR'))}</span></div></div></div></div>`; }
+  async function tester5() { const A = ag(), H = HUBX(); if (!A || !A.nom || !H || !A.hub || ST.t5cours) return; const L = H.questionsTest(A.hub, P()); ST.t5cours = true; ST.t5 = L.map(x => ({ ...x, rep: null })); rendre();
+    const ctx = contexteExemple(A); for (const x of ST.t5) { const r = await msg('studio-ask', { agent: A.nom, tenant: A.tenant || '', context: ctx, payload: x.q }, 'studio-answer', 100000); x.rep = r && (r.text || r.answer || r.reponse || r.error) || '—'; rendre(); } ST.t5cours = false; rendre(); }
+  function boiteTest5(A, e) { if (A.profil !== 'analyste' || !A.hub) return ''; const T = ST.t5;
+    return `<div class="rep" style="white-space:normal"><b>Tester 5 questions types</b> <span class="hn">réponses de l’agent face aux chiffres calculés par le Studio (API du portail et du Hub)</span><div class="row"><button type="button" class="bo b hwpetit" id="hwe-t5"${ST.t5cours || !e ? ' disabled' : ''}>${ST.t5cours ? 'Test en cours… (jusqu’à 90 s par question)' : 'Lancer les 5 questions'}</button></div>
+      ${T ? `<table style="margin-top:8px"><tr><th>Question</th><th>Agent</th><th>Studio</th></tr>${T.map(x => `<tr><td>${esc(x.q)}</td><td style="white-space:pre-wrap">${x.rep == null ? '…' : esc(String(x.rep).slice(0, 600))}</td><td>${esc(x.ref)}</td></tr>`).join('')}</table>` : ''}</div>`; }
   function ecran(host) {
     const D = DOC(); let A = D.agent; if (A && A.tenant && RESERVE.test(A.tenant)) { const bt = ((SIA().bridge || {}).tenant) || ''; A.tenant = RESERVE.test(bt) ? '' : bt; ST.liste = null; ST.err = null; ST.ress = null; } if (!A) { A = D.agent = { on: true, src: 'new', map: {} }; }
     if (!A.tenant) { const bt = ((SIA().bridge || {}).tenant) || ''; A.tenant = RESERVE.test(bt) ? '' : bt; } if (A.src === 'new') { if (!A.map || !Object.keys(A.map).length) A.map = varsNouvel(); if (!A.affiche) A.affiche = 'Assistant · ' + (P().title || titrePage()).slice(0, 50); if (!A.nom) A.nom = nomDefaut(); if (!A.theme) A.theme = titrePage(); if (!A.ton) A.ton = TONS[0]; if (!A.questions) A.questions = ['Explique ce graphique', 'Qu’est-ce qui ressort de cette page ?', '']; }
@@ -16340,9 +16371,10 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
       <button type="button" class="${A.src === 'ex' && !(A.on === false && A.sans) ? 'on' : ''}" data-hwsrc="ex"><b>Choisir un agent existant</b><small>Le Studio lit sa consigne, en tire les informations qu'il attend et les relie aux éléments de la page.</small></button>
       <button type="button" class="${A.on === false && A.sans ? 'on' : ''}" data-hwsrc="none"><b>Pas d'agent</b><small>La page est publiée sans assistant. Vous pourrez en ajouter un depuis l'Édition (⚙ Paramétrage de la page).</small></button></div>
       ${e ? '' : '<p class="status ko">Extension Huwise bridge non détectée : la création, la liste et le test des agents ne sont pas disponibles.</p>'}</div>` + profilNouvel(A, e) + `</div>`;
+    if (A.src !== 'ex' && A.profil === 'analyste') h += `<div class="hwss" data-ss="sources"${vis('sources')}>` + sectionSources(A) + `</div>`;
     const hIcone = `<div class="card"><h2>Icône de l'assistant</h2><p class="hn">Elle s'affiche en haut à droite de chaque bloc. On peut la retirer d'un bloc dans le menu Édition.</p>${choixIcone(A)}${choixLanceur(A)}</div>`;
     if (A.src !== 'ex') {
-      const R = ST.ress && ST.ress.tenant === A.tenant ? ST.ress : null; if (R && !A._servInit) { A.serveurs = serveursProposes(R, A); if (!A.modele && R.modeles[0]) A.modele = modeleDefaut(R); A._servInit = 1; }
+      const R = ST.ress && ST.ress.tenant === A.tenant ? ST.ress : null; if (R && !A._servInit) { A.serveurs = serveursProposes(R, A); if (!A.modele && R.modeles[0]) A.modele = modeleDefaut(R, A); A._servInit = 1; }
       h += `<div class="hwss" data-ss="apparence"${vis('apparence')}><div class="g3"><div>` + hIcone + `
         <div class="card"><div class="idt"><div class="hwico" aria-hidden="true"><span class="hwa-ic-${icone(A)}" style="width:52px;height:52px"><i style="font-size:20px">${SVG[icone(A)]}</i></span></div><div><h2 style="margin:0">Identité</h2><span class="hn">Ce que voit le lecteur en ouvrant le panneau</span></div></div>
           <div class="fld"><label for="hwe-aff">Nom affiché</label><input type="text" id="hwe-aff" value="${esc(A.affiche)}" maxlength="80"${cree ? ' disabled' : ''}>
@@ -16365,7 +16397,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
           <label for="hwe-mod">Modèle</label><select id="hwe-mod"${cree || !R ? ' disabled' : ''}>${R ? R.modeles.map(m => `<option value="${esc(m.id)}"${m.id === A.modele ? ' selected' : ''}>${esc(m.nom)}${m.modele ? ' · ' + esc(m.modele) : ''}</option>`).join('') : '<option>— lecture de l’espace —</option>'}</select></div>
           ${cree ? `<div class="status ok">✓ Agent créé : ${esc(A.nom)} · espace ${esc(A.tenant)} · privé</div>
             <button type="button" class="bo y" data-hwa-maj style="margin-top:10px;width:100%"${e ? '' : ' disabled'}>Voir les changements et mettre à jour l’agent</button>${A.maj ? `<p class="hn">Dernière mise à jour : ${esc(new Date(A.maj.quand).toLocaleString('fr-FR'))} (${esc(A.maj.champs.join(', '))})</p>` : ''}
-            <div class="rep" style="white-space:normal"><b>Tester l'agent</b> <span class="hn">avec le contexte d'exemple de la page</span><div class="q"><input type="text" id="hwe-tq" value="Explique ce graphique"><button type="button" class="bo b" id="hwe-test"${ST.testEnCours || !e ? ' disabled' : ''}>${ST.testEnCours ? 'Test… (jusqu’à 90 s)' : 'Tester'}</button></div>${repTest()}</div>`
+            <div class="rep" style="white-space:normal"><b>Tester l'agent</b> <span class="hn">avec le contexte d'exemple de la page</span><div class="q"><input type="text" id="hwe-tq" value="Explique ce graphique"><button type="button" class="bo b" id="hwe-test"${ST.testEnCours || !e ? ' disabled' : ''}>${ST.testEnCours ? 'Test… (jusqu’à 90 s)' : 'Tester'}</button></div>${repTest()}</div>` + boiteTest5(A, e)
           : ST.creation && ST.creation.cours ? `<div class="status ko">Création en cours…</div>` : `${ST.creation && ST.creation.err ? `<div class="status er">✗ ${esc(ST.creation.err)}</div>` : '<div class="status ko">Agent pas encore créé</div>'}<button type="button" class="bo y" id="hwe-voir" style="margin-top:12px;width:100%"${!e || !R || !/^[a-z0-9][a-z0-9-]{2,60}$/.test(A.nom || '') ? ' disabled' : ''}>Voir l'envoi et créer l'agent</button>`}
           <p class="hn" style="margin-top:10px">Sans l'extension, copie la consigne et crée l'agent dans agents-admin avec ce nom technique. <button type="button" class="bo w" id="hwe-copie" style="padding:4px 12px;font-size:12.5px">Copier la consigne</button></p>${!e && !cree ? `<label class="chk ${A.aCreer ? 'on' : ''}" style="margin-top:10px"><input type="checkbox" id="hwe-acreer"${A.aCreer ? ' checked' : ''}><div><b>Préparer l’assistant de la page, statut « à créer »</b><small>Hors ligne, rien n’est créé : l’assistant est réglé dans la page ; dès que l’extension répond, l’Édition propose de le créer (⚙ Paramétrage de la page › Agent de la page).</small></div></label>` : ''}</div>
         <div class="card"><h2>Consigne générée</h2><p class="hn">Les valeurs en jaune sont remplies par la page à chaque clic.</p><pre>${esc(consigneNouvel(A)).replace(/\$\{[A-Za-z_]+\}/g, m => `<em>${m}</em>`)}</pre></div>
@@ -16421,7 +16453,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
     on('#hwe-ton', el => { maj({ ton: el.value }); re(); });
     on('#hwe-acc', el => { maj({ accueil: el.value.trim().slice(0, 600) }); re(); });
     on('#hwe-ten', el => { maj({ tenant: el.value.trim().toLowerCase(), cree: null, _servInit: 0 }); ST.liste = null; ST.ress = null; re(); });
-    on('#hwe-mod', el => maj({ modele: el.value }));
+    on('#hwe-mod', el => maj({ modele: el.value, modeleChoisi: true }));
     on('#hwe-ana', el => { maj({ analyses: el.checked ? 'analyses-' + norm(P().ds || 'page').replace(/ /g, '-').slice(0, 40) : '', _servInit: 0 }); re(); });
     on('#hwe-ana2', el => maj({ analyses: el.value.trim().replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 60) }));
     qa('[data-hwq]').forEach(i => i.onchange = () => { const Q = [...((ag().questions) || ['', '', ''])]; Q[+i.dataset.hwq] = i.value.trim().slice(0, 120); maj({ questions: Q }); re(); });
@@ -16449,7 +16481,12 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
     const cb = q('#hwe-creer'); if (cb) cb.onclick = () => { ST.modal = false; creer(); };
     brancherIcone(host, re);
     qa('[data-hwss]').forEach(b => b.onclick = () => { ST.ss = b.dataset.hwss; re(); });
-    qa('[data-hwmodc]').forEach(b => b.onclick = () => { maj({ modele: b.dataset.hwmodc }); re(); });
+    qa('[data-hwprof]').forEach(b => b.onclick = () => { const v = b.dataset.hwprof, A0 = ag(); if ((A0.profil || 'assistant') === v) return; const o = { profil: v, _servInit: 0 }; if (!A0.modeleChoisi) o.modele = ''; maj(o); ST.t5 = null; re(); });
+    { const hb = q('#hwe-hub'); if (hb) hb.onclick = () => { const A0 = ag(); maj({ hub: null }); lancerHub(); }; }
+    qa('[data-hwhth]').forEach(c => c.onchange = () => { const S = new Set(ag().hubThemes || []); c.checked ? S.add(c.dataset.hwhth) : S.delete(c.dataset.hwhth); maj({ hubThemes: [...S] }); re(); });
+    { const t5 = q('#hwe-t5'); if (t5) t5.onclick = tester5; }
+    if (ST.ss === 'sources' && ag().profil === 'analyste' && !ag().hub && !ST.hubCours && !ST.hubErr) setTimeout(lancerHub, 0);
+    qa('[data-hwmodc]').forEach(b => b.onclick = () => { maj({ modele: b.dataset.hwmodc, modeleChoisi: true }); re(); });
     { const ac = q('#hwe-acreer'); if (ac) ac.onchange = () => { maj({ aCreer: ac.checked }); re(); }; }
     const lc = q('#hwe-lch'); if (lc) lc.onchange = () => { maj({ lanceur: lc.checked }); re(); };
     qa('[data-hwdisp]').forEach(r => r.onchange = () => { maj({ dispo: r.dataset.hwdisp }); re(); });
@@ -16531,6 +16568,100 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   const api = { ecran: (h, apres) => { init(); ST.host = h; ST.mode = 'ecran'; ST.apres = apres; ecran(h); }, resume: h => { init(); ST.host = h; ST.mode = 'resume'; ST.apres = null; resume(h); }, pret: agentPret, peutContinuer, nav: navAgent, allerSs, ouvrir: ss => { if (ss) ST.ss = ss; ouvrirAgent(); }, ext: () => ext(), rendre, lire, tester,
     _test: { manquants, setMcp: x => { ST.mcp = x; }, setListe: (l, t) => { ST.liste = l.filter(a => !STUDIO_INTERNE.test(a.nom)); ST.tenant = t || ''; }, setRess: r => { ST.ress = r; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab, champsVoulus, questionsPage, changements, envoi, ST } };
   if (window.StudioIA) window.StudioIA.assistant = api; else window.StudioIA = { assistant: api };
+})();
+
+/* 13 déc. · Lot E — Analyste augmenté : références du Hub Huwise (public.opendatasoft.com).
+   1. Niveau géographique de la page : le champ de la page dont les valeurs se relient le mieux aux codes officiels
+      (commune ou arrondissement municipal, département, région), par code ou par nom normalisé.
+   2. Correspondance et couverture : part des lignes de la page reliées ; seuil 80 % (décision du 13 déc.).
+   3. Socle (population légale, millésime le plus récent, 5 ans au plus) et table thématique (première version, à relire).
+   4. Consigne de l'Analyste (sources, relier, définitions, calculer, répondre) et questions de test avec les chiffres de référence du Studio.
+   Rien n'est écrit nulle part : lecture seule de l'API publique du Hub et de l'API du portail de la page. */
+(function () {
+  const HUB = 'public.opendatasoft.com', API = 'https://' + HUB + '/api/explore/v2.1/catalog/datasets/', SEUIL = 0.8, AGE_MAX = 5;
+  const g = n => { try { return new Function('return typeof ' + n + ' !== "undefined" ? ' + n + ' : undefined')(); } catch (e) { return undefined; } };
+  const NIVEAUX = {
+    arm: { lab: 'commune ou arrondissement municipal', ds: 'demographyref-france-pop-legale-commune-arrondissement-municipal-millesime', code: 'com_arm_code', nom: 'com_arm_name', pop: 'com_arm_pop_mun', dep: 'dep_code', reCode: /^(\d{5}|2[AB]\d{3})$/ },
+    dep: { lab: 'département', ds: 'demographyref-france-pop-legale-departement-millesime', code: 'dep_code', nom: 'dep_name', pop: 'dep_pop_mun', reCode: /^(\d{2,3}|2[AB])$/ },
+    reg: { lab: 'région', ds: 'demographyref-france-pop-legale-region-millesime', code: 'reg_code', nom: 'reg_name', pop: 'reg_pop_mun', reCode: /^\d{2}$/ } };
+  /* Table thématique · première version (13 déc.), jeux vérifiés sur le Hub ce jour-là ; à faire relire. mots : thème du jeu de la page. */
+  const THEMES = [
+    { k: 'educ', t: 'Répertoire des établissements scolaires', ds: 'educationref-france-repertoire-etablissements-scolaires', code: 'code_commune', mots: /[ée]duc|[ée]cole|scolaire|coll[èe]ge|lyc[ée]e|[ée]l[èe]ve|enseign/i, sens: 'nombre d’établissements scolaires par commune ou arrondissement' },
+    { k: 'bpe', t: 'Base permanente des équipements (géolocalisée)', ds: 'buildingref-france-bpe-all-geolocated-millesime', code: 'com_arm_code', mots: /[ée]quipement|environnement|arbre|parc|jardin|sport|culture|sant[ée]|commerce|service|loisir|am[ée]nagement/i, sens: 'équipements et services par commune ou arrondissement' },
+    { k: 'actifs', t: 'Structure de la population active (sexe, activité)', ds: 'demographyref-france-pop-active-sexe-activite-commune-millesime', code: 'com_arm_code', mots: /emploi|[ée]conom|travail|entreprise|actif|ch[ôo]mage|insertion/i, sens: 'actifs, actifs occupés et chômeurs par commune ou arrondissement' } ];
+  const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, ' ').replace(/[-_/.,()]/g, ' ')
+    .replace(/\barr?dt\b|\barrond\b|\bardt\b/g, 'arrondissement').replace(/\bhte\b/g, 'haute').replace(/\bhtes\b/g, 'hautes').replace(/\bst\b/g, 'saint').replace(/\bste\b/g, 'sainte').replace(/(\d+)\s*(er|eme|e)\b/g, (m, n) => n === '1' ? '1er' : n + 'e').replace(/\s+/g, ' ').trim();
+  const un = v => Array.isArray(v) ? v[0] : v;
+  const cache = {};
+  async function hub(ds, p, ms) { const u = API + ds + '/' + (p.export ? 'exports/json' : 'records') + '?' + new URLSearchParams(Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== 'export' && v != null)));
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 30000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw new Error('Hub : HTTP ' + r.status); const j = await r.json(); return p.export ? j : (j.results || []); } finally { clearTimeout(t); } }
+  async function millesime(niv) { const N = NIVEAUX[niv], k = 'an:' + niv; if (cache[k]) return cache[k]; const r = await hub(N.ds, { select: 'max(census_year) as y', limit: 1 }); return (cache[k] = String((r[0] || {}).y || '').slice(0, 4)); }
+  async function reference(niv) { const k = 'ref:' + niv; if (cache[k]) return cache[k]; const N = NIVEAUX[niv], an = await millesime(niv);
+    const L = await hub(N.ds, { export: 1, select: [N.code, N.nom, N.pop, N.dep].filter(Boolean).join(','), where: `year(census_year)=${an}` }, 60000);
+    const R = L.map(x => ({ code: String(un(x[N.code]) || ''), nom: String(un(x[N.nom]) || ''), pop: +x[N.pop] || 0, dep: N.dep ? String(un(x[N.dep]) || '') : '' })).filter(x => x.code);
+    const parCode = new Map(R.map(x => [x.code, x])), parNom = new Map(); R.forEach(x => { const n = norm(x.nom); parNom.set(n, [...(parNom.get(n) || []), x]); });
+    return (cache[k] = { an, R, parCode, parNom }); }
+  /* Valeurs d'un champ de la page avec leur nombre de lignes (périmètre de la page), 1 000 valeurs au plus */
+  async function valeurs(f) { const q2 = g('q2'), fq = g('fq') || (n => n); if (typeof q2 !== 'function') throw new Error('API du portail indisponible'); const out = [];
+    for (let off = 0; off < 1000; off += 100) { const r = await q2({ select: `${fq(f.name)} as v, count(*) as n`, where: `${fq(f.name)} is not null`, group_by: fq(f.name), order_by: 'n desc', limit: 100, offset: off }); r.forEach(x => out.push([String(x.v), +x.n || 0])); if (r.length < 100) break; }
+    return out; }
+  function relier(V, ref) { // valeur de la page → territoire du Hub ; homonymes départagés par le département dominant
+    const dir = V.map(([v, n]) => { const s = String(v).trim(); if (ref.parCode.has(s)) return [v, n, [ref.parCode.get(s)], 'code']; const c = ref.parNom.get(norm(s)) || []; return [v, n, c, 'nom']; });
+    const dom = {}; dir.forEach(([, n, c]) => { if (c.length === 1 && c[0].dep) dom[c[0].dep] = (dom[c[0].dep] || 0) + n; }); const best = Object.entries(dom).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
+    return dir.map(([v, n, c, via]) => { let t = c.length === 1 ? c[0] : c.find(x => best.includes(x.dep)) || null; return { v, n, t, via, ambigu: c.length > 1 && !t }; }); }
+  const GEO = /arrond|commune|ville|d[ée]partement|r[ée]gion|insee|territoire|localit|cp\b|code_?(com|dep|reg)|^com|^dep|^reg|lib.*com|nom.*com/i;
+  async function analyser(P) { P = P || g('P'); if (!P || !P.fields) throw new Error('jeu de la page inconnu');
+    const C = P.fields.filter(f => f.type === 'text' && !f.skip && !f.failed && (f.k == null || (f.k >= 2 && f.k <= 40000))).sort((a, b) => GEO.test(b.name + ' ' + (b.label || '')) - GEO.test(a.name + ' ' + (a.label || ''))).slice(0, 6);
+    const N = P.N || 0, essais = [];
+    for (const f of C) { let V; try { V = await valeurs(f); } catch (e) { continue; } const tot = N || V.reduce((s, x) => s + x[1], 0);
+      for (const niv of ['arm', 'dep', 'reg']) { if (niv !== 'arm' && V.length > 120) continue; if (niv === 'arm' && V.length < 2) continue; let ref; try { ref = await reference(niv); } catch (e) { continue; }
+        const M = relier(V, ref), ok = M.filter(x => x.t), lr = ok.reduce((s, x) => s + x.n, 0); essais.push({ f, niv, M, cov: tot ? lr / tot : 0, lr, tot, ref }); }
+      const best = essais.slice().sort((a, b) => b.cov - a.cov)[0]; if (best && best.cov >= .95) break; }
+    const B = essais.sort((a, b) => b.cov - a.cov || (a.niv === 'arm' ? -1 : 1))[0]; if (!B || !B.lr) return { ok: false, raison: 'aucun champ de la page ne se relie aux communes, arrondissements, départements ou régions du Hub' };
+    const an = B.ref.an, age = new Date().getFullYear() - +an, apart = B.M.filter(x => !x.t), Nv = NIVEAUX[B.niv];
+    const res = { ok: B.cov >= SEUIL, seuil: SEUIL, champ: B.f.name, champLab: B.f.label || B.f.name, niveau: B.niv, niveauLab: Nv.lab, couverture: B.cov, lignesReliees: B.lr, lignes: B.tot,
+      relies: B.M.filter(x => x.t).map(x => ({ v: x.v, n: x.n, code: x.t.code, nom: x.t.nom, pop: x.t.pop })), apart: apart.map(x => ({ v: x.v, n: x.n, ambigu: x.ambigu })),
+      socle: { ds: Nv.ds, t: 'Populations légales (INSEE)', code: Nv.code, pop: Nv.pop, an, recent: age <= AGE_MAX }, themes: [] };
+    if (!res.ok) res.raison = `${Math.round(B.cov * 100)} % des lignes reliées au Hub, sous le seuil de ${Math.round(SEUIL * 100)} %`;
+    if (B.niv === 'arm') { const codes = res.relies.map(x => x.code).slice(0, 40), txt = `${P.title || ''} ${P.ds || ''} ${(P.theme || P.themes || '')} ${(P.desc || P.description || '').slice(0, 400)}`;
+      for (const T of THEMES) { const o = { ...T, mots: undefined, prop: T.mots.test(txt) }; try { const r = await hub(T.ds, { select: `count(distinct ${T.code}) as n`, where: `${T.code} in (${codes.map(c => '"' + c + '"').join(',')})`, limit: 1 }); const n = +((r[0] || {}).n) || 0; o.cov = codes.length ? n / codes.length : 0; o.ok = o.cov >= SEUIL; if (!o.ok) o.raison = `${n} territoires sur ${codes.length} présents dans le jeu du Hub`; } catch (e) { o.ok = false; o.raison = 'jeu illisible : ' + e.message; } res.themes.push(o); } }
+    return res; }
+  /* Consigne de l'Analyste : sections propres au Hub, ajoutées à la consigne de l'assistant */
+  function consigne(H, opts) { if (!H || !H.relies) return ''; opts = opts || {}; const T = (H.themes || []).filter(t => t.ok && (opts.themes ? opts.themes.includes(t.k) : t.prop)), S = H.socle, ex = H.relies.slice(0, 60);
+    const ratio = `pour 1 000 habitants = (nombre ÷ population municipale ${S.an}) × 1 000`;
+    return `SOURCES DU HUB (portail ${HUB}, lu avec l'outil Huwise MCP Server en donnant l'adresse du portail)
+- Population : ${S.ds}, champ ${S.pop}, code ${S.code}, millésime ${S.an} (filtre year(census_year)=${S.an}). Les codes sont des listes : compare le premier élément.
+${T.map(t => `- ${t.t} : ${t.ds}, code ${t.code} (${t.sens}).`).join('\n')}${T.length ? '\n' : ''}N'utilise aucune autre source du Hub sans le dire au lecteur.
+
+RELIER LA PAGE AU HUB
+Le champ « ${H.champLab} » (${H.champ}) de la page désigne un territoire (${H.niveauLab}). Correspondance établie par le Studio, à utiliser telle quelle :
+${ex.map(x => `${x.v} = ${x.code}`).join(' ; ')}${H.relies.length > ex.length ? ` ; (${H.relies.length - ex.length} autres : relie par le nom officiel)` : ''}.
+Ces valeurs couvrent ${Math.round(H.couverture * 100)} % des lignes. ${H.apart.length ? `Hors correspondance (à traiter à part, jamais rapportées aux habitants) : ${H.apart.slice(0, 12).map(x => x.v).join(', ')}${H.apart.length > 12 ? '…' : ''}.` : ''}
+
+DÉFINITIONS
+- ${ratio}, au même périmètre que le numérateur. Écris le millésime de la population.
+- Les lignes hors correspondance ne sont ni dans le numérateur ni dans le dénominateur d'un ratio par habitant ; donne leur nombre à part si elles changent la lecture.
+
+CALCULER
+- Chaque chiffre vient d'une requête (totaux et regroupements demandés à l'API, jamais additionnés de mémoire ni recopiés d'un exemple).
+- Pour un ratio par territoire : un regroupement par « ${H.champ} » sur la page, la population des mêmes territoires sur le Hub, puis le calcul, territoire par territoire.
+- Pour comparer à l'ensemble : ratio global = total des lignes reliées ÷ population des territoires reliés.
+
+RÉPONDRE
+- La réponse d'abord, en une ou deux phrases, puis les chiffres utiles, puis la méthode en une ligne.
+- Une hypothèse est écrite comme telle ; termine par les sources (jeu, portail, millésime).`; }
+  /* Questions de test et chiffres de référence calculés par le Studio (sans l'IA) */
+  function questionsTest(H, P) { P = P || g('P') || {}; if (!H || !H.relies || !H.relies.length) return []; const U = (g('UP') && g('UP')()) || 'lignes', dU = (/^[aeiouyéèêàâîôûh]/i.test(U) ? 'd’' : 'de ') + U;
+    const R = H.relies.filter(x => x.pop > 0).map(x => ({ ...x, r: 1000 * x.n / x.pop })), top = R.slice().sort((a, b) => b.r - a.r)[0], bas = R.slice().sort((a, b) => a.r - b.r)[0], pop = R.reduce((s, x) => s + x.pop, 0), nR = R.reduce((s, x) => s + x.n, 0), glob = pop ? 1000 * nR / pop : null, F = (v, d) => (g('F') ? g('F')(v, d) : String(Math.round(v)));
+    const plus = H.relies.slice().sort((a, b) => b.n - a.n)[0], apart = H.apart.reduce((s, x) => s + x.n, 0);
+    return [
+      { q: `Combien y a-t-il ${dU} sur la page ?`, ref: `${F(H.lignes)} ${U} (API du portail)` },
+      { q: `Quel territoire compte le plus ${dU} ?`, ref: plus ? `${plus.v} : ${F(plus.n)}` : '—' },
+      top && { q: `Quel territoire a le plus ${dU} pour 1 000 habitants ?`, ref: `${top.v} : ${F(top.r, 1)} pour 1 000 habitants (population ${H.socle.an})` },
+      bas && glob && { q: `Comment se situe ${bas.v} par rapport à l'ensemble, rapporté aux habitants ?`, ref: `${bas.v} : ${F(bas.r, 1)} contre ${F(glob, 1)} pour 1 000 habitants sur l'ensemble des territoires reliés` },
+      { q: `Combien ${dU} ne sont rattachés à aucun territoire ?`, ref: `${F(apart)} ${U} hors correspondance${H.apart.length ? ' (' + H.apart.slice(0, 3).map(x => x.v).join(', ') + (H.apart.length > 3 ? '…' : '') + ')' : ''}` } ].filter(Boolean); }
+  const api = { analyser, consigne, questionsTest, norm, relier, reference, HUB, SEUIL, THEMES, NIVEAUX };
+  if (window.StudioIA) window.StudioIA.hub = api; else window.StudioIA = { hub: api };
 })();
 
 /* 12 déc. · Élément DSFR « Onglets » : regroupe les N blocs placés juste sous lui, un onglet par bloc.
