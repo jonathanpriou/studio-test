@@ -17174,17 +17174,23 @@ ${O} .dx-tabl .fr-tabs__tab:focus-visible{outline:2px solid #0a76f6;outline-offs
   const echap = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   function fermeture(out) {
     if (!out || typeof out.html !== 'string') return out; let h = out.html; const V = variables(h); if (V.size < 1) return out;
+    /* 0. portée : les objets d'infobulle des graphiques (ng-init="X = {s: null}") sont créés dans la portée de leur bloc ; un autre bloc ne peut pas les remettre à zéro.
+       On les déclare une fois à la racine de la page, et le ng-init du bloc ne fait plus que remettre X.s à zéro (même objet, partagé). */
+    const OBJ = new Set(); h.replace(/ng-init="([^"]*)"/g, (m0, ex) => { ex.replace(/(?:^|;\s*)([A-Za-z_$][\w$]*) = \{s: null\}/g, (m1, n) => { if ([...V.keys()].some(v => v.startsWith(n + '.'))) OBJ.add(n); return m1; }); return m0; });
+    if (OBJ.size) { h = h.replace(/ng-init="([^"]*)"/g, (m0, ex) => `ng-init="${ex.replace(/(^|;\s*)([A-Za-z_$][\w$]*) = \{s: null\}/g, (m1, a, n) => OBJ.has(n) ? `${a}${n}.s = null` : m1)}"`);
+      const decl = [...OBJ].map(n => `${n} = {s: null}`).join('; ');
+      h = h.replace(/<div(\s[^>]*class="[^"]*\bhwp\b[^"]*"[^>]*)>/, (m0, a) => /\sng-init="/.test(a) ? m0.replace(/\sng-init="/, ` ng-init="${decl}; `) : `<div${a} ng-init="${decl}">`); }
     const tous = [...V].map(([v, n]) => `${v} = ${n}`), sauf = v => [...V].filter(([w]) => w !== v).map(([w, n]) => `${w} = ${n}`);
     /* 1. ouvrir une infobulle ferme les autres : les ng-click qui donnent une valeur à une variable d'infobulle remettent d'abord les autres à zéro */
     if (V.size > 1) h = h.replace(/ng-click="([^"]*)"/g, (m0, ex) => { if (/hwib-/.test(ex)) return m0; const cible = [...V.keys()].find(v => new RegExp('(^|[\\s;,(\\[])' + echap(v) + '\\s*=(?!=)\\s*(?!(null|undefined)\\s*($|[;,\\])]))').test(ex)); if (!cible) return m0;
       const R = sauf(cible); return R.length ? `ng-click="[${R.join(', ')}]; ${ex}"` : m0; });
     /* 2. un clic dans une zone vide d'un bloc ferme l'infobulle ouverte */
-    const ferme = `$event.target === $event.currentTarget &amp;&amp; [${tous.join(', ')}]`;
-    h = h.replace(/<section(\s[^>]*class="[^"]*\bblk\b[^"]*"[^>]*)>/g, (m0, a) => /\sng-click=/.test(a) ? m0 : `<section${a} ng-click="${ferme}" data-hwib-f="1">`);
+    const ferme = `$event.target === $event.currentTarget &amp;&amp; [${tous.join(', ')}]`, echapX = `$event.keyCode === 27 &amp;&amp; [${tous.join(', ')}]`; /* Échap au niveau du bloc : les variables vivent dans la portée des contextes, sous la racine */
+    h = h.replace(/<section(\s[^>]*class="[^"]*\bblk\b[^"]*"[^>]*)>/g, (m0, a) => /\sng-click=/.test(a) ? m0 : `<section${a} ng-click="${ferme}"${/\sng-keydown=/.test(a) ? '' : ` ng-keydown="${echapX}"`} data-hwib-f="1"${/\stabindex=/.test(a) ? '' : ' tabindex="-1"'}>`); /* tabindex -1 : un clic dans le bloc y place le focus, pour qu'Échap atteigne la page (pas d'arrêt de tabulation ajouté) */
     h = h.replace(/<(div|header)(\s[^>]*class="(?:blks|hero)[^"]*"[^>]*)>/g, (m0, t, a) => /\sng-click=/.test(a) ? m0 : `<${t}${a} ng-click="${ferme}" data-hwib-f="1">`);
     /* 3. Échap ferme l'infobulle ouverte */
     h = h.replace(/<div(\s[^>]*class="[^"]*\bhwp\b[^"]*"[^>]*)>/, (m0, a) => /\sng-keydown=/.test(a) ? m0 : `<div${a} ng-keydown="$event.keyCode === 27 &amp;&amp; [${tous.join(', ')}]">`);
-    out.html = h; out.infobulles = { variables: [...V.keys()] }; return out;
+    out.html = h; if (typeof out.css === 'string' && /data-hwib-f/.test(h)) out.css += '\n.hwp section.blk[data-hwib-f]:focus:not(:focus-visible){outline:none}\n'; out.infobulles = { variables: [...V.keys()] }; return out;
   }
 
   /* ---------- Étape 3 : réglage (maquette B2/B3) — forme, taille de tous les textes, comportement ; réglage de la page et réglage propre d'un bloc ---------- */
@@ -17202,9 +17208,18 @@ ${O} .dx-tabl .fr-tabs__tab:focus-visible{outline:2px solid #0a76f6;outline-offs
     if (taille && R.forme !== 'bandeau') c += `${t}{max-width:min(${R.w}px,94%)}`;
     if (taille) c += `${t}{font-size:${R.fd}px}${t} b{font-size:${R.ft}px}${t} strong{font-size:${R.fv}px}${t} em,${t} i{font-size:${R.fd}px}`;
     if (!R.bouton) c += `${t} .tip-x{display:none}`;
+    /* infobulles des graphiques des modèles éditoriaux (styles en ligne) : mêmes réglages, en !important pour passer devant le style en ligne */
+    const m = `${sel} .hwmx`, I = '!important';
+    if (R.forme === 'claire') c += `${m}{background:#fff${I};color:#161616${I};border:1px solid rgba(0,0,0,.08)${I};box-shadow:0 12px 32px -10px rgba(0,0,40,.28)${I}}${m} b{color:var(--c-brand,#1f2a44)${I}}${m}>span[title]{color:#555${I}}`;
+    if (R.forme === 'page') c += `${m}{background:var(--c-brand,#1f2a44)${I};color:#fff${I}}${m} b{color:var(--c-accent,#ffe45c)${I}}`;
+    if (R.forme === 'bandeau') c += `${m}{position:fixed${I};left:0${I};right:0${I};bottom:0${I};top:auto${I};transform:none${I};max-width:none${I};border-radius:0${I};z-index:60${I};border-top:3px solid var(--c-brand,#1f2a44)${I}}`;
+    if (taille && R.forme !== 'bandeau') c += `${m}{max-width:${R.w}px${I}}`;
+    if (taille) c += `${m}{font-size:${R.fd}px${I}}${m} b{font-size:${R.ft}px${I}}${m} strong{font-size:${R.fv}px${I}}${m}>span:not([title]){font-size:${R.fd}px${I}}`;
+    if (!R.bouton) c += `${m}>span[title="Fermer"]{display:none${I}}`;
     return c; }
   function reglage(out, P1, D1) { if (!out || typeof out.css !== 'string') return; const D = D1 || doc(), B = (D.blocks || []).filter(b => b.on !== false && b.tipStyle);
     if (!D.tipStyle && !B.length) return; /* rien de réglé : export identique */
+    if (typeof out.html === 'string') out.html = out.html.replace(/<div(\s+ng-if="[^"]+\.s"\s+ng-style="[^"]*"\s+style="position:absolute;z-index:5;min-width:130px)/g, '<div class="hwmx"$1'); /* infobulles des graphiques éditoriaux */
     let c = ''; if (D.tipStyle) c += cssBloc('.hwp.hwp', regBloc(null, D));
     B.forEach(b => { c += cssBloc(`.hwp.hwp #b-${String(b.id).replace(/[^\w-]/g, '')}`, regBloc(b, D)); });
     if (c) out.css += '\n/* Infobulles : réglage de la page et des blocs */\n' + c + '\n'; }
