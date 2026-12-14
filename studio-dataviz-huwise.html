@@ -14061,7 +14061,7 @@ ${b.colonnes.map((x, k) => `  <div style="${BAR}" ng-if="${id}[0].c${k} !== null
     PA.focInt = null; if (window.StudioIA && StudioIA.plan) StudioIA.plan.focIntention = PA.intent ? focusIntention(PA.intent).then(x => (PA.focInt = x)) : null;
     let rec = 'story'; try { const pi = g('parseIntent'); if (PA.intent && pi) rec = pi(PA.intent).type; } catch (e) { }
     if (!['story', 'cmp', 'obs'].includes(rec)) rec = 'story'; if (!typeOK(rec)) rec = 'story';
-    PA.rec = rec; PA.type = rec; PA.dir = modeles(rec)[0] && modeles(rec)[0].k;
+    PA.rec = rec; PA.type = rec; PA.dir = modeles(rec)[0] && modeles(rec)[0].k; PA.f1 = 'type'; PA.f1vu = false; PA.agentVu = false; PA.vide = false; PA.mtab = null;
     monter(); document.body.classList.add('iap'); aller(1); ouvrir(rec);
   }
   async function focusIntention(txt) {
@@ -14103,6 +14103,7 @@ body.iap #iap{display:block}#iap *{box-sizing:border-box}#iap button{font:inheri
 #iap .note{display:flex;gap:10px;align-items:center;background:#fffbd6;border-radius:14px;padding:10px 14px;font-size:13.5px;margin:0 0 18px}
 #iap .lab{font:700 11px 'Figtree';letter-spacing:.12em;text-transform:uppercase;color:#5b6080;margin-bottom:8px}
 #iap .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+#iap .tbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#fff;border:1.5px solid #e3e6f3;border-radius:16px;padding:8px 10px;margin:14px 0 6px}#iap .tbar .n{margin-right:10px;color:#5b6080;font-size:13px}#iap .tbar .n b{font:900 24px Figtree;color:#3355ff;margin-right:4px}#iap .tbar .tb{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:12px;font:700 14px Figtree;color:#1F2240;background:none;border:0;cursor:pointer}#iap .tbar .tb em{font-style:normal;font-size:11px;background:#eef0ff;color:#3355ff;border-radius:99px;padding:1px 7px}#iap .tbar .tb.on{background:#3355ff;color:#fff}#iap .tbar .tb.on em{background:#fff3;color:#fff}#iap .hn2{color:#5b6080;font-size:13.5px;margin:4px 0 12px}#iap .mo.moff{display:grid;place-items:center;padding:16px;color:#5b6080;background:#f6f7fb;font-size:13.5px;border:1.5px solid #e3e6f3;cursor:pointer}
 #iap .mo{position:relative;background:#fff;border-radius:20px;border:2px solid transparent;overflow:hidden;text-align:left;padding:0;transition:.2s;box-shadow:0 1px 0 #e3e6f3;color:inherit}
 #iap .mo:hover{transform:translateY(-3px);box-shadow:0 16px 36px rgba(11,11,18,.12)}#iap .mo.on{border-color:#3355ff;box-shadow:0 0 0 5px rgba(51,85,255,.15)}
 #iap .gal{align-items:stretch}#iap .mo{display:flex;flex-direction:column;height:100%}#iap .mo .th{height:180px;overflow:hidden;display:flex;align-items:flex-start;justify-content:center;background:#f6f7fc;pointer-events:none;flex:none}#iap .mo .th>*{width:100%}#iap .mo .mini{width:100%!important;box-shadow:none;border-radius:0!important;background:none}#iap .mo .mini .mv{height:180px;border:0}#iap .mo .mini .ml{display:none}#iap .mo .obs-th{border-radius:0;margin:0}#iap .mo .bd{flex:1;display:flex;flex-direction:column}#iap .mo .bd .chip0{margin-top:auto;align-self:flex-start}
@@ -14207,16 +14208,17 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     return `<div class="in">${n.prev ? `<button class="ghost" data-agprev>← ${esc(n.prev)}</button>` : '<button class="ghost" data-step="2">← Plan</button>'}<div class="sum" id="iap-agsum">${sum}</div>${n.passer ? '<button class="ghost" data-agskip>Passer : page sans agent</button>' : ''}${n.next ? `<button class="cta" data-agnext${n.bloque ? ' disabled title="' + esc(n.bloque) + '"' : ''}>${esc(n.libelle || 'Continuer : ' + bas(n.next) + ' →')}</button>` : `<button class="cta" data-agok ${ok ? '' : 'disabled'}>Continuer : ajuster la page →</button>`}</div>`; }
   function barreAgent() { return `<div class="iapbar" id="iap-agbar">${barreAgentIn()}</div>`; }
   function majBarreAgent() { const b = $('#iap-agbar'); if (b) b.innerHTML = barreAgentIn(); }
-  function entete() {
-    if (PA.ia || PA.agentEcran) { const cur = PA.etape < 3 ? PA.etape : PA.etape === 3 ? (PA.agentEcran ? 3 : 4) : 5, L = [['Accueil', 0], ['Votre page', 1], ['Valider le plan', 2], ['Agent', 'agent'], ['Ajuster', 3], ['Générer', 4]];
-      return `<header class="top"><div class="in"><button class="wm" data-quit title="Quitter et revenir à l'accueil">[-]uwise <small>STUDIO DATAVIZ</small></button><nav class="steps">${L.map(([s, st], i) => `<button class="st ${i < cur ? 'done' : i === cur ? 'on' : ''}" data-step="${st}" ${i === 0 || i === 5 || (i > 2 && PA.max < 3) || (i === 4 && !PA.agentVu && !agOK()) ? 'disabled' : ''}><i>${i < cur ? '✓' : i + 1}</i><span>${s}</span>${s === 'Agent' ? '' : ''}</button>`).join('')}</nav><button class="ia" data-iapill title="Réglages et journal de l'IA"><b></b>IA reliée</button><button class="quit" data-quit title="Quitter la création et revenir à l'accueil">✕ Quitter</button></div></header>`; }
-    return `<header class="top"><div class="in"><button class="wm" data-quit title="Quitter et revenir à l'accueil">[-]uwise <small>STUDIO DATAVIZ</small></button><nav class="steps">${STEPS.map((s, i) => `<button class="st ${i < PA.etape ? 'done' : i === PA.etape ? 'on' : ''}" data-step="${i}" ${i === 0 || i > PA.max || i === 4 ? 'disabled' : ''}><i>${i < PA.etape ? '✓' : i + 1}</i><span>${s}</span></button>`).join('')}</nav><button class="ia" data-iapill title="Réglages et journal de l'IA"><b></b>IA reliée</button><button class="quit" data-quit title="Quitter la création et revenir à l'accueil">✕ Quitter</button></div></header>`;
+  function entete() { // 14 déc. · lot F (maquette v5) : Accueil · Type · Modèle · Plan · Agent · Aperçu, avec ou sans IA
+    const cur = PA.etape === 1 ? (PA.f1 === 'modele' ? 2 : 1) : PA.etape === 2 ? 3 : PA.etape === 3 && PA.agentEcran ? 4 : 5;
+    const L = [['Accueil', ''], ['Type', '1t'], ['Modèle', '1m'], ['Plan', '2'], ['Agent', 'agent'], ['Aperçu', '3']];
+    const off = i => i === 0 || (i === 2 && !PA.f1vu) || (i === 3 && PA.max < 2) || (i === 4 && PA.max < 3) || (i === 5 && (PA.max < 3 || (!PA.agentVu && !agOK())));
+    return `<header class="top"><div class="in"><button class="wm" data-quit title="Quitter et revenir à l'accueil">[-]uwise <small>STUDIO DATAVIZ</small></button><nav class="steps">${L.map(([t, st], i) => `<button class="st ${i < cur ? 'done' : i === cur ? 'on' : ''}" data-step="${st}" ${off(i) ? 'disabled' : ''}><i>${i < cur ? '✓' : i + 1}</i><span>${t}</span></button>`).join('')}</nav><button class="ia" data-iapill title="Réglages et journal de l'IA"><b></b>IA reliée</button><button class="quit" data-quit title="Quitter la création et revenir à l'accueil">✕ Quitter</button></div></header>`;
   }
   function bandeau() {
     const P = P0(); return `<div class="intent"><div><div class="m">${PA.intent ? 'Votre intention' : 'Sans intention écrite'}</div><div class="q">${PA.intent ? '« ' + esc(PA.intent) + ' »' : 'L\'IA propose l\'essentiel du jeu'}</div></div><div class="ds"><b>${esc(P.title || P.ds || '')}</b>${esc(P.dom || '')}${P.N ? ' · ' + Number(P.N).toLocaleString('fr-FR') + ' lignes' : ''}${P.fields ? ' · ' + P.fields.length + ' champs' : ''}</div></div>`;
   }
   function aller(n) {
-    PA.etape = n; PA.max = Math.max(PA.max, n); PA.agentEcran = n === 3 && (PA.agentForce || (PA.ia && !PA.agentVu)); PA.agentForce = false; if (n === 3 && PA.ia) { const D = D0(); if (!D.agent || (!D.agent.on && !D.agent.sans)) D.agent = { src: 'new', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; } if (PA.agentEcran) { const D = D0(); if (!D.agent) D.agent = { src: 'new', map: {}, on: true, tenant: ((SIA().bridge || {}).tenant) || '' }; else if (!D.agent.sans) D.agent.on = true; } const d = $('#iap'), adj = n === 3 && !PA.agentEcran; d.classList.toggle('adj', adj); document.body.classList.toggle('iap-adj', adj);
+    PA.etape = n; PA.max = Math.max(PA.max, n); PA.agentEcran = n === 3 && (PA.agentForce || !PA.agentVu); /* 14 déc. · lot F3 : l'étape Agent est ouverte à tous les modèles */ PA.agentForce = false; if (n === 3 && PA.ia) { const D = D0(); if (!D.agent || (!D.agent.on && !D.agent.sans)) D.agent = { src: 'new', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; } if (PA.agentEcran) { const D = D0(); if (!D.agent) D.agent = { src: 'new', map: {}, on: true, tenant: ((SIA().bridge || {}).tenant) || '' }; else if (!D.agent.sans) D.agent.on = true; } const d = $('#iap'), adj = n === 3 && !PA.agentEcran; d.classList.toggle('adj', adj); document.body.classList.toggle('iap-adj', adj);
     if (n !== 3 || PA.agentEcran) { const o = $('#out'); if (o) o.style.cssText = ''; }
     if (n === 3 && PA.type === 'obs') { const pl = D0().plan; if (pl && String(PA.obs || '')[0] === 'C' && String(pl.model || '')[0] !== 'C' && !PA.prev) PA.rs = `<div class="cd"><div class="cdh"><h4>Modèle remplacé</h4><button class="x" data-rsx>×</button></div><p class="mute">Les modèles « Carte socle » sont construits autour d'une carte-filtre (une carte par territoire qui filtre toute la page). Le plan retenu n'en a pas : le Studio a pris le modèle « ${esc((modeles('obs').find(m => m.k === pl.model) || {}).t || pl.model)} ». Pour une Carte socle, ajoutez au plan un chapitre « par territoire » affiché en carte.</p></div>`; }
     dessiner(); d.scrollTop = 0; try { if (n === 3 && !PA.agentEcran) bancDessiner(); else { const bx = document.getElementById('iap-banc'); if (bx) bx.remove(); } } catch (e) { }
@@ -14264,19 +14266,35 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   const TYS = [['story', 'Data story', 'Un message, des constats commentés, une conclusion'], ['cmp', 'Comparateur', 'A face à B : deux valeurs côte à côte'], ['obs', 'Observatoire', 'Une carte des territoires et des onglets'], ['ia', 'Dashboard IA', 'Un observatoire et un assistant IA qui sait ce que regarde le lecteur']];
   function lirePer() { try { const E = ST().prop && ST().prop.essai, M = PL().matrice && PL().matrice(), v = E && E.perV !== undefined ? E.perV : M && M.S.per ? M.S.per.v : null; PA.perV = v != null && v !== '__all' && !Array.isArray(v) ? v : null; } catch (e) { } }
   function etatPlan() { const S = ST(), M = PL().matrice && PL().matrice(); if (S.status === 'erreur') return 'err'; return S.prop && M && S.prop.S === M.S ? 'pret' : 'cours'; }
-  function ecran1() {
-    const L = modeles(PA.type), cur = PA.type === 'obs' ? PA.obs : PA.dir;
-    return `<h2>Votre page</h2><p>Choisissez la forme, puis le modèle. Pendant ce temps, l'IA prépare le plan.</p>
-    <div class="types">${TYS.map(([k, t, ds]) => { const ok = typeOK(k); return `<button class="ty ${(k === 'ia' ? PA.ia : !PA.ia && k === PA.type) ? 'on' : ''}" data-ty2="${k}" ${ok ? '' : 'disabled title="Ce jeu n\'a pas les champs nécessaires"'}>${k === PA.rec ? '<span class="rec">Recommandé</span>' : ''}<div class="mini0${k === 'ia' ? ' ia' : ''}">${MINI[k].map(([x, y, w, h]) => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</div><div><b>${t}</b><span>${ds}</span></div></button>`; }).join('')}</div>
-    <p class="vide">Vous préférez composer vous-même ? <a href="#" data-sans>Continuer sans l'IA →</a></p>
-    ${PA.type === 'cmp' ? '<div class="note">⚖️ <span>Comparateur : vous confirmerez les deux valeurs comparées (A et B) à l\'étape suivante.</span></div>' : ''}
-    <div class="lab">Modèles · ${esc((TYS.find(x => x[0] === PA.type) || [])[1])}</div>
-    <div class="gal">${L.map(m => `<button class="mo ${m.k === cur ? 'on' : ''}" data-mo="${esc(m.k)}"><span class="ok">✓</span><div class="th">${vignette(m)}</div><div class="bd"><b>${esc(m.t)}</b><p>${esc(m.d)}</p><span class="chip0">Graphiques : ${m.pref ? 'une sélection, les autres sont remplacés' : 'tous'}</span></div></button>`).join('')}</div>`;
-  }
+  /* 14 déc. · lot F1 (maquette v5, écrans T1 et M1 à M4) : le type (Tableau de bord ou Page vide), puis le modèle dans la galerie à onglets de « Page vide » */
+  const MINI_DASH = [[4, 8, 56, 50], [62, 8, 34, 50], [4, 64, 92, 28]];
+  function onglets() { const DIRS = g('DIRS') || {}, K = Object.keys(DIRS), OB = (g('OBS_MODELS') || []).map(([m, t, d]) => ({ k: m, t: ((g('OPL_VAR') || {})[m]) || t, d: ((g('OPL_DESC') || {})[m]) || d, obs: 1, ty: 'obs' }));
+    const M = d => ({ k: d, t: DIRS[d].label, d: DIRS[d].desc, pref: DIRS[d].pref, ty: DIRS[d].layout === 'cmp' ? 'cmp' : 'story' }), dsfr = m => /^dsfr/.test(m.k) || /DSFR/.test(m.t);
+    const T = [['Éditoriaux', 'Récit en chapitres', K.filter(d => !DIRS[d].layout).map(M)], ['Data story', 'Récit en chapitres', K.filter(d => DIRS[d].layout === 'story').map(M)], ['Comparateur', 'A face à B', K.filter(d => DIRS[d].layout === 'cmp').map(M)],
+      ['Territoire', 'Récit en chapitres, carte d’en-tête et grille dense', K.filter(d => DIRS[d].layout === 'terri').map(M)], ['Observatoire', 'Carte des territoires et onglets', OB]];
+    T.push(['DSFR', 'Système de Design de l’État · réservé aux sites de l’État', T.flatMap(x => x[2]).filter(dsfr)]); return T.filter(x => x[2].length); }
+  const PLAN_LAB = { story: 'Récit en chapitres', cmp: 'A face à B', obs: 'Carte des territoires et onglets' };
+  function ongletDe(k) { const T = onglets(); return (T.find(x => x[0] !== 'DSFR' && x[2].some(m => m.k === k)) || T[0] || [])[0]; }
+  function curModele() { return PA.type === 'obs' ? PA.obs : PA.dir; }
+  function ecran1() { return PA.f1 === 'modele' ? ecranModele() : ecranType(); }
+  function ecranType() { const v = !!PA.vide, ty = (k, t, d, rec, mini) => `<button class="ty ${(k === 'vide') === v ? 'on' : ''}" data-f1ty="${k}">${rec ? '<span class="rec">Recommandé</span>' : ''}${mini}<div><b>${t}</b><span>${d}</span></div></button>`;
+    return `<h2>Votre page</h2><p>Une page construite par le Studio, ou une page que vous composez vous-même.</p>
+    <div class="types" style="grid-template-columns:1fr 1fr">${ty('dash', 'Tableau de bord', 'Le Studio propose un plan calculé sur le jeu : récit, comparaison A/B ou observatoire, selon le modèle choisi à l’étape suivante.', true, `<div class="mini0">${MINI_DASH.map(([x, y, w, h]) => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')}</div>`)}${ty('vide', 'Page vide', 'Vous choisissez le modèle, puis vous composez la page dans l’Édition. Pas de plan ; l’agent s’ajoute depuis l’Édition.', false, '<div class="mini0" style="background:#fff;border:2px dashed #b8c0f7;display:grid;place-items:center;font:800 30px Figtree;color:#3355ff">+</div>')}</div>
+    <p class="vide" style="margin-top:14px">Vous préférez composer vous-même ? <a href="#" data-sans>Continuer sans l'IA →</a></p>`; }
+  function ecranModele() { const T = onglets(), ed = T.find(x => x[0] === 'Éditoriaux'), n = T.filter(x => x[0] !== 'DSFR').reduce((a, x) => a + x[2].length, 0), cur = curModele(), on = PA.mtab || ongletDe(cur) || (T[0] || [])[0];
+    const carte = m => `<button class="mo ${!PA.vide && m.k === cur ? 'on' : ''}" data-mo="${esc(m.k)}" data-mty="${m.ty}"><span class="ok">✓</span><div class="th">${vignette(m)}</div><div class="bd"><b>${esc(m.t)}</b><p>${esc(m.d || '')}</p><span class="chip0">${PA.vide ? 'Page vide sur ce modèle' : 'Graphiques : ' + (m.pref ? 'une sélection, les autres sont remplacés' : 'tous')}</span></div></button>`;
+    return `<h2>Choisissez le modèle de page</h2><p>Le modèle fixe la forme et le style ; ${PA.vide ? 'vous composez ensuite la page dans l’Édition.' : 'le contenu vient du plan. Pendant ce temps, l\'IA prépare le plan.'}</p>
+    <div class="tbar" role="tablist"><span class="n"><b>${n}</b> modèles de page</span>${T.map(([t, , L]) => `<button class="tb ${t === on ? 'on' : ''}" role="tab" aria-selected="${t === on}" data-mtab="${esc(t)}">${esc(t)}<em>${L.length}</em></button>`).join('')}</div>
+    ${T.map(([t, sous, L]) => `<div class="mtp" data-mtp="${esc(t)}"${t === on ? '' : ' hidden'}><p class="hn2">${esc(t === 'DSFR' ? sous : sous + (PA.vide ? '' : ' · le Studio propose ' + (t === 'Observatoire' ? 'les onglets' : t === 'Comparateur' ? 'les deux valeurs comparées' : 'les chapitres') + ' à l’étape suivante.'))}</p><div class="gal">${L.map(carte).join('')}${t === 'Data story' && ed ? `<button class="mo moff" data-mtab="Éditoriaux"><div>${esc(ed[2].slice(0, 4).map(m => m.t).join(', '))}… : onglet <b>Éditoriaux</b> (${ed[2].length})</div></button>` : ''}</div></div>`).join('')}`; }
   function barre1() {
-    const L = modeles(PA.type), m = L.find(x => x.k === (PA.type === 'obs' ? PA.obs : PA.dir)) || L[0] || {}, e = etatPlan();
-    return `<div class="iapbar"><div class="in"><div class="sum"><b>${esc((TYS.find(x => x[0] === PA.type) || [])[1])}</b> · modèle <b>${esc(m.t || '')}</b> · ${e === 'pret' ? '<span style="color:#127a4c">✓ plan de l\'IA prêt</span>' : e === 'err' ? '<span style="color:#8a5200">l\'IA n\'a pas répondu</span>' : 'l\'IA prépare le plan…'}</div><button class="cta" data-next="2">Continuer : valider le plan →</button></div></div>`;
+    if (PA.f1 !== 'modele') return `<div class="iapbar"><div class="in"><button class="ghost" data-quit>← Accueil</button><div class="sum"><b>${PA.vide ? 'Page vide' : 'Tableau de bord'}</b></div><button class="cta" data-f1go>Continuer : choisir le modèle →</button></div></div>`;
+    if (PA.vide) return `<div class="iapbar"><div class="in"><button class="ghost" data-step="1t">← Type</button><div class="sum"><b>Page vide</b> · cliquez sur le modèle qui servira de base : la page s’ouvre dans l’Édition</div></div></div>`;
+    const m = onglets().flatMap(x => x[2]).find(x => x.k === curModele()) || {}, e = etatPlan();
+    return `<div class="iapbar"><div class="in"><button class="ghost" data-step="1t">← Type</button><div class="sum"><b>Tableau de bord</b> · modèle <b>${esc(m.t || '')}</b> · ${e === 'pret' ? '<span style="color:#127a4c">✓ plan de l\'IA prêt</span>' : e === 'err' ? '<span style="color:#8a5200">l\'IA n\'a pas répondu</span>' : 'l\'IA prépare le plan…'}</div><button class="cta" data-next="2">Continuer : valider le plan →</button></div></div>`;
   }
+  function pageVide(k, obs) { PA.actif = false; try { PL().clore && PL().clore(); } catch (e) { } document.body.classList.remove('iap', 'iap-adj'); const o = $('#out'); if (o) o.style.cssText = '';
+    window.StudioIA.log && window.StudioIA.log({ etape: 'parcours', detail: 'page vide sur le modèle ' + k });
+    try { if (obs) g('obsStep')(null, k); else g('videGo')(k); } catch (e) { console.warn('[parcours] page vide', e); } }
 
   /* ---------------- 3. Valider le plan ---------------- */
   const VZx = () => g('VZ');
@@ -15189,6 +15207,11 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (d.relance !== undefined) return relancerIA();
     if (d.ty2 === 'ia' || (d.ty2 && PA.ia)) { const ia = d.ty2 === 'ia'; PA.ia = ia; const D = D0(); if (ia) D.agent = { on: true, src: 'new', map: {}, ...(D.agent || {}), on: true, tenant: (D.agent && D.agent.tenant) || ((SIA().bridge || {}).tenant) || '' }; else if (D.agent) D.agent.on = false; const t = ia ? 'obs' : d.ty2; if (t !== PA.type) { PA.type = t; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); } dessiner(); return; }
     if (d.ty2 && d.ty2 !== PA.type) { PA.type = d.ty2; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); dessiner(); return; }
+    if (d.f1ty) { PA.vide = d.f1ty === 'vide'; dessiner(); return; }
+    if (d.f1go !== undefined) { PA.f1 = 'modele'; PA.f1vu = true; PA.mtab = null; dessiner(); return; }
+    if (d.mtab) { PA.mtab = d.mtab; dessiner(); return; }
+    if (d.mo && PA.vide && PA.f1 === 'modele') return pageVide(d.mo, d.mty === 'obs');
+    if (d.mo && d.mty && d.mty !== PA.type) { PA.type = d.mty; PA.dir = (modeles(PA.type)[0] || {}).k; PA.obs = 'A'; PA.cmpVals = null; if (PA.genere) PA.genere = false; ouvrir(PA.type); } // changer de forme de plan relance le plan ; changer de modèle dans la même forme, non
     if (d.mo) { if (PA.type === 'obs') PA.obs = d.mo; else PA.dir = d.mo; if (PA.genere && PA.type !== 'obs') styler(PA.dir); dessiner(); return; }
     if (d.sans !== undefined) return sortir(true);
     if (d.next === '2') return aller(2);
@@ -15200,6 +15223,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     if (d.agok !== undefined) { PA.agentVu = true; PA.tab = 3; PA.sel = null; aller(3); return; }
     if (d.agskip !== undefined) { const D = D0(); if (D.agent) { D.agent.on = false; D.agent.sans = true; } PA.agentVu = true; aller(3); return; }
     if (d.step === '3' && PA.agentEcran) { if (agOK()) { PA.agentVu = true; aller(3); } return; }
+    if (d.step === '1t' || d.step === '1m') { PA.f1 = d.step === '1m' ? 'modele' : 'type'; if (PA.etape !== 1) aller(1); else dessiner(); return; }
     if (d.step) { const n = +d.step; if (n >= 1 && n <= PA.max && n !== PA.etape) { if (n === 1 && PA.genere) { /* retour au choix du type : la page sera recomposée */ } aller(n); } return; }
     const S = ST(), C = S.prop && S.prop.chap;
     if (d.tg != null && C) { C[+d.tg].off = !C[+d.tg].off; dessiner(); return; }
@@ -15423,7 +15447,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
   document.addEventListener('input', e => { const t = e.target.closest && e.target.closest('#iap-am input[data-am]'); if (t) PA.am[t.dataset.am] = t.value; }, true);
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('#iap-am [data-amgo]'); if (!t) return; e.preventDefault(); e.stopPropagation(); amAjouter(); }, true);
   PA.edition = { titres: () => blocsPage().filter(x => x.title != null && !TXT().includes(x.kind)), vignettes: edVignettes, horsPlan: edHorsPlan, remettre: edRemettre, remplacer: edRemplacer, recadrer: (b, on) => recadrer(b, on), rediger: edRediger, estCarte, carteRecadree: b => !!(b && b.mx && b.mx.snap && b.mx.snap.frame && b.mx.snap.frame.base0), apercuHorsPlan: (b) => { const ch = chOf(b), VZ = VZx(); try { return ch ? VZ.html(g('mxVizT') ? g('mxVizT')(b) : 'bars', ch, {}) : ''; } catch (e) { return ''; } }, vzCss: () => (VZx() || {}).CSS || '' };
-  PA._test = { socleGarantir, tenir, reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, positions, modelesPage, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
+  PA._test = { aller, socleGarantir, tenir, reporter, faits, checkRedac, checkRetouche, appliquerOps, pageDesc, contexte, envoyer, modeles, etatPlan, blocsPage, catalogueBlocs, verifier, charge, details, regler, lireCtl, positions, modelesPage, photoPage, restaurerPage, bancLancer, bancResume, banc: BANC, bancDessiner };
 })();
 
 /* Studio dataviz Huwise · Lot 10 (12 déc.) : assistant IA de la page.
