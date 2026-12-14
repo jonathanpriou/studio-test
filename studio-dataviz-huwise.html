@@ -17187,6 +17187,10 @@ ${O} .dx-tabl .fr-tabs__tab:focus-visible{outline:2px solid #0a76f6;outline-offs
     /* 2. un clic dans une zone vide d'un bloc ferme l'infobulle ouverte */
     const ferme = `$event.target === $event.currentTarget &amp;&amp; [${tous.join(', ')}]`, echapX = `$event.keyCode === 27 &amp;&amp; [${tous.join(', ')}]`; /* Échap au niveau du bloc : les variables vivent dans la portée des contextes, sous la racine */
     h = h.replace(/<section(\s[^>]*class="[^"]*\bblk\b[^"]*"[^>]*)>/g, (m0, a) => /\sng-click=/.test(a) ? m0 : `<section${a} ng-click="${ferme}"${/\sng-keydown=/.test(a) ? '' : ` ng-keydown="${echapX}"`} data-hwib-f="1"${/\stabindex=/.test(a) ? '' : ' tabindex="-1"'}>`); /* tabindex -1 : un clic dans le bloc y place le focus, pour qu'Échap atteigne la page (pas d'arrêt de tabulation ajouté) */
+    /* zones de texte et enveloppes des blocs : l'en-tête du bloc (sur-titre, titre, texte) ferme toujours ; l'enveloppe et le corps seulement sur leur fond */
+    const fermeTout = `[${tous.join(', ')}]`;
+    h = h.replace(/<div(\s+class="blk-head\b[^"]*"[^>]*)>/g, (m0, a) => /\sng-click=/.test(a) ? m0 : `<div${a} ng-click="${fermeTout}" data-hwib-f="1">`);
+    h = h.replace(/<div(\s+class="blk-(?:in|body)\b[^"]*"[^>]*)>/g, (m0, a) => /\sng-click=/.test(a) ? m0 : `<div${a} ng-click="${ferme}" data-hwib-f="1">`);
     h = h.replace(/<(div|header)(\s[^>]*class="(?:blks|hero)[^"]*"[^>]*)>/g, (m0, t, a) => /\sng-click=/.test(a) ? m0 : `<${t}${a} ng-click="${ferme}" data-hwib-f="1">`);
     /* 3. Échap ferme l'infobulle ouverte */
     h = h.replace(/<div(\s[^>]*class="[^"]*\bhwp\b[^"]*"[^>]*)>/, (m0, a) => /\sng-keydown=/.test(a) ? m0 : `<div${a} ng-keydown="$event.keyCode === 27 &amp;&amp; [${tous.join(', ')}]">`);
