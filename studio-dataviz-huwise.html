@@ -15861,7 +15861,7 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
     const nom = A.analyses || nomAnalyse(); let ch = {};
     if (creeParStudio(A)) ch = changements(r, champsVoulus({ ...A, analyses: nom }));
     else { let p = String(r.system_prompt || '').trim(); const p0 = p; if (!/\$\{artifactName\}/.test(p)) p += '\n\n' + SECTION_ANALYSES;
-      const i = p.indexOf(MEP_TITRE); if (i >= 0) p = p.slice(0, i).trim(); p += '\n\n' + sectionMep(); if (p !== p0) ch.system_prompt = p; }
+      const i = p.indexOf(MEP_TITRE); if (i >= 0) p = p.slice(0, i).trim(); p += '\n\n' + sectionMep(A); if (p !== p0) ch.system_prompt = p; }
     if (!r.artifacts) ch.ajout_serveur_artifacts = true;
     ST.maj = { cur: r, ch, ana: nom }; rendreMaj(); }
   const agMaj = () => ST.majMap ? { ...ag(), map: ST.majMap } : ag();
@@ -16229,7 +16229,7 @@ ${O} .hwa-dana{border-radius:0}${O} .hwa-side-tab{border-radius:0;font-family:Ma
 
   /* ---------- Nouvel agent : consigne et envoi ---------- */
   const TONS = ['Pédagogique, pour des élus et des agents', 'Expert, pour des techniciens et des analystes', 'Grand public, phrases courtes'];
-  const REGLES = ['Chaque chiffre avec son jeu de données et son millésime', 'Décrire sans inventer de cause ; une hypothèse est écrite comme telle', 'Il ne touche pas à la page : il dit au lecteur quel filtre changer', 'Les comparaisons se font au même millésime et sur le même périmètre', 'Chaque analyse commence par la question et le contexte qui l’ont produite'];
+  const REGLES = ['Chaque chiffre avec son jeu de données et son millésime', 'Tout ratio, taux ou part porte son unité et sa base, écrites en toutes lettres (« 218 arbres pour 1 000 habitants », « 19,3 % des arbres du jeu »), dans la réponse comme dans l’analyse ; jamais un ratio seul', 'Décrire sans inventer de cause ; une hypothèse est écrite comme telle', 'Il ne touche pas à la page : il dit au lecteur quel filtre changer', 'Les comparaisons se font au même millésime et sur le même périmètre', 'Chaque analyse commence par la question et le contexte qui l’ont produite'];
   const titrePage = () => String(DOC().title || P().title || '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').trim();
   function consigneNouvel(A) { const PP = P(), S = sources();
     const E = Object.entries(A.map || {}).filter(([v, k]) => k && !ART.test(v)), SV = E.filter(([, k]) => estSel(k)).sort((a, b) => +a[1].slice(4) - +b[1].slice(4));
@@ -16252,8 +16252,8 @@ Avant de répondre, lis la structure du jeu (champs, valeurs possibles) avec tes
 
 ${A.profil === 'analyste' && A.hub && A.hub.ok && SIA().hub ? SIA().hub.consigne(A.hub, { themes: A.hubThemes || [], definitions: A.definitions, categories: categories(), unite: (g('UP') && g('UP')()) || 'lignes' }) + '\n' : defsAssistant(A)}
 RÈGLES
-${[...REGLES.slice(0, A.analyses ? 5 : 4), ...(A.profil === 'analyste' && A.hub && A.hub.ok && SIA().hub ? SIA().hub.REGLES_ANALYSTE : [])].map((r, i) => `${i + 1}. ${r}.`).join('\n')}
-${A.analyses ? '\n' + SECTION_ANALYSES + '\n\n' + sectionSuivi(A) + '\n\n' + sectionMep() : ''}`.trim(); }
+${[...REGLES.slice(0, A.analyses ? 6 : 5), ...(A.profil === 'analyste' && A.hub && A.hub.ok && SIA().hub ? SIA().hub.REGLES_ANALYSTE : [])].map((r, i) => `${i + 1}. ${r}.`).join('\n')}
+${A.analyses ? '\n' + SECTION_ANALYSES + '\n\n' + sectionSuivi(A) + '\n\n' + sectionMep(A) : ''}`.trim(); }
   /* 15 déc. · suivi de la conversation dans l'artifact (tests réels du 15 déc. : l'agent garde le fil et met l'analyse à jour seul quand on le lui demande ; la conversation ne survit pas au rechargement, l'artifact si) */
   function sectionSuivi(A) { const j = A.anaMode === 'journal', auto = A.anaAuto !== false;
     const quoi = j ? "un journal : pour chaque question, une entrée avec la question du lecteur, la réponse en deux ou trois phrases, ses chiffres avec leur source et le contexte de la page (filtres, bloc). Garde les entrées précédentes dans l'ordre ; si la note devient trop longue, résume les plus anciennes en une ligne chacune sans perdre leurs chiffres" : "une synthèse de toute la conversation : ce que le lecteur a demandé, les chiffres obtenus avec leur source, les limites et les hypothèses. Si la note devient longue, regroupe par thème et garde tous les chiffres vérifiés";
@@ -16265,9 +16265,9 @@ ${A.analyses ? '\n' + SECTION_ANALYSES + '\n\n' + sectionSuivi(A) + '\n\n' + sec
     const brand = hx(v['--c-brand']) || '#1f2a44', ink = hx(v['--c-ink']) || '#1d2a33', accent = hx(v['--c-accent']) || '#e5b04a', third = hx(v['--c-third']) || '#5f6f82';
     const fond = lum(brand) < .2 ? brand : ink, font = String(v['--f-text'] || "system-ui, sans-serif").replace(/"/g, "'");
     return { fond, accent, brand, third, font, sur: lum(accent) > .35 ? accent : '#ffffff' }; }
-  function sectionMep() { const c = couleursPage(), card = (col, n) => `<div style="flex:1 1 150px;background:#fff;border:1px solid #e3e6ea;border-top:4px solid ${col};border-radius:12px;padding:10px 14px"><div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#5f6b7a">⟦LIBELLÉ ${n}⟧</div><div style="font-size:24px;font-weight:800;color:#1d2a33">⟦VALEUR ${n}⟧ <span style="font-size:12px;font-weight:600">⟦unité⟧</span></div><div style="font-size:12px;color:${c.brand}">⟦comparaison ou précision⟧</div></div>`;
+  function sectionMep(A) { const ko = A && A.anaMode === 'journal' ? 15 : 10; const c = couleursPage(), card = (col, n) => `<div style="flex:1 1 150px;background:#fff;border:1px solid #e3e6ea;border-top:4px solid ${col};border-radius:12px;padding:10px 14px"><div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#5f6b7a">⟦LIBELLÉ ${n}⟧</div><div style="font-size:24px;font-weight:800;color:#1d2a33">⟦VALEUR ${n}⟧ <span style="font-size:12px;font-weight:600">⟦unité⟧</span></div><div style="font-size:12px;color:${c.brand}">⟦comparaison ou précision⟧</div></div>`;
     return `${MEP_TITRE} (à respecter à chaque écriture ; si l'analyse existante a une autre mise en page, réécris-la entièrement avec celle-ci)
-Écris l'analyse en HTML avec styles en ligne, en recopiant ces blocs caractère pour caractère et en ne remplaçant que les repères ⟦…⟧. Pas de feuille de style, pas de script, pas d'image externe. Moins de 7 Ko au total.
+Écris l'analyse en HTML avec styles en ligne, en recopiant ces blocs caractère pour caractère et en ne remplaçant que les repères ⟦…⟧. Pas de feuille de style, pas de script, pas d'image externe. Moins de ${ko} Ko au total.
 1. Bandeau :
 <div style="background:${c.fond};border-top:6px solid ${c.accent};border-radius:16px;padding:20px 24px;color:#ffffff;font-family:${c.font}"><div style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:${c.sur}">⟦THÈME · TERRITOIRE⟧</div><div style="font-size:30px;font-weight:800;color:${c.sur};margin:6px 0 4px">⟦Titre court⟧</div><div style="font-size:18px;font-weight:700">⟦Question traitée⟧</div><div style="font-size:13px;opacity:.8;margin-top:6px">⟦périmètre · période · filtres⟧ · rédigé par l'assistant IA, à relire</div></div>
 2. En bref (3 phrases au plus, chaque chiffre avec sa source) :
@@ -16566,7 +16566,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
     const voit = `<div class="m-acc"><div class="h">Ce que l’agent voit quand le lecteur l’ouvre <span>${n} information${n > 1 ? 's' : ''} sur 20 possibles</span></div><p class="m-hn" style="margin:4px 0 10px">Le Studio a tout coché : l’agent sait ce que regarde le lecteur. Décochez ce qui ne sert pas.</p><div>${voitChips(A, cree)}</div>
       <details class="m-x"><summary class="m-hn" style="cursor:pointer;text-decoration:underline">Réglages avancés : variables de la consigne et éléments qui les remplissent ▸</summary><div style="margin-top:8px">${tableCtx(A, true)}</div></details></div>`;
     const quest = `<div class="m-acc"><div class="h">Questions proposées au lecteur <span>3 au plus</span></div><div style="margin-top:6px">${qs}${libre >= 0 && libre < 3 ? (ST.qAdd ? `<span class="m-q"><input type="text" data-hwq="${libre}" value="" maxlength="120" placeholder="Votre question" aria-label="Nouvelle question"></span>` : '<button type="button" class="m-qadd" data-hwqadd>+ Ajouter une question</button>') : ''}</div></div>`;
-    const regles = `<details class="m-acc"><summary class="h" style="cursor:pointer">Règles de l’agent <span>▸</span></summary><p class="m-hn" style="margin:4px 0 0">${A.profil === 'analyste' ? 'Il répond d’abord, calcule chaque chiffre avec les données, demande les totaux à l’API, met à part ce qui n’est pas relié, signale ses hypothèses et cite ses sources.' : esc(REGLES.slice(0, A.analyses ? 5 : 4).join(' · ')) + '.'}</p></details>`;
+    const regles = `<details class="m-acc"><summary class="h" style="cursor:pointer">Règles de l’agent <span>▸</span></summary><p class="m-hn" style="margin:4px 0 0">${A.profil === 'analyste' ? 'Il répond d’abord, calcule chaque chiffre avec les données, demande les totaux à l’API, met à part ce qui n’est pas relié, signale ses hypothèses et cite ses sources.' : esc(REGLES.slice(0, A.analyses ? 6 : 5).join(' · ')) + '.'}</p></details>`;
     const ana = `<div class="m-acc"><div class="h">Notes d’analyse dans l’onglet « Analyses » <label class="m-swl"><input type="checkbox" id="hwe-ana3"${A.analyses ? ' checked' : ''}${cree ? ' disabled' : ''} aria-label="Notes d’analyse"><span class="m-sw${A.analyses ? ' on' : ''}"></span></label></div><p class="m-hn" style="margin:4px 0 0">${A.analyses ? 'L’agent tient une note aux couleurs de la page' : 'Quand le lecteur demande une analyse, l’agent rédige une note aux couleurs de la page'}${A.analyses ? ` (<code>${esc(A.analyses)}</code>)` : ''}.</p>
       ${A.analyses ? `<div class="m-g2" style="margin-top:8px">${[['synthese', 'Synthèse de la conversation', 'une note d’ensemble, réécrite à chaque fois'], ['journal', 'Journal des réponses', 'chaque question et sa réponse, à la suite']].map(([k, t, d]) => { const on = (A.anaMode || 'synthese') === k; return `<label class="m-row${on ? ' on' : ''}" style="margin:0"><input type="radio" name="hwe-anam" data-hwanam="${k}"${on ? ' checked' : ''}${cree ? ' disabled' : ''}><span class="m-cb r${on ? ' on' : ''}">${on ? '✓' : ''}</span><div><b>${t}</b><small>${d}</small></div></label>`; }).join('')}</div>
       <label class="m-row${A.anaAuto !== false ? ' on' : ''}" style="margin:8px 0 0"><input type="checkbox" id="hwe-anaauto"${A.anaAuto !== false ? ' checked' : ''}${cree ? ' disabled' : ''}><span class="m-cb${A.anaAuto !== false ? ' on' : ''}">${A.anaAuto !== false ? '✓' : ''}</span><div><b>Mettre l’analyse à jour après chaque réponse chiffrée</b><small>Sans que le lecteur le demande · environ 10 s de plus par réponse · la note reste après un rechargement de la page, pas la conversation</small></div></label>` : ''}</div>`;
@@ -17188,7 +17188,8 @@ ${O} .dx-tabl .fr-tabs__tab:focus-visible{outline:2px solid #0a76f6;outline-offs
   }
 
   /* ---------- Étape 3 : réglage (maquette B2/B3) — forme, taille de tous les textes, comportement ; réglage de la page et réglage propre d'un bloc ---------- */
-  const TAILLES = { s: { w: 260, ft: 13, fv: 18, fd: 12 }, m: { w: 380, ft: 15, fv: 22, fd: 13.5 }, l: { w: 460, ft: 17, fv: 28, fd: 15 } }; /* m = valeurs actuelles des infobulles */
+  const TAILLES = { s: { w: 220, ft: 12.5, fv: 18, fd: 11.5 }, m: { w: 280, ft: 14, fv: 22, fd: 12.5 }, l: { w: 340, ft: 16, fv: 28, fd: 14 } }; /* valeurs de la maquette B */
+  const BASE = { w: 380, ft: 15, fv: 22, fd: 13.5 }; /* infobulles sans réglage (CSS du Studio) */
   const DEF = { forme: 'theme', taille: 'm', bouton: true, ailleurs: true };
   const doc = () => (typeof DOC !== 'undefined' && DOC) || {};
   function regPage(D) { return { ...DEF, ...(((D || doc()).tipStyle) || {}) }; }
@@ -17197,7 +17198,7 @@ ${O} .dx-tabl .fr-tabs__tab:focus-visible{outline:2px solid #0a76f6;outline-offs
     if (R.forme === 'claire') c += `${t}{--tip-bg:#fff;--tip-ink:#161616;--tip-hl:var(--c-brand,#1f2a44);--tip-bd:1px solid rgba(0,0,0,.08);--tip-sh:0 12px 32px -10px rgba(0,0,40,.28)}`;
     if (R.forme === 'page') c += `${t}{--tip-bg:var(--c-brand,#1f2a44);--tip-ink:#fff;--tip-hl:var(--c-accent,#ffe45c);--tip-bd:0}`;
     if (R.forme === 'bandeau') c += `${t},${t}.at{position:sticky!important;left:auto!important;top:auto!important;bottom:0!important;transform:none!important;width:100%!important;max-width:none!important;margin:14px 0 0!important;border-radius:0!important;border-top:3px solid var(--c-brand,#1f2a44)!important;display:flex!important;flex-wrap:wrap;gap:4px 14px;align-items:baseline}`;
-    const M = TAILLES.m, taille = R.w !== M.w || R.ft !== M.ft || R.fv !== M.fv || R.fd !== M.fd || R.propre; /* tailles émises seulement si elles changent */
+    const M = BASE, taille = R.w !== M.w || R.ft !== M.ft || R.fv !== M.fv || R.fd !== M.fd || R.propre; /* tailles émises seulement si elles changent */
     if (taille && R.forme !== 'bandeau') c += `${t}{max-width:min(${R.w}px,94%)}`;
     if (taille) c += `${t}{font-size:${R.fd}px}${t} b{font-size:${R.ft}px}${t} strong{font-size:${R.fv}px}${t} em,${t} i{font-size:${R.fd}px}`;
     if (!R.bouton) c += `${t} .tip-x{display:none}`;
