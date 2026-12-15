@@ -16172,7 +16172,11 @@ body.iap-adj #out section[data-id]{cursor:pointer;transition:outline-color .15s;
       cl.querySelectorAll('small, .fnote').forEach(x => x.remove()); cl.querySelectorAll('ods-select').forEach(x => { if (x.getAttribute('options') === o0) x.setAttribute('options', k); }); const lb = cl.querySelector('label'); if (lb) lb.insertAdjacentHTML('afterbegin', '<span aria-hidden="true">📍</span>');
       return cl.outerHTML; };
     return `<div class="hwa-dpuces">${C.map(sel).join('')}${art ? `<button type="button" class="hwa-dpuce hwa-dpa"${ng ? ` ng-click="${A.dispo === 'tiroir' ? 'hwa.ta = 0; hwa.m0 = true; hwa.tl = true' : "hwa.pt = 'a'"}"` : ''}><span aria-hidden="true">📁</span>Analyses</button>` : ''}</div>`; }
-  function ouvrirExpr(A) { const d = dispo(A); return d === 'panneau' ? "hwa.p = true; hwa.p0 = true; hwa.pt = 'c'" : d === 'tiroir' ? 'hwa.t = true; hwa.ta = 0; hwa.m0 = true; hwa.tl = false' : d === 'dock' ? 'hwa.da = 0; hwa.m0 = true' : 'hwa.ag && hwa.ag.open()'; }
+  /* 17 déc. : l'agent ouvert (icônes ✦, questions, fin de visite) peut être un autre agent du dock ou du tiroir (nom) */
+  const idxAgent = (A, nom) => { const k = nom ? tiroirAgents(A).findIndex(x => x.nom === nom) : 0; return k > 0 ? k : 0; };
+  function ouvrirExpr(A, nom) { const d = dispo(A), k = idxAgent(A, nom); return d === 'panneau' ? "hwa.p = true; hwa.p0 = true; hwa.pt = 'c'" : d === 'tiroir' ? `hwa.t = true; hwa.ta = ${k}; hwa.m0 = true; hwa.tl = false` : d === 'dock' ? `hwa.da = ${k}; hwa.m0 = true` : 'hwa.ag && hwa.ag.open()'; }
+  /* 17 déc. : agent d'un bloc IA (chat intégré, barre, questions) : un autre agent de l'espace que l'agent principal */
+  const agentPour = (A, nom) => !nom || nom === A.nom ? A : { ...A, nom, analyses: null };
   const nett = x => esc(String(x || '').replace(/\{\{|\}\}/g, '').replace(/\*\*/g, '').trim());
   const dic = A => `<span class="hwa-dic hwa-dic-${icone(A)}" aria-hidden="true"><i>${SVG[icone(A)]}</i></span>`;
   const ctxTxt = (ng, A) => ng ? `{{ hwa.sl ? (hwa.sl | limitTo:(hwa.sl.length - 3)) : (hwa.bloc ? 'Bloc : ' + hwa.bloc : 'Toute la page, sans filtre') }}` : 'Toute la page, sans filtre';
@@ -16306,12 +16310,12 @@ ${O} .hwa-dana{border-radius:0}${O} .hwa-side-tab{border-radius:0;font-family:Ma
       /* V2 (16 déc.) : la réponse s'ouvre dans le bloc (ou en bulle sur le bloc) ; un chat par bloc, monté au premier clic */
       s.insertAdjacentHTML('afterbegin', sparkHtml(A, `title="Demander à l’assistant" aria-label="Demander à l’assistant sur : ${esc(t)}" aria-expanded="{{ hwa.rb === '${k}' }}" ng-click="hwa.bloc = '${esc(jsq(t))}'; hwa.info = '${esc(jsq(hd || t))}'; hwa.rb = (hwa.rb === '${k}' ? null : '${k}'); hwa.rbm_${k} = true"`));
       s.insertAdjacentHTML('beforeend', `<div class="hwa-rb${rep === 'bulle' ? ' bulle' : ''}" ng-if="hwa.rbm_${k}" ng-show="hwa.rb === '${k}'" role="region" aria-label="Assistant · ${esc(t)}"><div class="hwa-rbh"><span>✦ Assistant · ${esc(t.slice(0, 60))}</span><button type="button" ng-click="hwa.rb = null" aria-label="Fermer">✕</button></div><ods-agent ${attrsAgent(A, D, names, PP, domain, { mode: 'inline', bloc: { t, hd }, extra: ['hide-header="true"', 'persist-conversation="true"'] }).join(' ')}></ods-agent>${A.repCont !== false ? `<button type="button" class="hwa-rbc" ng-click="hwa.rb = null; hwa.ag &amp;&amp; hwa.ag.open()">↗ Continuer dans l’assistant</button>` : ''}</div>`); });
-    B.querySelectorAll('ods-agent[data-hwa-qfchat]').forEach(el => { el.outerHTML = `<ods-agent ${attrsAgent(A, D, names, PP, domain, { mode: 'inline', extra: ['hide-header="true"', 'persist-conversation="true"'] }).join(' ')}></ods-agent>`; });
+    B.querySelectorAll('ods-agent[data-hwa-qfchat]').forEach(el => { const bq = (D.blocks || []).find(x => x.id === el.getAttribute('data-hwa-qfchat')); el.outerHTML = `<ods-agent ${attrsAgent(agentPour(A, bq && bq.agent), D, names, PP, domain, { mode: 'inline', extra: ['hide-header="true"', 'persist-conversation="true"'] }).join(' ')}></ods-agent>`; });
     B.querySelectorAll('ods-agent[data-hwa-chat]').forEach(el => { const b = (D.blocks || []).find(x => x.id === el.getAttribute('data-hwa-chat')); if (!b) { el.remove(); return; }
       const C = chatCfg(b); let bloc = null;
       if (C.ctx === 'propre') { const cb = (D.blocks || []).find(x => x.id === C.bloc); bloc = cb ? texteBloc(cb, B.querySelector('#b-' + (window.CSS && CSS.escape ? CSS.escape(cb.id) : cb.id))) : { t: 'page entière', hd: '' }; }
       const extra = [`placeholder="${esc(String(C.ph || '').replace(/\{\{|\}\}/g, '').slice(0, 120))}"`]; if (!C.hd) extra.push('hide-header="true"'); if (C.persist) extra.push('persist-conversation="true"'); if (C.voice) extra.push('voice="true"', 'voice-lang="fr-FR"');
-      el.outerHTML = `<ods-agent ${attrsAgent(A, D, names, PP, domain, { mode: 'inline', bloc, extra }).join(' ')}></ods-agent>`; });
+      el.outerHTML = `<ods-agent ${attrsAgent(agentPour(A, b.agent), D, names, PP, domain, { mode: 'inline', bloc, extra }).join(' ')}></ods-agent>`; });
     B.querySelectorAll('ods-agent[data-hwa-anachat]').forEach(el => { const b = (D.blocks || []).find(x => x.id === el.getAttribute('data-hwa-anachat')); if (!b) { el.remove(); return; }
       if (!artOK(A)) { const c = el.closest('.hwa-qb'); const t = c && c.nextElementSibling; if (t && t.classList.contains('hwa-qb-t')) { const sp = t.querySelector('span'); if (sp) sp.textContent = 'La conversation se déplie sous la barre.'; } }
       const C = anaCfg(b), extra = [`placeholder="${esc(String(C.ph || '').replace(/\{\{|\}\}/g, '').slice(0, 120))}"`, ...(C.dispo === 'cote' ? [] : ['hide-header="true"']), 'persist-conversation="true"', 'theme-radius="12"'];
@@ -16319,10 +16323,10 @@ ${O} .hwa-dana{border-radius:0}${O} .hwa-side-tab{border-radius:0;font-family:Ma
     B.querySelectorAll('ods-artifact[data-hwa-ana]').forEach(el => { if (!artOK(A)) { const w = el.closest('.hwa-ana') || el, g0 = w.parentElement, sp = w.previousElementSibling; if (sp && sp.classList.contains('hwa-sep')) sp.remove(); w.outerHTML = VIDE('l’agent ne sait pas écrire d’analyses : panneau retiré'); if (g0 && g0.classList.contains('hwa-anag')) g0.classList.add('seul'); return; }
       const sid = scopeFixe(D); el.outerHTML = `<ods-artifact artifact-name="${esc(A.analyses)}" scope-type="project"${sid ? ` scope-id="${sid}"` : ''}></ods-artifact>`; });
     B.querySelectorAll('ods-agent[data-hwa-bar]').forEach(el => { const b = (D.blocks || []).find(x => x.id === el.getAttribute('data-hwa-bar')); if (!b) { el.remove(); return; } const C = barCfg(b);
-      el.outerHTML = `<ods-agent ${attrsAgent(A, D, names, PP, domain, { mode: 'inline', extra: [`placeholder="${esc(String(C.ph || '').replace(/\{\{|\}\}/g, '').slice(0, 120))}"`, 'hide-header="true"', 'persist-conversation="true"', 'theme-radius="12"'] }).join(' ')}></ods-agent>`; });
+      el.outerHTML = `<ods-agent ${attrsAgent(agentPour(A, b.agent), D, names, PP, domain, { mode: 'inline', extra: [`placeholder="${esc(String(C.ph || '').replace(/\{\{|\}\}/g, '').slice(0, 120))}"`, 'hide-header="true"', 'persist-conversation="true"', 'theme-radius="12"'] }).join(' ')}></ods-agent>`; });
     const at = attrsAgent(A, D, names, PP, domain, { mount: 'hwa.ag = $instance', extra: A.position === 'bottom-left' ? ['position="bottom-left"'] : [] });
     if (A.lanceur !== false && !dispoExport(A, D, names, PP, domain, ctx)) ctx.insertAdjacentHTML('beforeend', `\n<!-- Assistant IA de la page : agent « ${esc(A.nom)} » (espace ${esc(A.tenant || '')}). L'icône ✦ d'un bloc l'ouvre ; les attributs data-… lui disent ce que regarde le lecteur. -->\n<ods-agent ${at.join(' ')}></ods-agent>\n`);
-    let H = B.innerHTML; if (A.lanceur !== false && dispo(A) !== 'lanceur') H = H.split('hwa.ag &amp;&amp; hwa.ag.open()').join(esc(ouvrirExpr(A))); // les icônes ✦ et les questions ouvrent la disposition choisie
+    let H = B.innerHTML; if (A.lanceur !== false && dispo(A) !== 'lanceur') H = H.split('hwa.ag &amp;&amp; hwa.ag.open()').join(esc(ouvrirExpr(A, A.sparkAgent))); // les icônes ✦ et les questions ouvrent la disposition choisie
     return H;
   }
   function brancherExport() {
@@ -16981,7 +16985,7 @@ Cherche-le par son nom exact ; ne modifie jamais un autre artifact.`;
   function init() { brancherSparks(); brancherExport(); brancherPanneau(); brancherEdition(); brancherBlocs(); brancherDepart(); brancherGalerie(); if (!ST._vf) ST._vf = setInterval(() => { try { verifFiltres(); } catch (e) { } }, 1500); window.iaProps = iaProps; if (!$('#hwe-css')) { const st = document.createElement('style'); st.id = 'hwe-css'; st.textContent = CSSE; document.head.appendChild(st); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 0)); else setTimeout(init, 0);
   setTimeout(init, 1500);
-  const api = { ecran: (h, apres) => { init(); ST.host = h; ST.mode = 'ecran'; ST.apres = apres; ecran(h); }, resume: h => { init(); ST.host = h; ST.mode = 'resume'; ST.apres = null; resume(h); }, pret: agentPret, peutContinuer, nav: navAgent, allerSs, ouvrir: ss => { if (ss) ST.ss = ss; ouvrirAgent(); }, creerEtContinuer: f => { ST.apresCreer = f; ST.modal = true; rendre(); }, aCreerEtat: () => { const A = ag(); return !!(A && A.on && A.src !== 'ex' && !(A.cree && A.cree.ok && A.cree.tenant === A.tenant) && ext() && ST.ss === 'contenu' && ST.ress && ST.ress.tenant === A.tenant && /^[a-z0-9][a-z0-9-]{2,60}$/.test(A.nom || '')); }, ext: () => ext(), rendre, lire, tester,
+  const api = { liste: () => ST.liste || null, lireListe: () => { const A = ag(); return lire((A && A.tenant) || ''); }, tiroirAgents: A => tiroirAgents(A || ag() || {}), sauverAgent: o => sauver({ ...ag(), ...o }), ecran: (h, apres) => { init(); ST.host = h; ST.mode = 'ecran'; ST.apres = apres; ecran(h); }, resume: h => { init(); ST.host = h; ST.mode = 'resume'; ST.apres = null; resume(h); }, pret: agentPret, peutContinuer, nav: navAgent, allerSs, ouvrir: ss => { if (ss) ST.ss = ss; ouvrirAgent(); }, creerEtContinuer: f => { ST.apresCreer = f; ST.modal = true; rendre(); }, aCreerEtat: () => { const A = ag(); return !!(A && A.on && A.src !== 'ex' && !(A.cree && A.cree.ok && A.cree.tenant === A.tenant) && ext() && ST.ss === 'contenu' && ST.ress && ST.ress.tenant === A.tenant && /^[a-z0-9][a-z0-9-]{2,60}$/.test(A.nom || '')); }, ext: () => ext(), rendre, lire, tester,
     _test: { manquants, setMcp: x => { ST.mcp = x; }, setListe: (l, t) => { ST.liste = l.filter(a => !STUDIO_INTERNE.test(a.nom)); ST.tenant = t || ''; }, setRess: r => { ST.ress = r; }, agentHw, devine, sources, score, consigneNouvel, contexteExemple, varsNouvel, kebab, champsVoulus, questionsPage, changements, envoi, ST } };
   if (window.StudioIA) window.StudioIA.assistant = api; else window.StudioIA = { assistant: api };
 })();
@@ -17452,7 +17456,7 @@ ${O} .dx-vide{display:grid;justify-items:center;gap:8px;padding:24px;border:1px 
     if (d.eptadd !== undefined) { const B = blocsTour(), b = B.find(x => !S.some(y => y.b === x.id)) || B[0]; if (b) S.push({ b: b.id, t: titreB(b).slice(0, 80), x: '' }); return majTour({ steps: S }); }
     if (d.eptprop !== undefined) { const B = blocsTour().filter(b => !(typeof H_TEXTE !== 'undefined' && H_TEXTE.has(b.kind))).slice(0, 5); return majTour({ steps: B.map(b => ({ b: b.id, t: titreB(b).slice(0, 80), x: (S.find(y => y.b === b.id) || {}).x || '' })) }); } }, true);
   /* export : bouton, fond, bloc allumé, carte d'étape. Les liens « #b-… » amènent le bloc à l'écran sans JavaScript. */
-  const ouvrirT = A => { const d = A && A.lanceur !== false && A.dispo; return d === 'panneau' ? "hwa.p = true; hwa.p0 = true; hwa.pt = 'c'" : d === 'tiroir' ? 'hwa.t = true; hwa.ta = 0; hwa.m0 = true; hwa.tl = false' : d === 'dock' ? 'hwa.da = 0; hwa.m0 = true' : 'hwa.ag && hwa.ag.open()'; };
+  const ouvrirT = (A, nom) => { const d = A && A.lanceur !== false && A.dispo, L = [A.nom, ...((A.tiroir || []).filter(x => x && x.nom && x.nom !== A.nom).slice(0, 5).map(x => x.nom))], k = Math.max(0, nom ? L.indexOf(nom) : 0); return d === 'panneau' ? "hwa.p = true; hwa.p0 = true; hwa.pt = 'c'" : d === 'tiroir' ? `hwa.t = true; hwa.ta = ${k}; hwa.m0 = true; hwa.tl = false` : d === 'dock' ? `hwa.da = ${k}; hwa.m0 = true` : 'hwa.ag && hwa.ag.open()'; };
   function tourExport(out, D) { const T = (D || DOC).tour; if (!T || !T.on || !(T.steps || []).length || !out || typeof out.html !== 'string') return;
     const doc = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${out.html}</body></html>`, 'text/html'), B = doc.body;
     /* 16 déc. : une étape peut viser un bloc dessiné dans l'en-tête du modèle (chiffres clés, carte, « À retenir ») : il n'a pas de section
@@ -17466,7 +17470,7 @@ ${O} .dx-vide{display:grid;justify-items:center;gap:8px;padding:24px;border:1px 
     par.insertAdjacentHTML('afterbegin', `<div class="hwt-z" ng-init="hwt = {i: ${T.start === 'load' ? 0 : 'null'}}"><a class="hwt-go${T.pos === 'd' ? ' d' : ''}${agent && (A.position === 'bottom-left' ? 'g' : (A.dispo === 'dock' && A.dockPos === 'c' ? '' : 'd')) === (T.pos === 'd' ? 'd' : 'g') ? ' haut' : ''}" target="_self" href="#${esc_(S[0].ancre)}" ng-click="hwt.i = 0" ng-hide="hwt.i !== null"${T.bg ? ` style="background:${esc_(T.bg)};color:${tFg(T)}"` : ''}>${tx(T.lib || '▶ Visite guidée')}</a><div class="hwt-fond" ng-if="hwt.i !== null" ng-click="hwt.i = null"></div></div>`);
     S.forEach((st, k) => { const sec = st.el, pre = S[k - 1], suiv = S[k + 1];
       sec.setAttribute('ng-class', `{'hwt-lit': hwt.i === ${k}}`); sec.classList.add('hwt-s');
-      const fin = !suiv ? (agent && T.fin !== false ? `<button type="button" class="hwt-b p" ng-click="hwt.i = null; ${esc_(ouvrirT(A))}">Poser une question</button>` : `<button type="button" class="hwt-b p" ng-click="hwt.i = null">Terminer</button>`) : `<a class="hwt-b p" target="_self" href="#${esc_(suiv.ancre)}" ng-click="hwt.i = ${k + 1}">Suivant →</a>`;
+      const fin = !suiv ? (agent && T.fin !== false ? `<button type="button" class="hwt-b p" ng-click="hwt.i = null; ${esc_(ouvrirT(A, T.agent))}">Poser une question</button>` : `<button type="button" class="hwt-b p" ng-click="hwt.i = null">Terminer</button>`) : `<a class="hwt-b p" target="_self" href="#${esc_(suiv.ancre)}" ng-click="hwt.i = ${k + 1}">Suivant →</a>`;
       sec.insertAdjacentHTML('beforeend', `<div class="hwt-card" ng-if="hwt.i === ${k}" role="dialog" aria-label="Étape ${k + 1} sur ${n}"><p class="st">Étape ${k + 1} sur ${n}</p>${st.t ? `<p class="t">${tx(st.t)}</p>` : ''}${st.x ? `<p class="x">${tx(st.x)}</p>` : ''}<div class="nav"><span class="dots">${S.map((_, j) => `<i class="${j === k ? 'on' : ''}"></i>`).join('')}</span><button type="button" class="hwt-b" ng-click="hwt.i = null">Passer</button>${pre ? `<a class="hwt-b" target="_self" href="#${esc_(pre.ancre)}" ng-click="hwt.i = ${k - 1}">←</a>` : ''}${fin}</div></div>`); });
     out.html = B.innerHTML;
     out.css += `\n/* Visite guidée */\n.hwp .hwt-z{position:static}.hwp .hwt-go.d{left:auto;right:20px}.hwp .hwt-go.haut{bottom:100px}.hwp .hwt-go{position:fixed;left:20px;bottom:22px;z-index:998;display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:10px 16px;background:var(--c-accent,#ffe45c);color:#161616;font-weight:800;text-decoration:none;box-shadow:0 10px 26px rgba(0,0,0,.25)}.hwp .hwt-fond{position:fixed;inset:0;z-index:990;background:rgba(10,14,40,.55)}.hwp .hwt-s{scroll-margin-top:90px}.hwp .hwt-lit{position:relative;z-index:995;box-shadow:0 0 0 4px var(--c-accent,#ffe45c)!important;background-color:var(--c-card,#fff)}
@@ -17636,6 +17640,140 @@ ${O} .dx-vide{display:grid;justify-items:center;gap:8px;padding:24px;border:1px 
   function observer() { const dr = document.getElementById('drawer') || document.body; obs.observe(dr, { childList: true, subtree: true }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observer); else observer();
   window.StudioIA = window.StudioIA || {}; window.StudioIA.infobulles = { fermeture, variables, reglage, regBloc, regPage };
+})();
+
+/* 17 déc. · Onglet « Agents IA » de l'Édition.
+   L'onglet Blocs ne garde que ce qui est posé dans la page (les blocs IA y restent, comme tous les blocs).
+   L'onglet Agents IA réunit : les agents de la page (le principal, avec la carte d'avant et ses puces, et les autres),
+   l'accès à l'assistant (bouton, panneau, tiroir, dock), les icônes ✦, la visite guidée et l'agent de chaque bloc IA.
+   Chaque élément IA choisit son agent ; rien n'est retiré du Paramétrage de la page (agent et visite y restent). */
+(function () {
+  if (typeof DOC === 'undefined' || typeof tab !== 'function' || window.__agOnglet) return; window.__agOnglet = 1;
+  const $i = id => document.getElementById(id), E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const AS = () => window.StudioIA && window.StudioIA.assistant;
+  const A = () => (DOC && DOC.agent && DOC.agent.on && DOC.agent.nom) ? DOC.agent : null;
+  const IA_K = ['iachat', 'iabar', 'iaqf', 'iaana', 'iacta'], AG_LIBRE = ['iachat', 'iabar'];
+  const titre = b => String(b.title || (KINDS[b.kind] || {}).label || b.kind).replace(/\*\*/g, '').slice(0, 70);
+  const blocsIA = () => (DOC.blocks || []).filter(b => b.on !== false && IA_K.includes(b.kind));
+  const qfDessous = b => b.kind === 'iaqf' && b.qf && b.qf.ouvre === 'dessous';
+  const libreB = b => AG_LIBRE.includes(b.kind) || qfDessous(b);
+  const DISP = { lanceur: 'Bouton flottant', panneau: 'Panneau latéral', tiroir: 'Tiroir d’agents', dock: 'Dock d’agents' };
+  const dispo = a => (a && DISP[a.dispo]) ? a.dispo : 'lanceur';
+  const multi = a => ['tiroir', 'dock'].includes(dispo(a)) && a.lanceur !== false;
+  const nomAff = (nom, a) => { if (!nom) return ''; if (a && nom === a.nom) return a.affiche || a.nom; const t = [...(a.tiroir || []), ...(a.autres || [])].find(x => x && x.nom === nom); if (t) return t.affiche || t.nom; const l = (AS() && AS().liste && AS().liste()) || []; const x = l.find(y => y.nom === nom); return (x && (x.affiche || x.nom)) || nom; };
+  /* agents de la page : principal, membres du dock ou du tiroir, agents ajoutés, agents des blocs */
+  function agentsPage() { const a = A(); if (!a) return []; const L = [{ nom: a.nom, affiche: a.affiche || a.nom, principal: true }], vu = new Set([a.nom]);
+    const add = (nom, aff, desc) => { if (!nom || vu.has(nom)) return; vu.add(nom); L.push({ nom, affiche: aff || nomAff(nom, a), desc: desc || '' }); };
+    (a.tiroir || []).forEach(x => x && add(x.nom, x.affiche, x.desc)); (a.autres || []).forEach(x => x && add(x.nom, x.affiche, x.desc)); blocsIA().forEach(b => b.agent && add(b.agent));
+    const tir = new Set((a.tiroir || []).map(x => x && x.nom)), d = dispo(a), T = DOC.tour || {};
+    L.forEach(x => { const ou = [];
+      if (x.principal) { if (a.lanceur !== false) ou.push(DISP[d]); } else if (tir.has(x.nom) && multi(a)) ou.push(DISP[d]);
+      if ((a.sparkAgent || a.nom) === x.nom || (!multi(a) && x.principal)) { if (x.principal ? !(multi(a) && a.sparkAgent && a.sparkAgent !== a.nom) : multi(a)) ou.push('Icônes ✦'); }
+      if (T.on && T.fin !== false && ((T.agent || a.nom) === x.nom) && (x.principal || multi(a))) ou.push('Fin de la visite');
+      blocsIA().forEach(b => { const n = libreB(b) ? (b.agent || a.nom) : null; if (n === x.nom) ou.push('« ' + titre(b) + ' »'); });
+      x.ou = ou; });
+    return L; }
+  const majA = o => { const s = AS(); if (s && s.sauverAgent) s.sauverAgent(o); else Object.assign(DOC.agent, o); apres(); };
+  function apres() { try { render(); } catch (e) { } dessiner(); badge(); }
+  /* ---------- onglet ---------- */
+  function monter() { const bar = document.querySelector('#drawer .dtabs'), db = document.querySelector('#drawer .db'); if (!bar || !db || $i('ag-pane')) return;
+    const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.tab = 'agents'; bt.innerHTML = 'Agents IA <em id="ag-count"></em>'; bar.insertBefore(bt, bar.querySelector('[data-tab="page"]'));
+    bt.onclick = () => { SEL = null; try { editor(); } catch (e) { } tab('agents'); dessiner(); };
+    const sec = document.createElement('section'); sec.dataset.pane = 'agents'; sec.id = 'ag-pane'; sec.hidden = true; db.appendChild(sec);
+    const st = document.createElement('style'); st.id = 'ag-css'; st.textContent = CSS; document.head.appendChild(st); badge(); }
+  function badge() { const c = $i('ag-count'); if (c) c.textContent = A() ? String(agentsPage().length) : ''; const l = $i('ag-lien'); if (l) l.outerHTML = lienBlocs(); }
+  const lienBlocs = () => { const a = A(), n = a ? agentsPage().length : 0; return `<div role="button" tabindex="0" id="ag-lien" class="ag-lien" data-aggo><span class="ag-lt">${a ? `✦ IA de la page : <b>${n} agent${n > 1 ? 's' : ''}</b> · ${E(DISP[dispo(a)].toLowerCase())}${blocsIA().length ? ` · ${blocsIA().length} bloc${blocsIA().length > 1 ? 's' : ''} IA` : ''}` : '✦ Aucun assistant IA sur cette page'}</span><span class="ag-lg">Onglet Agents IA →</span></div>`; };
+  /* dans l'onglet Blocs : la carte de l'agent cède la place à un lien vers l'onglet Agents IA */
+  function lienDansBlocs() { const pl = $i('e-plan'); if (!pl) return; let l = $i('ag-lien'); if (!l) { pl.insertAdjacentHTML('afterbegin', lienBlocs()); l = $i('ag-lien'); } else if (pl.firstChild !== l) pl.insertBefore(l, pl.firstChild); }
+  /* ---------- contenu de l'onglet ---------- */
+  let ouvert = { blocs: false, ajout: false };
+  function dessiner() { const sec = $i('ag-pane'); if (!sec || sec.hidden) return; const a = A();
+    if (!a) { sec.innerHTML = `<p class="help">Aucun assistant IA sur cette page.</p><button type="button" class="b-main" data-agp="profil">＋ Ajouter un assistant IA</button>`; return; }
+    const L = agentsPage(), d = dispo(a), tir = new Set((a.tiroir || []).map(x => x && x.nom)), T = DOC.tour || {}, mb = multi(a);
+    const membres = [a.nom, ...[...(a.tiroir || [])].filter(x => x && x.nom && x.nom !== a.nom).slice(0, 5).map(x => x.nom)];
+    const optAg = (cur, liste, dis) => liste.map(n => `<option value="${E(n)}"${n === cur ? ' selected' : ''}>${E(nomAff(n, a))}${n === a.nom ? ' (principal)' : ''}</option>`).join('');
+    const B = (DOC.blocks || []).filter(b => b.on !== false && b.kind !== 'filters'), nS = B.filter(b => !(b.ia && b.ia.spark === false)).length;
+    const lst = (AS() && AS().liste && AS().liste()) || null, dispo2 = lst ? lst.filter(x => x.actif !== false && !L.some(y => y.nom === x.nom)) : [];
+    let h = `<p class="help">Les agents de la page et les façons de les ouvrir. Les blocs IA restent dans l’onglet Blocs ; leur agent se choisit ici ou dans ✎ Régler.</p>`;
+    /* 1. agents */
+    h += `<div class="ag-c main"><div class="ag-ch"><span class="ag-n">${L.length}</span><div><b>Agents de la page</b><small>et où chacun apparaît</small></div></div>`;
+    h += L.map(x => `<div class="ag-r${x.principal ? ' pr' : ''}"><span class="ag-av${x.principal ? ' p' : ''}">${x.principal ? '[··]' : E(String(x.affiche || x.nom).replace(/[^A-Za-zÀ-ÿ0-9 ]/g, ' ').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '✦')}</span><div><b>${E(x.affiche || x.nom)}${x.principal ? ' <i class="ag-tg">principal</i>' : ''}</b><small><code>${E(x.nom)}</code>${x.principal ? ' · ' + E(a.src === 'ex' ? (AS() && AS().pret && AS().pret() ? '✓ agent existant branché' : 'agent existant à vérifier') : (a.cree && a.cree.ok ? '✓ créé' : 'pas encore créé')) : ''}</small>
+      ${x.principal ? `<div class="chips">${[['profil', 'Profil'], ['apparence', 'Apparence'], ['contenu', 'Ce qu’il sait'], ['icones', 'Icônes'], ['contenu', 'Tester']].map(([k, t]) => `<button type="button" class="chip" data-agp="${k}">${t}</button>`).join('')}</div>` : ''}
+      <small class="ag-ou">${x.ou.length ? 'Apparaît dans : ' + x.ou.map(o => `<b>${E(o)}</b>`).join(' · ') : 'N’apparaît encore nulle part : choisissez-le ci-dessous (accès, icônes ✦, bloc IA).'}</small></div>${x.principal ? '' : `<button type="button" class="ag-x" data-agrm="${E(x.nom)}" title="Retirer cet agent de la page" aria-label="Retirer ${E(x.affiche || x.nom)} de la page">✕</button>`}</div>`).join('');
+    h += `<div class="chips" style="margin-top:8px"><button type="button" class="chip on" data-agadd>＋ Ajouter un agent à la page</button>${L.length > 1 ? `<button type="button" class="chip" data-agprinc>Changer d’agent principal</button>` : ''}</div>`;
+    if (ouvert.ajout) h += `<div class="ag-sub">${lst ? (dispo2.length ? `<span class="lab">Agents de l’espace ${E(a.tenant || '')}</span>${dispo2.slice(0, 30).map(x => `<button type="button" class="ag-pick" data-agpick="${E(x.nom)}" data-agaff="${E(x.affiche || x.nom)}"><b>${E(x.affiche || x.nom)}</b><small>${E(String(x.description || '').slice(0, 110))}</small></button>`).join('')}` : '<small>Tous les agents actifs de l’espace sont déjà sur la page.</small>') : `<small>La liste des agents de l’espace se lit avec l’extension Huwise bridge.</small><button type="button" class="chip" data-aglire>↻ Lire les agents de l’espace</button>`}</div>`;
+    if (ouvert.princ) h += `<div class="ag-sub"><span class="lab">Nouvel agent principal</span><select data-agprsel>${optAg(a.nom, L.map(x => x.nom))}</select><small>L’agent principal ouvre le bouton flottant et le panneau. Ce qu’il sait (variables de la page) est gardé ; vérifiez-le à l’étape « Ce qu’il sait ».</small></div>`;
+    h += `<small class="help">« Régler » un autre agent : son nom affiché, sa couleur et son icône se règlent dans le dock (Agent › Apparence). Le Studio ne modifie pas les agents de l’espace.</small></div>`;
+    /* 2. accès */
+    h += `<div class="ag-c"><div class="ag-ch"><span class="ag-i">◉</span><div><b>Accès à l’assistant</b><small>${a.lanceur === false ? 'masqué' : E(DISP[d]) + (mb ? ' · ' + membres.length + ' agents' : ' · agent principal')}</small></div></div>
+      <div class="ag-seg">${Object.entries(DISP).map(([k, l]) => `<button type="button" data-agdisp="${k}" class="${d === k ? 'on' : ''}">${l.split(' ')[0]}</button>`).join('')}</div>
+      <label class="ag-sw"><span>Afficher sur la page<small>Les icônes ✦ et les questions « vers l’assistant » en ont besoin.</small></span><input type="checkbox" role="switch" data-aglanc${a.lanceur !== false ? ' checked' : ''}></label>
+      ${['tiroir', 'dock'].includes(d) ? `<span class="lab">Agents ${d === 'dock' ? 'du dock' : 'du tiroir'} <small>(l’agent principal en premier, 5 autres au plus)</small></span>${L.map(x => `<label class="ag-ck"><input type="checkbox" data-agmem="${E(x.nom)}"${x.principal || tir.has(x.nom) ? ' checked' : ''}${x.principal ? ' disabled' : (!tir.has(x.nom) && membres.length >= 6 ? ' disabled' : '')}>${E(x.affiche || x.nom)}</label>`).join('')}` : '<small class="help">Bouton et panneau ouvrent l’agent principal.</small>'}
+      <button type="button" class="chip" data-agp="apparence">Couleurs, icônes et position → Apparence</button></div>`;
+    /* 3. icônes */
+    h += `<div class="ag-c"><div class="ag-ch"><span class="ag-i">✦</span><div><b>Icônes ✦ sur les blocs</b><small>${nS} bloc${nS > 1 ? 's' : ''} sur ${B.length} · agent : ${E(nomAff(mb ? (a.sparkAgent || a.nom) : a.nom, a))}</small></div></div>
+      <span class="lab">Agent ouvert par les icônes et les questions « vers l’assistant »</span><select data-agspk${mb ? '' : ' disabled'}>${optAg(mb ? (a.sparkAgent || a.nom) : a.nom, mb ? membres : [a.nom])}</select>${mb ? '' : '<small class="help">Avec le bouton ou le panneau, c’est l’agent principal. Avec le tiroir ou le dock, n’importe quel agent du tiroir ou du dock.</small>'}
+      <button type="button" class="chip" data-agblocs>${ouvert.blocs ? '▴ Masquer' : '▾ Choisir'} les blocs</button>${ouvert.blocs ? `<div class="ag-sub">${B.map(b => `<label class="ag-ck"><input type="checkbox" data-agspkb="${E(b.id)}"${!(b.ia && b.ia.spark === false) ? ' checked' : ''}>${E(titre(b))}</label>`).join('')}</div>` : ''}</div>`;
+    /* 4. visite */
+    h += `<div class="ag-c"><div class="ag-ch"><span class="ag-i">▶</span><div><b>Visite guidée</b><small>${T.on ? `${(T.steps || []).length} étape${(T.steps || []).length > 1 ? 's' : ''} · « ${E(T.lib || '▶ Visite guidée')} » · ${T.fin !== false ? 'fin : ouvre ' + E(nomAff(mb ? (T.agent || a.nom) : a.nom, a)) : 'fin : termine'}` : 'désactivée'}</small></div><button type="button" class="ag-reg" data-agtour>✎ Régler</button></div>
+      ${T.on && T.fin !== false ? `<span class="lab">Agent ouvert à la fin de la visite</span><select data-agtourag${mb ? '' : ' disabled'}>${optAg(mb ? (T.agent || a.nom) : a.nom, mb ? membres : [a.nom])}</select>` : ''}</div>`;
+    /* 5. blocs IA */
+    const BI = blocsIA();
+    h += `<div class="ag-c"><div class="ag-ch"><span class="ag-i">☰</span><div><b>Blocs IA de la page</b><small>${BI.length ? BI.length + ' bloc' + (BI.length > 1 ? 's' : '') + ' · ils restent dans l’onglet Blocs' : 'aucun · « + Ajouter un bloc » › Agents IA'}</small></div></div>
+      ${BI.map(b => `<div class="ag-b"><div><b>${E(titre(b))}</b><small>${E((KINDS[b.kind] || {}).label || b.kind)}</small>${libreB(b) ? `<select data-agbloc="${E(b.id)}" aria-label="Agent du bloc ${E(titre(b))}">${optAg(b.agent || a.nom, L.map(x => x.nom))}</select>` : `<small class="help">${b.kind === 'iaana' ? 'Agent principal (il écrit l’analyse dans le panneau).' : 'Ouvre l’accès à l’assistant (agent des icônes ✦).'}</small>`}</div><button type="button" class="ag-reg" data-agsel="${E(b.id)}">✎ Régler</button></div>`).join('')}</div>`;
+    sec.innerHTML = h; }
+  /* ---------- actions ---------- */
+  document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('#ag-pane [data-agp],#ag-pane [data-agrm],#ag-pane [data-agadd],#ag-pane [data-aglire],#ag-pane [data-agpick],#ag-pane [data-agprinc],#ag-pane [data-agdisp],#ag-pane [data-agblocs],#ag-pane [data-agtour],#ag-pane [data-agsel],[data-aggo]'); if (!t) return; e.preventDefault(); e.stopPropagation();
+    const d = t.dataset, a = A();
+    if (d.aggo !== undefined) { SEL = null; try { editor(); } catch (x) { } tab('agents'); dessiner(); return; }
+    if (d.agp) { if (d.agp === 'icones') { ouvert.blocs = !ouvert.blocs; return dessiner(); } const s = AS(); if (s && s.ouvrir) s.ouvrir(d.agp); return; }
+    if (!a) return;
+    if (d.agadd !== undefined) { ouvert.ajout = !ouvert.ajout; ouvert.princ = false; return dessiner(); }
+    if (d.agprinc !== undefined) { ouvert.princ = !ouvert.princ; ouvert.ajout = false; return dessiner(); }
+    if (d.aglire !== undefined) { const s = AS(); if (s && s.lireListe) Promise.resolve(s.lireListe()).then(dessiner, dessiner); return; }
+    if (d.agpick) { majA({ autres: [...(a.autres || []).filter(x => x && x.nom !== d.agpick), { nom: d.agpick, affiche: d.agaff || d.agpick }] }); ouvert.ajout = false; return dessiner(); }
+    if (d.agrm) { const n = d.agrm; (DOC.blocks || []).forEach(b => { if (b.agent === n) delete b.agent; }); if (DOC.tour && DOC.tour.agent === n) delete DOC.tour.agent;
+      return majA({ tiroir: (a.tiroir || []).filter(x => x && x.nom !== n), autres: (a.autres || []).filter(x => x && x.nom !== n), sparkAgent: a.sparkAgent === n ? undefined : a.sparkAgent }); }
+    if (d.agdisp) return majA({ dispo: d.agdisp });
+    if (d.agblocs !== undefined) { ouvert.blocs = !ouvert.blocs; return dessiner(); }
+    if (d.agtour !== undefined) { SEL = null; tab('page'); try { editor(); } catch (x) { } setTimeout(() => { const bx = $i('ep-tour'); if (bx) bx.scrollIntoView({ block: 'start', behavior: 'instant' }); }, 120); return; }
+    if (d.agsel) { const b = (DOC.blocks || []).find(x => x.id === d.agsel); if (b && typeof select === 'function') select(b); return; } }, true);
+  document.addEventListener('change', e => { const t = e.target; if (!t.closest || !t.closest('#ag-pane')) return; e.stopPropagation(); const a = A(), d = t.dataset; if (!a) return;
+    if (d.aglanc !== undefined) return majA({ lanceur: t.checked });
+    if (d.agmem) { const n = d.agmem, x = agentsPage().find(y => y.nom === n) || { nom: n }; const T = (a.tiroir || []).filter(y => y && y.nom !== n); return majA({ tiroir: t.checked ? [...T, { nom: n, affiche: x.affiche || n, desc: x.desc || '' }].slice(0, 5) : T, sparkAgent: !t.checked && a.sparkAgent === n ? undefined : a.sparkAgent }); }
+    if (d.agspk !== undefined) return majA({ sparkAgent: t.value === a.nom ? undefined : t.value });
+    if (d.agtourag !== undefined) { DOC.tour = { ...(DOC.tour || {}), agent: t.value === a.nom ? undefined : t.value }; return apres(); }
+    if (d.agbloc) { const b = (DOC.blocks || []).find(x => x.id === d.agbloc); if (b) { if (t.value === a.nom) delete b.agent; else b.agent = t.value; } return apres(); }
+    if (d.agspkb) { const b = (DOC.blocks || []).find(x => x.id === d.agspkb); if (!b) return; const R = { spark: true, ctx: 'page', texte: '', ...(b.ia || {}) }; R.spark = t.checked; b.ia = R.spark !== false && R.ctx !== 'propre' && !R.rep ? undefined : { spark: R.spark, ctx: R.ctx, texte: R.ctx === 'propre' ? R.texte : '', ...(R.rep ? { rep: R.rep } : {}) }; return apres(); }
+    if (d.agprsel !== undefined) { const n = t.value; if (n === a.nom) return; const x = agentsPage().find(y => y.nom === n) || { nom: n, affiche: n }, old = { nom: a.nom, affiche: a.affiche || a.nom, desc: a.descTiroir || '' };
+      const tir = (a.tiroir || []).map(y => y && y.nom === n ? old : y), aut = [...(a.autres || []).filter(y => y && y.nom !== n), ...(tir.some(y => y && y.nom === old.nom) ? [] : [old])];
+      (DOC.blocks || []).forEach(b => { if (b.agent === n) delete b.agent; });
+      ouvert.princ = false; return majA({ nom: n, affiche: x.affiche || n, src: 'ex', analyses: null, art: null, cree: null, tiroir: tir, autres: aut, sparkAgent: a.sparkAgent === n ? undefined : a.sparkAgent }); } }, true);
+  /* ---------- branchements ---------- */
+  { const ED = editor; editor = function () { const r = ED.apply(this, arguments); try { monter(); lienDansBlocs(); badge(); dessiner(); } catch (e) { console.warn('agents', e); } return r; }; }
+  { const PL = typeof plan === 'function' ? plan : null; if (PL) plan = function () { const r = PL.apply(this, arguments); try { lienDansBlocs(); } catch (e) { } return r; }; }
+  { const T0 = tab; tab = function (t) { const r = T0.apply(this, arguments); try { if (t === 'agents') dessiner(); } catch (e) { } return r; }; }
+  window.StudioIA = window.StudioIA || {}; window.StudioIA.agentsOnglet = { agentsPage, dessiner };
+  const CSS = `#drawer .dtabs{display:flex}#drawer .dtabs button{flex:1}#drawer .dtabs [data-tab="agents"] em{font-style:normal;color:#8a90b0;margin-left:3px}
+#e-plan #ep-agc{display:none!important}
+.ag-lien{all:unset;box-sizing:border-box;cursor:pointer;display:flex!important;grid-column:1/-1;justify-content:space-between;gap:8px;align-items:center;width:100%;margin:0 0 10px;padding:10px 12px;border:1.5px dashed #b9c2f5;border-radius:12px;background:#f8f9ff;font-size:13px;color:#14182e}.ag-lien .ag-lt{display:block;flex:1;min-width:0}.ag-lien .ag-lg{color:#3355ff;font-weight:800;white-space:nowrap}.ag-lien:hover{border-color:#3355ff}
+#ag-pane .help{font-size:12.5px;color:#62677f;margin:0 0 10px;display:block}#ag-pane .lab{display:block;font:700 12px system-ui;margin:10px 0 4px}#ag-pane .lab small{font-weight:500;color:#62677f}
+.ag-c{background:#fff;border:1px solid #e4e7f3;border-radius:14px;padding:12px;margin-bottom:10px}.ag-c.main{border:2px solid #3355ff}
+.ag-ch{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center}.ag-ch b{font-size:14.5px}.ag-ch small{display:block;color:#62677f;font-size:12px}
+.ag-n,.ag-i{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:800}.ag-n{background:#151a3a;color:#fff}.ag-i{background:#eef1ff;color:#3355ff}
+.ag-r{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:start;border:1px solid #e4e7f3;border-radius:11px;padding:9px;margin-top:8px}.ag-r.pr{border-color:#3355ff;background:#fbfbff}.ag-r b{font-size:14px}.ag-r small{display:block;color:#62677f;font-size:12px}.ag-r .chips{margin:6px 0 2px}.ag-ou{margin-top:4px}.ag-ou b{color:#14182e}
+.ag-av{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:#4aa58a;color:#fff;font:800 11px system-ui}.ag-av.p{background:#111;color:#f5e94a}
+.ag-tg{font-style:normal;font:700 10.5px system-ui;background:#e6e9ff;color:#3355ff;border-radius:5px;padding:1px 6px;margin-left:4px;vertical-align:1px}
+.ag-x{all:unset;cursor:pointer;color:#8a90b0;font-size:15px;padding:2px 6px;border-radius:6px}.ag-x:hover{background:#fdecec;color:#d1343c}
+.ag-sub{margin-top:8px;padding:10px;border-radius:10px;background:#f7f8fd;border:1px solid #edf0fa;display:grid;gap:6px}.ag-sub select,#ag-pane select{width:100%;font:13px system-ui;border:1px solid #d9dcef;border-radius:9px;padding:7px 9px;background:#fff}
+.ag-pick{all:unset;cursor:pointer;display:block;border:1px solid #e4e7f3;background:#fff;border-radius:9px;padding:7px 9px}.ag-pick:hover{border-color:#3355ff}.ag-pick b{display:block;font-size:13px}.ag-pick small{color:#62677f;font-size:11.5px}
+.ag-seg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #d9dcef;border-radius:10px;overflow:hidden;margin:10px 0 4px}.ag-seg button{all:unset;cursor:pointer;text-align:center;padding:7px 2px;font:700 12.5px system-ui;border-right:1px solid #e4e7f3}.ag-seg button:last-child{border:0}.ag-seg button.on{background:#3355ff;color:#fff}
+.ag-sw{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;margin:6px 0}.ag-sw small{display:block;color:#62677f;font-size:11.5px}
+.ag-ck{display:flex!important;grid-template-columns:none!important;justify-content:flex-start!important;gap:8px;align-items:center;font-size:13px;margin:3px 0;text-align:left}.ag-ck input{width:auto!important;flex:none;margin:0!important}.ag-sw input{width:auto!important;flex:none}
+.ag-b{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start;border-top:1px solid #f0f2f8;padding:8px 0 4px;margin-top:6px}.ag-b b{font-size:13.5px;display:block}.ag-b small{display:block;color:#62677f;font-size:12px;margin-bottom:4px}
+.ag-reg{all:unset;cursor:pointer;background:#eef1ff;color:#3355ff;font:800 12.5px system-ui;border-radius:9px;padding:6px 10px;white-space:nowrap}
+#ag-pane .chips{display:flex;flex-wrap:wrap;gap:6px}#ag-pane .chip{margin-top:6px;padding:5px 11px!important;font-size:13px!important;min-height:0!important}`;
+  try { monter(); } catch (e) { }
 })();
 
 </script>
