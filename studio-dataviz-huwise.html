@@ -16163,7 +16163,9 @@ ${O} .hwa-dana{border-radius:0}${O} .hwa-side-tab{border-radius:0;font-family:Ma
     ctx.insertAdjacentHTML('beforeend', `\n<!-- Assistant IA de la page : ${d === 'panneau' ? 'panneau latéral' : 'tiroir de plusieurs agents'} (agent « ${esc(A.nom)} », espace ${esc(A.tenant || '')}). -->\n${h}\n`);
     return true; }
   /* aperçu dans le Studio, à la fin de la page : la disposition, avec un chat factice */
-  function apercuDispo() { const out = $('#out'); if (!out) return; let el = $('#hwd-dispo'); const A = ag(), on = A && A.on && A.nom && A.lanceur !== false && dispo(A) !== 'lanceur';
+  function apercuDispo() { const out = $('#out'); if (!out) return; let el = $('#hwd-dispo');
+    /* 16 déc. : pendant l'accueil ou le chargement d'un jeu, pas d'aperçu de la disposition (il s'affichait par-dessus l'écran de chargement) */
+    if (document.body.classList.contains('state-launch') || document.body.classList.contains('state-loading')) { if (el) el.remove(); return; } const A = ag(), on = A && A.on && A.nom && A.lanceur !== false && dispo(A) !== 'lanceur';
     if (!on) { if (el) el.remove(); return; }
     const d = dispo(A), sig = JSON.stringify([d, A.nom, A.affiche, A.icone, A.analyses, A.art, A.tiroir, A.descTiroir, titrePage(), choixPanneau(A, DOC()), typeof dsTOn === 'function' && dsTOn()]); if (el && el._sig === sig && el.isConnected && el.parentNode === out) return;
     if (!el) { el = document.createElement('div'); el.id = 'hwd-dispo'; } el._sig = sig;
